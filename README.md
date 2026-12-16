@@ -5,10 +5,11 @@ A bodycam tactical FPS set in Calder City and its 13th Precinct. Built with Thre
 **Download the APK:** [Releases](https://github.com/woodjamesley-cyber/nightwatch-precinct-13/releases/latest) → `NIGHTWATCH-PRECINCT13.apk`
 
 ## What is in the game
-- **Full Assault** — large-scale capture-and-hold combat across Calder City. Six flags (Crash Site, Container Yard, Construction, Old Town, Train Depot, North Square) split between Alpha and Bravo bots in 4v4, 6v6 or 8v8. Captures pay +15, eliminations +2 and every held flag pays +1 per second; first team to 300 / 450 / 650 wins, or the leader when the 15-minute clock runs out.
+- **Full Assault** — large-scale capture-and-hold combat across the 1 km × 1 km Calder City. Ten flags: **A** Crash Site, **B** Container Yard, **C** Construction, **D** Old Town, **E** Train Depot, **F** North Square in the core precinct, plus **G** Harbor Point, **H** Grand Central, **I** Ironworks and **J** Tech Park in the outer city. Alpha starts with A, Bravo starts with F. Bots and vehicles use the full map in 4v4, 6v6 or 8v8. Captures pay +15, eliminations +2 and every held flag pays +1 per second; first team to 300 / 450 / 650 wins, or the leader when the 15-minute clock runs out.
 - **Drivable armed vehicles** — Humvee (.50 cal), Technical (DShK), APC (autocannon with splash) and an M1 Warden tank (120 mm cannon, pivots in place). In Full Assault, Alpha and Bravo each get a motor pool of four by their HQ and three vehicles sit contested in the middle; other modes use the seven-vehicle base layout. Board with `F` / **USE**, drive with WASD or the touch stick, aim and fire the mounted gun, reload, soak damage on the hull, and get ejected when the vehicle explodes. Wrecked vehicles return to the motor pool after about 42 seconds. Vehicles also run over hostiles.
 - **Bravo RPG teams** — in Full Assault, Bravo fields 1 (4v4) or 2 (6v6, 8v8) anti-armor gunners with rocket launchers. Rockets hit vehicles hard, but they travel slowly, trail smoke and can be dodged or blocked by walls. On foot they do light splash damage. Dismount to take the gunners out.
-- **Calder City** — the precinct interior and plaza are kept, and the streets around them are now a full battlefield: Crash Site, Container Yard, Construction, Old Town, Train Depot, North Square, Fuel Depot and two faction HQs, with enterable buildings, rooftops and interiors.
+- **Calder City (1 km × 1 km)** — the original precinct interior, plaza and core streets are kept as the centre of a 16 × 16 grid of 64 m chunks. The outer city is generated deterministically with roads, sidewalks, lots, districts (downtown, commercial, residential, industrial, campus, hospital, arena, park), landmarks, enterable buildings, rooftops and four outer flag plazas. **Chunk streaming:** the 5 × 5 chunks around the player are loaded (the player's own chunk loads immediately, the rest at up to two chunks every 0.055 s); chunks farther than 3 chunks away are disposed and rebuilt when the player returns. The core root and its local point lights hide when the core leaves the loaded region, while moon and ambient light stay on.
+- **Building & harvesting** — Fortnite-style 4 m grid building with wood, brick and metal. Walls, floors, stairs and roofs cost 10 materials each, take damage from bullets, rockets, vehicles and pickaxes, and can be edited into windows or doors. Floors and stairs are walkable up to four storeys. Harvest trees, supply crates, brick pallets and scrap cars (in the core and every outer chunk) with the pickaxe; destroyed nodes and edited or broken builds update collision and the radar. Builds reset at the start of each match.
 - Campaign **Blackout Protocol** (4 missions), **Team Deathmatch**, **Night Siege** survival and online rooms for PvP and 10-wave co-op.
 - Bodycam rendering with adjustable grain, blur, bloom, colour and exposure.
 - Squad orders, doors, breach tools, flashbangs, flashlight, night vision, lean, crouch, slide, sprint, stamina, heartbeat and injury.
@@ -26,6 +27,19 @@ A bodycam tactical FPS set in Calder City and its 13th Precinct. Built with Thre
 | Reload | `R` (empty magazines reload automatically) |
 
 On touch: the left stick drives, dragging the right side of the screen aims, **FIRE** / **AIM** work as normal, and **USE** switches to **EXIT** while you are in a vehicle. Weapon-only buttons hide while driving.
+
+### Building & harvesting controls (keyboard / mouse)
+| Action | Input |
+| --- | --- |
+| Toggle build mode | `Q` |
+| Select wall / floor / stairs / roof | `Z` / `X` / `C` / `V` |
+| Place piece (hold for turbo build) | Left mouse button |
+| Change material (wood → brick → metal) / reset an edited wall | Right mouse button |
+| Rotate piece | `R` |
+| Edit aimed wall (solid → window → door → solid) | `G` |
+| Toggle pickaxe | `B` (left mouse swings; `1` / `2` / swap holster it) |
+
+On touch: **BUILD** toggles build mode and **PICK** toggles the pickaxe. While building, the piece bar shows **WALL**, **FLOOR**, **STAIRS**, **ROOF**, **ROT** and **EDIT**; **FIRE** becomes **PLACE** and **AIM** becomes **MAT**. With the pickaxe, **FIRE** becomes **SWING**. The build panel shows material counts, the selected piece, placement validity and what the pickaxe is aimed at.
 
 ## Android notes
 - Android 7.0+ with WebGL 3.0. Portrait and landscape both work.

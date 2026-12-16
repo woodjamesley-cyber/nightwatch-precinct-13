@@ -18,6 +18,18 @@ export class TouchControls {
           <button class="tbtn util" data-touch="medkit" type="button">MED</button>
           <button class="tbtn util" data-touch="sprint" type="button">RUN</button>
         </div>
+        <div class="touch-tools" id="touch-tools">
+          <button class="tbtn tool build" data-touch="buildMode" id="t-build" type="button">BUILD</button>
+          <button class="tbtn tool pick" data-touch="harvest" id="t-harvest" type="button">PICK</button>
+        </div>
+        <div class="touch-buildbar" id="touch-buildbar">
+          <button class="tbtn piece" data-touch="buildWall" data-piece="wall" type="button">WALL</button>
+          <button class="tbtn piece" data-touch="buildFloor" data-piece="floor" type="button">FLOOR</button>
+          <button class="tbtn piece" data-touch="buildStairs" data-piece="stairs" type="button">STAIRS</button>
+          <button class="tbtn piece" data-touch="buildRoof" data-piece="roof" type="button">ROOF</button>
+          <button class="tbtn piece small" data-touch="buildRotate" type="button">ROT</button>
+          <button class="tbtn piece small" data-touch="buildEdit" type="button">EDIT</button>
+        </div>
         <div class="touch-actions">
           <button class="tbtn lean" data-touch="leanLeft" type="button">L</button>
           <button class="tbtn lean" data-touch="leanRight" type="button">R</button>
@@ -151,5 +163,31 @@ export class TouchControls {
     }
     const ads = this.el.querySelector('#t-ads');
     if (ads) ads.classList.toggle('on', !!state.adsOn);
+    const b = state.build || null;
+    const building = !!(b && b.active), harvesting = !!(b && b.harvesting);
+    this.el.classList.toggle('building', building);
+    this.el.classList.toggle('harvesting', harvesting);
+    const fire = this.el.querySelector('#t-fire');
+    if (fire) {
+      const label = building ? 'PLACE' : harvesting ? 'SWING' : 'FIRE';
+      if (fire.textContent !== label) fire.textContent = label;
+      fire.classList.toggle('ready', building && !!b.valid);
+      fire.classList.toggle('on', building || harvesting);
+    }
+    if (ads) {
+      const label = building ? 'MAT' : 'AIM';
+      if (ads.textContent !== label) ads.textContent = label;
+    }
+    const buildBtn = this.el.querySelector('#t-build');
+    if (buildBtn) {
+      buildBtn.classList.toggle('on', building);
+      const label = building ? 'EXIT' : 'BUILD';
+      if (buildBtn.textContent !== label) buildBtn.textContent = label;
+    }
+    const pickBtn = this.el.querySelector('#t-harvest');
+    if (pickBtn) pickBtn.classList.toggle('on', harvesting);
+    if (b) {
+      for (const el of this.el.querySelectorAll('.touch-buildbar [data-piece]')) el.classList.toggle('sel', el.dataset.piece === b.pieceType);
+    }
   }
 }

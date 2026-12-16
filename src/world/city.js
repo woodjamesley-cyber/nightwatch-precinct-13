@@ -4,7 +4,7 @@ import {
   addGlow, addBarrier, addCrate, addBarrel, addCone, addLampPost, addTrafficLight, addCar,
   addTacticalVan, addOverheadWire, puddle, colliderRot,
 } from './props_common.js';
-import { CAPTURE_POINTS, VEHICLE_SPAWNS } from './citydata.js';
+import { CAPTURE_POINTS, VEHICLE_SPAWNS, OUTER_PICKUPS } from './citydata.js';
 
 const facCache = new Map();
 const signCache = new Map();
@@ -444,23 +444,36 @@ export function buildCity(m) {
   m.floorPad(-81, -37, -70, -32, lotMat, 0.028, 2.8);    // NW factory / old town
   m.floorPad(37, 81, -70, -32, lotMat, 0.028, 2.8);      // NE fuel / depot
   m.floorPad(-28, 28, -70, -32, lotMat, 0.028, 2.8);     // N north square
-  // road surfaces (non-overlapping strips)
+  // Core city now reaches the 128 m ring road; outer districts continue from there.
+  m.floorPad(-128, 128, -128, 128, lotMat, 0.006, 2.8);
+  // Ring sidewalks just inside the perimeter road.
   for (const [x1, x2, z1, z2] of [
-    [-90, 90, -79, -70], [-90, 90, -32, -23], [-90, 90, 23, 32], [-90, 90, 70, 79],
+    [-123.5, -118.6, -118.6, 118.6], [118.6, 123.5, -118.6, 118.6],
+    [-118.6, 118.6, -123.5, -118.6], [-118.6, 118.6, 118.6, 123.5],
+  ]) m.floorPad(x1, x2, z1, z2, M.concrete, 0.03, 2.4);
+  // road surfaces (non-overlapping strips: horizontal roads, then ring, then vertical avenues)
+  for (const [x1, x2, z1, z2] of [
+    [-123.5, 123.5, -79, -70], [-123.5, 123.5, -32, -23], [-123.5, 123.5, 23, 32], [-123.5, 123.5, 70, 79],
+  ]) m.floorPad(x1, x2, z1, z2, roadMat, 0.014, 4.2);
+  for (const [x1, x2, z1, z2] of [
+    [-128, -123.5, -128, 128], [123.5, 128, -128, 128],
+    [-123.5, 123.5, -128, -123.5], [-123.5, 123.5, 123.5, 128],
   ]) m.floorPad(x1, x2, z1, z2, roadMat, 0.014, 4.2);
   for (const [x1, x2] of [[-90, -81], [-37, -28], [28, 37], [81, 90]]) {
-    for (const [z1, z2] of [[-70, -32], [-23, 23], [32, 70]]) m.floorPad(x1, x2, z1, z2, roadMat, 0.014, 4.2);
+    for (const [z1, z2] of [[-123.5, -79], [-70, -32], [-23, 23], [32, 70], [79, 123.5]]) m.floorPad(x1, x2, z1, z2, roadMat, 0.014, 4.2);
   }
   // lane dashes + crosswalks as two instanced meshes
   {
     const marks = [];
     const vCx = [-85.5, -32.5, 32.5, 85.5], hCz = [-74.5, -27.5, 27.5, 74.5];
-    for (const zc of hCz) for (let x = -86; x <= 86; x += 6.4) {
+    for (const zc of hCz) for (let x = -120; x <= 120; x += 6.4) {
       if (vCx.some((c) => Math.abs(x - c) < 5.6)) continue;
+      if (Math.abs(x) > 88 && Math.abs(x) < 93) continue;
       marks.push({ x, z: zc, ry: 0, len: 2.7, w: 0.17 });
     }
-    for (const xc of vCx) for (let z = -66; z <= 66; z += 6.4) {
+    for (const xc of vCx) for (let z = -120; z <= 120; z += 6.4) {
       if (hCz.some((c) => Math.abs(z - c) < 5.6)) continue;
+      if (Math.abs(z) > 77 && Math.abs(z) < 82) continue;
       marks.push({ x: xc, z, ry: Math.PI / 2, len: 2.7, w: 0.17 });
     }
     const geo = new THREE.BoxGeometry(1, 0.012, 1);
@@ -908,47 +921,37 @@ export function buildCity(m) {
   addLampPost(m, 14.0, -70.8, Math.PI / 2, { lit: true, lod: 1, height: 6.0 });
   addLampPost(m, -46.0, -70.8, Math.PI / 2, { lit: false, lod: 1, height: 6.0, flicker: 'soft' });
 
-  // ---- 11. Perimeter skyline buildings enclosing the play space ----
-  const southStrip = [
-    [-103.4, -66.0, 17, 'brick'], [-65.6, -27.2, 13, 'concrete'], [-26.8, 26.8, 20, 'teal'], [27.2, 65.6, 14, 'dark'], [66.0, 103.4, 18, 'brick'],
-  ];
-  for (const [xa, xb, h, style] of southStrip) {
-    addBlockBuilding((xa + xb) / 2, 82.3, xb - xa, 6.2, h, style, { antenna: (xa + xb) > -20 && (xa + xb) < 50 });
+  // ---- 11. City gateway arches on the ring road (outer districts start at ±128 m) ----
+  const gateway = (x, z, ry) => {
+    for (const s of [-1, 1]) {
+      const px = x + Math.cos(ry) * s * 4.9, pz = z - Math.sin(ry) * s * 4.9;
+      m.box(0.42, 7.6, 0.42, M.metalBlack, px, 3.8, pz, { lod: 1 });
+      m.addCollider(px, pz, 0.24, 0.24, 7.6, { tag: 'post' });
+    }
+    m.box(ry === 0 || ry === Math.PI ? 10.2 : 0.34, 0.34, ry === 0 || ry === Math.PI ? 0.34 : 10.2, M.metalBlack, x, 7.45, z, { lod: 1 });
+    addGlow(m, x, 6.3, z, 0xffc27a, 5.0, 0.2, 1);
+  };
+  gateway(0, 120.4, Math.PI); gateway(0, -120.4, 0); gateway(120.4, 0, -Math.PI / 2); gateway(-120.4, 0, Math.PI / 2);
+  addSign('CALDER CITY', 0, 6.3, 120.1, 9.2, Math.PI, { accent: '#ffb43a', fg: '#fff3dd', lod: 'struct' });
+  addSign('DISTRICT 13', 0, 6.3, -120.1, 9.2, 0, { accent: '#ff5540', lod: 'struct' });
+  addSign('EAST DISTRICT', 120.1, 6.3, 0, 9.6, -Math.PI / 2, { accent: '#39d5ff', lod: 'struct' });
+  addSign('WEST DISTRICT', -120.1, 6.3, 0, 9.6, Math.PI / 2, { accent: '#39d5ff', lod: 'struct' });
+  // Warm perimeter lamps and glow where the core meets the outer city.
+  for (const a of [-60, 0, 60]) {
+    addLampPost(m, a, 124.8, Math.PI / 2, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
+    addLampPost(m, a, -124.8, -Math.PI / 2, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
+    addLampPost(m, 124.8, a, Math.PI, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
+    addLampPost(m, -124.8, a, 0, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
   }
-  const northStrip = [
-    [-103.4, -65.0, 15, 'dark'], [-64.6, -24.0, 21, 'teal'], [-23.6, 25.4, 14, 'brick'], [25.8, 65.2, 18, 'concrete'], [65.6, 103.4, 16, 'dark'],
-  ];
-  for (const [xa, xb, h, style] of northStrip) {
-    addBlockBuilding((xa + xb) / 2, -82.3, xb - xa, 6.2, h, style, { antenna: (xa + xb) > -90 && (xa + xb) < -30 });
-  }
-  const sideSegs = [[-79.7, -46.0, 16, 'brick'], [-45.6, -10.0, 20, 'concrete'], [-9.6, 27.0, 13, 'teal'], [27.4, 61.0, 18, 'dark'], [61.4, 79.7, 14, 'brick']];
-  for (const [za, zb, h, style] of sideSegs) {
-    addBlockBuilding(96.8, (za + zb) / 2, 13.2, zb - za, h, style, { antenna: za > 20 && za < 60 });
-    addBlockBuilding(-96.8, (za + zb) / 2, 13.2, zb - za, h + (za < -30 ? 2 : 0), style);
-  }
-  // Rooftop neon wayfinding on the skyline faces
-  addSign('CALDER CITY', 0, 20.6, 79.12, 13.0, Math.PI, { accent: '#ffb43a', fg: '#fff3dd', lod: 1 });
-  addSign('NIGHT WATCH', -74, 17.4, 79.12, 11.0, Math.PI, { accent: '#39d5ff', lod: 1 });
-  addSign('DISTRICT 13', 76, 18.5, 79.12, 11.0, Math.PI, { accent: '#ff5540', lod: 1 });
-  addSign('NORTH SIDE', 42, 18.8, -79.12, 12.0, 0, { accent: '#39d5ff', lod: 1 });
-  addSign('HOTEL ROW', -45, 21.6, -79.12, 10.0, 0, { accent: '#ffb43a', lod: 1 });
-  addSign('DOCKS', 96.0, 17.4, 44.0, 9.0, -Math.PI / 2, { accent: '#ffb43a', lod: 1 });
-  addSign('MARKET', -96.0, 16.0, 44.0, 9.0, Math.PI / 2, { accent: '#39d5ff', lod: 1 });
-  // Rooftop water tower + beacons on perimeter
-  for (const [wx, wy, wz] of [[-45, 21, 82.3], [45, 20, -82.3], [96.8, 21, -30], [-96.8, 20, 42]]) {
-    m.cyl(1.5, 1.5, 2.2, 12, M.woodDark, wx, wy + 1.3, wz, { lod: 1 });
-    m.cyl(0.15, 1.75, 1.0, 12, M.metalBlack, wx, wy + 2.9, wz, { lod: 1 });
-    for (const [sx, sz] of [[-0.9, -0.9], [0.9, -0.9], [-0.9, 0.9], [0.9, 0.9]]) m.box(0.1, 1.0, 0.1, M.metalBlack, wx + sx, wy + 0.2, wz + sz, { lod: 2 });
-  }
-  // Distant city glow on the horizon
-  addGlow(m, 0, 34, 118, 0x233b5c, 120, 0.16, 2);
-  addGlow(m, 0, 32, -118, 0x1f2e4a, 110, 0.14, 2);
-  addGlow(m, 132, 30, 0, 0x20324e, 100, 0.14, 2);
-  addGlow(m, -132, 30, 0, 0x1e2c46, 100, 0.13, 2);
+  addGlow(m, 0, 34, 150, 0x233b5c, 110, 0.13, 2);
+  addGlow(m, 0, 32, -150, 0x1f2e4a, 110, 0.12, 2);
+  addGlow(m, 150, 30, 0, 0x20324e, 100, 0.12, 2);
+  addGlow(m, -150, 30, 0, 0x1e2c46, 100, 0.11, 2);
 
-  // ---- 12. Capture beacons (visual markers for the six zones) ----
+  // ---- 12. Capture beacons (visual markers for the six core zones; outer flags live in chunks) ----
   // Place each beacon on the outer ring of its capture zone, well clear of spawn posts.
   for (const cp of CAPTURE_POINTS) {
+    if (cp.ix !== undefined) continue;
     let bx = cp.x + 6.4, bz = cp.z + 0.4;
     for (let i = 0; i < 16; i++) {
       const a = 0.25 + (i / 16) * Math.PI * 2;
@@ -961,6 +964,8 @@ export function buildCity(m) {
     m.addCollider(bx, bz, 0.14, 0.14, 2.0, { tag: 'post' });
   }
 
+  // Outer-city pickup caches on chunk-corner sidewalks.
+  for (const p of OUTER_PICKUPS) m.pickupSpawns.push({ x: p.x, z: p.z, y: 0.9, type: p.type });
   // Vehicle starting positions are consumed by VehicleManager.
   m.vehicleSpawns = VEHICLE_SPAWNS.map((v) => ({ ...v }));
 }

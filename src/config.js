@@ -298,6 +298,9 @@ export const DEFAULT_BINDINGS = {
   interact: 'KeyF', flashbang: 'KeyG', flashlight: 'KeyT', nightVision: 'KeyN',
   command: 'KeyX', leanLeft: 'KeyQ', leanRight: 'KeyE', melee: 'KeyV',
   medkit: 'KeyH', weapon1: 'Digit1', weapon2: 'Digit2', scoreboard: 'Tab', pause: 'Escape',
+  // Fortnite-style building controls (Q mode, Z/X/C/V pieces, LMB place, RMB material, R rotate, G edit).
+  buildMode: 'KeyQ', buildWall: 'KeyZ', buildFloor: 'KeyX', buildStairs: 'KeyC', buildRoof: 'KeyV',
+  buildRotate: 'KeyR', buildEdit: 'KeyG', harvest: 'KeyB',
 };
 
 export const BINDING_LABELS = {
@@ -307,6 +310,9 @@ export const BINDING_LABELS = {
   nightVision: 'Night vision', command: 'Squad order', leanLeft: 'Lean left', leanRight: 'Lean right',
   melee: 'Melee strike', medkit: 'Use medkit', weapon1: 'Primary weapon', weapon2: 'Sidearm',
   scoreboard: 'Scoreboard', pause: 'Pause',
+  buildMode: 'Toggle build mode (Q)', buildWall: 'Build wall (Z)', buildFloor: 'Build floor (X)',
+  buildStairs: 'Build stairs (C)', buildRoof: 'Build roof (V)', buildRotate: 'Rotate piece (R)',
+  buildEdit: 'Edit wall (G)', harvest: 'Toggle harvesting tool (B)',
 };
 
 // Controller bindings use standard Gamepad API button indexes.

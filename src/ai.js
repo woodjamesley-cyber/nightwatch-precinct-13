@@ -668,6 +668,7 @@ export class Bot {
         anyHit = true; if (hitPart === 'head') headHit = true; if (wasAlive && hitEnt.dead) killed = true;
         game.effects?.bloodBurst(end, dir, hitPart === 'head');
       } else if (world.hit) {
+        if (world.collider?.piece) game.building?.damagePiece(world.collider.piece, w.dmg * falloffDamage(w, maxT) * 0.8, { from: this, attacker: this.name, team: this.team, weapon: w.name, point: { x: end.x, y: end.y, z: end.z } });
         if (world.tag === 'glass') game.effects?.sparks(end, world.nx, world.ny, world.nz, 0xbfe6ff, 3, 2.2);
         else game.effects?.dust(end, world.nx, world.ny, world.nz, 0x9aa2ad, 2);
         if (Math.random() < 0.6) game.effects?.bulletHole(end, world.nx, world.ny, world.nz);
@@ -796,6 +797,7 @@ export class Bot {
     const w = r.weapon, p = game.player;
     game.effects?.cannonBlast?.(pos, 1.0);
     game.audio?.playVehicleGun?.('explosion', { x: pos.x, z: pos.z });
+    game.building?.damageInRadius(pos.x, pos.y, pos.z, w.splashRadius, w.splashDmg * 1.5, { from: r.owner, attacker: r.from, team: r.team, weapon: w.name });
     const veh = game.vehicles?.current;
     const hadVeh = !!(veh && veh.alive);
     if (hadVeh && p && p.team !== r.team) {

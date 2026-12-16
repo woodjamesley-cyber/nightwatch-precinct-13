@@ -943,9 +943,11 @@ export class FullAssaultMode {
         presence: { alpha: 0, bravo: 0 },
       };
     });
-    // Home flags start owned: A for Alpha (Crash Site), F for Bravo (North Square).
-    if (this.flags[0]) this.flags[0].owner = 'alpha';
-    if (this.flags[this.flags.length - 1]) this.flags[this.flags.length - 1].owner = 'bravo';
+    // Home flags start owned: A for Alpha (Crash Site), F for Bravo (North Square). G–J are outer-city plazas.
+    const homeA = this.flags.find((f) => f.id === 'A') || this.flags[0];
+    const homeB = this.flags.find((f) => f.id === 'F') || this.flags[this.flags.length - 1];
+    if (homeA) homeA.owner = 'alpha';
+    if (homeB) homeB.owner = 'bravo';
   }
 
   setup(game) {
@@ -975,8 +977,8 @@ export class FullAssaultMode {
       game.spawnBot({ team: 'bravo', kind: 'suspect', slotIndex: i, variant: i % 4, weapon: atSlots.has(i) ? 'at' : undefined, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
     }
     this._radioQueue = [
-      { who: 'DISPATCH', text: 'Full Assault. Six flags across Calder City. Alpha armor is in the south lot, Bravo armor is up north — take them.', delay: 1.2 },
-      { who: 'SGT. VOSS', text: 'Capture A through F. Hold more flags than Bravo and the score rolls our way.', delay: 7.5 },
+      { who: 'DISPATCH', text: 'Full Assault. Ten flags across the one-kilometre city. Four outer plazas — Harbor Point, Grand Central, Ironworks and Tech Park — are wide open. Alpha armor is in the south lot, Bravo armor is up north.', delay: 1.2 },
+      { who: 'SGT. VOSS', text: 'Capture A through J. Use vehicles for the outer ring. Hold more flags than Bravo and the score rolls our way.', delay: 7.5 },
       { who: 'DISPATCH', text: 'Flags pay one point a second. Every hostile is worth two. Keep moving.', delay: 15.0 },
       { who: 'SGT. VOSS', text: 'Bravo has RPG teams in the streets. Keep armor moving, or dismount and drop the launchers.', delay: 22.5 },
     ];
@@ -1236,7 +1238,7 @@ export class FullAssaultMode {
       if (inside.owner === team) next = (inside.presence[enemyTeam] || 0) > 0 ? `Contested at ${inside.id} — clear the hostiles` : `Holding ${inside.id} · ${inside.name} — defend it`;
       else next = inside.capturingTeam === team ? `Capturing ${inside.id}… stay in the zone` : `Capture ${inside.id} · ${inside.name}`;
     } else if (threatened.length) next = `Defend ${threatened.map((f) => f.id).join(' / ')} — Bravo is taking it`;
-    else if (capturable.length) next = `Capture ${capturable.map((f) => f.id).join(' ')} — flags pay 1 point every second`;
+    else if (capturable.length) next = `Capture ${capturable.map((f) => f.id).join(' ')} · +1 per flag/sec`;
     else next = 'All flags held — hunt the remaining hostiles and hold the line';
     const rateA = this.flags.filter((f) => f.owner === 'alpha').length, rateB = this.flags.filter((f) => f.owner === 'bravo').length;
     return {
@@ -1253,7 +1255,8 @@ export class FullAssaultMode {
 
   getMarkers(game) {
     const p = game.player, team = p.team || 'alpha', enemyTeam = team === 'alpha' ? 'bravo' : 'alpha';
-    const out = [];
+    // With ten flags, pin only the most urgent few to the screen edge instead of all of them.
+    const scored = [];
     let nearest = null, nd = Infinity;
     for (const f of this.flags) {
       const d = Math.hypot(p.x - f.x, p.z - f.z);
@@ -1262,9 +1265,11 @@ export class FullAssaultMode {
       const threat = own && (f.presence[enemyTeam] > 0 || (f.capturingTeam === enemyTeam && f.progress > 0.01));
       if (!own || threat) {
         const label = threat ? `DEFEND ${f.id} · ${f.name}` : (f.owner === null ? `CAPTURE ${f.id} · ${f.name}` : `TAKE ${f.id} · ${f.name}`);
-        out.push({ x: f.x, y: 3.2, z: f.z, kind: threat ? 'defend' : 'objective', label, distance: d });
+        scored.push({ x: f.x, y: 3.2, z: f.z, kind: threat ? 'defend' : 'objective', label, distance: d, prio: (threat ? -1000 : 0) + d });
       }
     }
+    scored.sort((a, b) => a.prio - b.prio);
+    const out = scored.slice(0, 5).map(({ prio, ...m }) => m);
     if (!out.length && nearest) out.push({ x: nearest.x, y: 3.2, z: nearest.z, kind: 'defend', label: `HOLD ${nearest.id} · ${nearest.name}`, distance: nd });
     return out;
   }

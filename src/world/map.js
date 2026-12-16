@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { populateMap, setupLighting } from './content.js';
 import { clamp } from '../utils.js';
-import { CITY_BOUNDS, ASSAULT_BASES } from './citydata.js';
+import { CITY_BOUNDS, ASSAULT_BASES, CAPTURE_POINTS } from './citydata.js';
+import { ChunkManager } from './chunks.js';
 
 export const MAP = {
   bounds: { ...CITY_BOUNDS },
@@ -128,15 +129,19 @@ export class GameMap {
     this.onDoorEvent = null;
     this.time = 0;
     this.lightTime = 0;
+    this.focusX = 0; this.focusZ = 6;
 
     this.buildStructure();
     this.buildDoors();
     populateMap(this);
     setupLighting(this);
     this.optimizeStatics();
+    this.chunkManager = new ChunkManager(this);
     this.buildNav();
     this.buildSpawns();
   }
+
+  setFocus(x, z) { this.focusX = x; this.focusZ = z; }
 
   // Fold the thousands of static world meshes into a few merged meshes per
   // material, LOD layer and city sector. This cuts draw calls by roughly 8x,
@@ -447,8 +452,8 @@ export class GameMap {
 
   buildStructure() {
     const M = this.M, B = MAP.building, IH = MAP.interiorH, EH = MAP.exteriorH, T = MAP.wallT, ET = MAP.extT;
-    // Ground (large city base plate)
-    this.box(230, 0.1, 190, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
+    // Ground plate for the extended core city (256 m square; outer chunks add their own lots).
+    this.box(256, 0.1, 256, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
 
     // Interior floors
     this.floorPad(-7, 7, 1, 10, M.lobbyFloor, 0.02, 1.9);         // lobby
@@ -685,15 +690,22 @@ export class GameMap {
     return { pushX: 0, pushZ: df + r };
   }
 
-  resolveCircle(pos, radius) {
+  // feetY-aware horizontal collision: floors and ramps are walked on, not walked into;
+  // upper-storey walls are ignored while you are on the ground below them.
+  resolveCircle(pos, radius, feetY = 0) {
+    const fy = feetY || 0;
     for (let iter = 0; iter < 2; iter++) {
       for (const c of this.colliders) {
-        if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+        if (!c.active || !c.solid) continue;
+        if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') continue;
+        if (c.minY > fy + 1.25) continue;
+        if (c.maxY <= fy + 0.35) continue;
         const res = this.circleVsAABB(pos.x, pos.z, radius, c);
         if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
       }
       for (const d of this.doors) {
         if (!d.collider.active) continue;
+        if (d.collider.minY > fy + 1.25) continue;
         const res = this.circleVsAABB(pos.x, pos.z, radius, d.collider);
         if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
       }
@@ -703,9 +715,13 @@ export class GameMap {
     return pos;
   }
 
-  isBlocked(x, z, radius = 0.35) {
+  isBlocked(x, z, radius = 0.35, feetY = 0) {
+    const fy = feetY || 0;
     for (const c of this.colliders) {
-      if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+      if (!c.active || !c.solid) continue;
+      if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') continue;
+      if (c.minY > fy + 1.25) continue;
+      if (c.maxY <= fy + 0.35) continue;
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
     }
     for (const d of this.doors) {
@@ -714,6 +730,49 @@ export class GameMap {
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
     }
     return x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius;
+  }
+
+  // Highest walkable surface (ground, build floor or stair ramp) under a point
+  // that is not higher than feetY + stepUp. Always returns at least ground (0).
+  floorHeightAt(x, z, feetY = 0, stepUp = 0.55) {
+    let best = 0;
+    const limit = feetY + stepUp;
+    for (const c of this.colliders) {
+      if (!c.active || !c.walkable) continue;
+      let top = -Infinity;
+      if (c.ramp) {
+        const r = c.ramp;
+        const lx = x - r.cx, lz = z - r.cz;
+        const s = lx * r.dx + lz * r.dz;
+        const t = lx * r.dz - lz * r.dx;
+        if (Math.abs(t) <= r.halfW && Math.abs(s) <= r.len / 2 + 0.12) {
+          const k = Math.max(0, Math.min(1, (s + r.len / 2) / r.len));
+          top = r.y + k * 3.0;
+        }
+      } else {
+        if (x < c.minX - 0.22 || x > c.maxX + 0.22 || z < c.minZ - 0.22 || z > c.maxZ + 0.22) continue;
+        top = c.maxY;
+      }
+      if (top <= limit && top > best) best = top;
+    }
+    return best;
+  }
+  // True if any solid building piece or prop sits inside the box (used for build validation).
+  boxBlocked(minX, maxX, minZ, maxZ, minY, maxY) {
+    for (const c of this.colliders) {
+      if (!c.active || !c.solid) continue;
+      if (c.tag === 'ramp' || c.pieceType === 'floor') continue;
+      if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) continue;
+      if (c.maxY <= minY + 0.05 || c.minY >= maxY - 0.05) continue;
+      return true;
+    }
+    for (const d of this.doors) {
+      const c = d.collider; if (!c.active) continue;
+      if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) continue;
+      if (c.maxY <= minY + 0.05 || c.minY >= maxY - 0.05) continue;
+      return true;
+    }
+    return false;
   }
 
   // First hit along a ray against colliders, doors, and ground.
@@ -762,10 +821,12 @@ export class GameMap {
   // Navigation grid + A*
   // -------------------------------------------------------------------------
   buildNav() {
-    const cell = 0.5;
+    // 1 m cells cover the full 1 km city: 1024 x 1024 grid. Outer-city colliders come
+    // from the deterministic chunk plans so bots can path anywhere before chunks load.
+    const cell = 1.0;
     const minX = this.bounds.minX, minZ = this.bounds.minZ;
-    const cols = Math.ceil((this.bounds.maxX - this.bounds.minX) / cell);
-    const rows = Math.ceil((this.bounds.maxZ - this.bounds.minZ) / cell);
+    const cols = Math.round((this.bounds.maxX - this.bounds.minX) / cell);
+    const rows = Math.round((this.bounds.maxZ - this.bounds.minZ) / cell);
     const blocked = new Uint8Array(cols * rows);
     const R = 0.34;
     const inX = (x) => Math.floor((x - minX) / cell), inZ = (z) => Math.floor((z - minZ) / cell);
@@ -777,9 +838,8 @@ export class GameMap {
         if (x < this.play.minX + 0.25 || x > this.play.maxX - 0.25 || z < this.play.minZ + 0.25 || z > this.play.maxZ - 0.25) blocked[cz * cols + cx] = 1;
       }
     }
-    // Rasterize only the cells touched by each collider (fast even with hundreds of props).
-    for (const c of this.colliders) {
-      if (!c.blocksNav || !c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+    const raster = (c) => {
+      if (!c.blocksNav || !c.active || c.solid === false || c.minY > EYE_LIMIT) return;
       const x0 = Math.max(0, inX(c.minX - R - 0.02)), x1 = Math.min(cols - 1, inX(c.maxX + R + 0.02));
       const z0 = Math.max(0, inZ(c.minZ - R - 0.02)), z1 = Math.min(rows - 1, inZ(c.maxZ + R + 0.02));
       for (let cz = z0; cz <= z1; cz++) {
@@ -792,7 +852,9 @@ export class GameMap {
           if (ddx * ddx + ddz * ddz < R * R) blocked[cz * cols + cx] = 1;
         }
       }
-    }
+    };
+    for (const c of this.colliders) raster(c);
+    if (this.chunkManager) for (const c of this.chunkManager.navColliders()) raster(c);
     this.nav = {
       cell, minX, minZ, cols, rows, blocked,
       g: new Float32Array(cols * rows), f: new Float32Array(cols * rows), parent: new Int32Array(cols * rows),
@@ -1032,6 +1094,13 @@ export class GameMap {
       { x: 0, z: 50 }, { x: -59, z: 51 }, { x: 57, z: 51 }, { x: -59, z: -41 }, { x: 58.5, z: -38.2 }, { x: 0, z: -51 },
       { x: -68, z: -61 }, { x: 67, z: -62 }, { x: 47, z: 38 }, { x: -59, z: 62 }, { x: -26, z: 27.5 }, { x: 26, z: -27.5 },
       { x: -32.5, z: -10 }, { x: 32.5, z: 12 }, { x: -85.5, z: 0 }, { x: 85.5, z: 20 },
+      // Outer-city landmarks and road junctions across the full 1 km map.
+      ...CAPTURE_POINTS.filter((cp) => cp.ix !== undefined).map((cp) => ({ x: cp.x, z: cp.z })),
+      { x: -192, z: -192 }, { x: 192, z: 192 }, { x: -320, z: 320 }, { x: 320, z: 320 }, { x: -320, z: -320 }, { x: 320, z: -320 },
+      { x: 0, z: 256 }, { x: 0, z: -256 }, { x: 256, z: 0 }, { x: -256, z: 0 },
+      { x: 384, z: 384 }, { x: -384, z: 384 }, { x: 384, z: -384 }, { x: -384, z: -384 },
+      { x: 0, z: 448 }, { x: 0, z: -448 }, { x: 448, z: 0 }, { x: -448, z: 0 },
+      { x: -192, z: 192 }, { x: 192, z: -192 }, { x: 192, z: 64 }, { x: -192, z: -64 },
     ];
     const snapped = [];
     for (const raw of this.tdmPOIs) {
@@ -1060,6 +1129,8 @@ export class GameMap {
 
   update(dt, time) {
     this.time = time;
+    // Stream outer-city chunks around the current focus (player position, or the menu camera).
+    if (this.chunkManager) this.chunkManager.update(dt, time, this.focusX, this.focusZ);
     // City smoke columns drift and fade on a slow loop.
     if (this.citySmoke) {
       for (const s of this.citySmoke) {

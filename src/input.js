@@ -5,6 +5,7 @@ const ACTIONS = [
   'forward', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'reload', 'interact',
   'flashbang', 'flashlight', 'nightVision', 'command', 'leanLeft', 'leanRight', 'melee',
   'medkit', 'weapon1', 'weapon2', 'scoreboard', 'pause', 'fire', 'ads', 'swapWeapon',
+  'buildMode', 'buildWall', 'buildFloor', 'buildStairs', 'buildRoof', 'buildRotate', 'buildEdit', 'harvest',
 ];
 
 function isEditable(el) {
@@ -99,7 +100,7 @@ export class Input {
       this.keys.add(e.code);
       this.keyBuffer.add(e.code);
       if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Tab', 'KeyQ', 'KeyE', 'KeyF', 'KeyG', 'KeyT', 'KeyN', 'KeyX', 'KeyV', 'KeyH', 'KeyR', 'KeyC', 'ShiftLeft'].includes(e.code)) {
+        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Tab', 'KeyQ', 'KeyE', 'KeyF', 'KeyG', 'KeyT', 'KeyN', 'KeyX', 'KeyV', 'KeyH', 'KeyR', 'KeyC', 'KeyZ', 'KeyB', 'ShiftLeft'].includes(e.code)) {
           if (this.enabled) e.preventDefault();
         }
       }

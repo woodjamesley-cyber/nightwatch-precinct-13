@@ -91,7 +91,7 @@ export class Player {
     this.game.vehicles?.forceExitSilent?.();
     this.applyLoadout();
     const s = spawn || { x: 0, z: 18, yaw: 0 };
-    this.x = s.x; this.z = s.z; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0;
+    this.x = s.x; this.z = s.z; this.y = this.game.map?.floorHeightAt ? this.game.map.floorHeightAt(s.x, s.z, 0, 0.5) : 0; this.vx = 0; this.vz = 0; this.vy = 0;
     this.yaw = s.yaw || 0; this.pitch = 0;
     this.grounded = true; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
     this.slideT = 0; this.sprinting = false; this.sprintBlend = 0; this.lean = 0;
@@ -240,8 +240,9 @@ export class Player {
     // look
     this._applyLook(dt);
 
-    // stance / crouch input
-    const crouchPressed = input.wasPressed('crouch');
+    // stance / crouch input (C is the stair build key while in build mode on keyboard)
+    let crouchPressed = input.wasPressed('crouch');
+    if (g.building?.active && input.device === 'kbm') crouchPressed = false;
     const touchOrPad = input.device === 'touch' || input.device === 'controller';
     const toggleMode = ctl.crouchMode === 'toggle' || touchOrPad;
     const movingAxes = input.moveAxes();
@@ -273,7 +274,7 @@ export class Player {
     const adsToggleMode = ctl.aimButtonMode === 'toggle' && input.device === 'touch';
     if (adsToggleMode) { if (input.wasPressed('ads')) this.adsToggle = !this.adsToggle; }
     else this.adsToggle = false;
-    const adsHeld = (adsToggleMode ? this.adsToggle : input.isDown('ads')) && !this.reloading && this.switchT <= 0;
+    const adsHeld = (adsToggleMode ? this.adsToggle : input.isDown('ads')) && !this.reloading && this.switchT <= 0 && !g.building?.blocksWeapon;
     const recentFire = (g.time - this.lastFireTime) < 0.35;
     const wantSprint = !this.crouching && this.stance !== 'slide' && !adsHeld && !recentFire && wantForward > 0.55 &&
       (input.isDown('sprint') || (ctl.autoSprint && wantForward > 0.7 && Math.abs(movingAxes.x) < 0.55));
@@ -337,17 +338,11 @@ export class Player {
     if (!this.grounded) {
       this.vy -= 12.5 * dt;
       this.y += this.vy * dt;
-      if (this.y <= 0) {
-        this.landKick = Math.min(1, 0.35 + Math.abs(this.vy) * 0.12);
-        this.shake = Math.max(this.shake, 0.12);
-        this.y = 0; this.vy = 0; this.grounded = true;
-        g.audio?.playFootstep(map.surfaceAt(this.x, this.z), { volume: 0.65, heavy: true });
-      }
     }
 
     // lean (hold)
     let leanInputWanted = (input.isDown('leanRight') ? 1 : 0) - (input.isDown('leanLeft') ? 1 : 0);
-    if (this.stance === 'slide') leanInputWanted = 0;
+    if (this.stance === 'slide' || g.building?.blocksWeapon) leanInputWanted = 0;
     let leanLimit = 1;
     if (leanInputWanted !== 0) {
       const side = leanInputWanted;
@@ -358,10 +353,10 @@ export class Player {
     }
     this.lean = damp(this.lean, leanInputWanted * leanLimit, 11, dt);
 
-    // integrate + collide
+    // integrate + collide (feetY lets the player walk on floors/stairs and under upper storeys)
     const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     _pos.set(nx, 0, nz);
-    map.resolveCircle(_pos, 0.34);
+    map.resolveCircle(_pos, 0.34, this.y);
     g.vehicles?.resolveOnFoot?.(_pos, 0.34);
     const moved = Math.hypot(_pos.x - nx, _pos.z - nz);
     if (moved > 0.02) { // bump slows velocity into walls
@@ -369,6 +364,22 @@ export class Player {
       this.vz = (_pos.z - this.z) / Math.max(dt, 0.001) * 0.6;
     }
     this.x = _pos.x; this.z = _pos.z;
+
+    // vertical support: ground, build floors and stair ramps
+    if (this.grounded) {
+      const sup = map.floorHeightAt(this.x, this.z, this.y, 0.56);
+      if (sup < this.y - 0.62) { this.grounded = false; this.vy = 0; }
+      else this.y = sup;
+    }
+    if (!this.grounded && this.vy <= 0) {
+      const sup = map.floorHeightAt(this.x, this.z, this.y + 0.2, 0.45);
+      if (this.y <= sup + 0.001) {
+        this.landKick = Math.min(1, 0.35 + Math.abs(this.vy) * 0.12);
+        this.shake = Math.max(this.shake, 0.12);
+        this.y = sup; this.vy = 0; this.grounded = true;
+        g.audio?.playFootstep(map.surfaceAt(this.x, this.z), { volume: 0.65, heavy: true });
+      }
+    }
 
     // footsteps + noise
     const sp = this.speed;
@@ -435,6 +446,7 @@ export class Player {
 
   _updateWeaponInput(dt) {
     const g = this.game, input = g.input;
+    if (g.building?.blocksWeapon) return;
     if (input.wasPressed('weapon1')) this.switchTo('primary');
     if (input.wasPressed('weapon2')) this.switchTo('sidearm');
     if (input.wasPressed('swapWeapon')) this.switchTo(this.current === 'primary' ? 'sidearm' : 'primary');
@@ -528,6 +540,7 @@ export class Player {
 
   _updateADSandFire(dt) {
     const g = this.game, input = g.input, def = this.def;
+    if (g.building?.blocksWeapon) return;
     const wantHeld = input.isDown('fire');
     const pressed = input.wasPressed('fire');
     const auto = def.auto;
@@ -618,6 +631,8 @@ export class Player {
         g.effects?.bloodBurst(_end, _dir, hitPart === 'head');
       } else if (world.hit) {
         const n = { x: world.nx, y: world.ny, z: world.nz };
+        const wp = world.collider?.piece;
+        if (wp) g.building?.damagePiece(wp, def.damage * falloffDamage(def, maxT) * 0.9, { from: this, attacker: 'player', team: this.team, weapon: def.name, point: _end.clone() });
         if (world.tag === 'glass') { g.audio?.playGlass({ volume: 0.5 }); g.effects?.sparks(_end, n.x, n.y, n.z, 0xbfe6ff, 4, 2.4); }
         else if (world.tag === 'metal' || world.tag === 'door') { g.effects?.sparks(_end, n.x, n.y, n.z, 0xffc27a, 5, 3.2); }
         else { g.effects?.dust(_end, n.x, n.y, n.z, 0x9aa2ad, 3); }
@@ -815,7 +830,7 @@ export class Player {
   respawn(spawn) {
     this.game.vehicles?.forceExitSilent?.();
     const s = spawn || { x: 0, z: 18, yaw: 0 };
-    this.x = s.x; this.z = s.z; this.y = 0; this.yaw = s.yaw || 0; this.pitch = 0;
+    this.x = s.x; this.z = s.z; this.y = this.game.map?.floorHeightAt ? this.game.map.floorHeightAt(s.x, s.z, 0, 0.5) : 0; this.yaw = s.yaw || 0; this.pitch = 0;
     this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = true;
     this.health = this.maxHealth; this.armor = this.armorMax; this.stamina = 100; this.exhausted = false;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';

@@ -16,6 +16,7 @@ import { Player } from './player.js';
 import { Bot } from './ai.js';
 import { TdmMode, CampaignMode, SiegeMode, TutorialMode, FullAssaultMode } from './modes.js';
 import { VehicleManager } from './vehicles.js';
+import { BuildSystem } from './building.js';
 import { UI } from './ui.js';
 import { Benchmark } from './benchmark.js';
 import { OnlineClient } from './online.js';
@@ -45,8 +46,8 @@ export class Game {
     this.renderer.shadowMap.enabled = false;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a1018);
-    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.0072);
-    this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 270);
+    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.0052);
+    this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 650);
     this.camera.rotation.order = 'YXZ';
     this.textures = createWorldTextures(this.renderer);
     this.map = new GameMap(this.scene, this.textures);
@@ -56,6 +57,7 @@ export class Game {
     this.audio = new AudioEngine(this.settings.audio);
     this.input = new Input(canvas, this.settings);
     this.player = new Player(this);
+    this.building = new BuildSystem(this);
     this.vehicles = new VehicleManager(this);
     this.rank = this._rankObj || this.rank;
     this.pickups = this._buildPickups();
@@ -116,6 +118,10 @@ export class Game {
       winWave: () => { if (this.mode?.id === 'siege') { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) b.takeDamage(9999, { attacker: 'debug', team: 'alpha' }); } },
       killBots: () => { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) { b.spawnProtect = 0; b.takeDamage(9999, { attacker: 'player', team: 'alpha', from: this.player, weapon: 'DEBUG' }); } },
       forceWave: () => { if (this.mode?.id === 'siege') { this.mode.interT = 0.05; this.mode.state = 'intermission'; } },
+      teleport: (x, z, y = 0, yaw = 0) => { const p = this.player; p.x = x; p.z = z; p.y = y; p.yaw = yaw; p.vx = 0; p.vz = 0; p.vy = 0; p.grounded = true; this.map.setFocus(x, z); this.map.chunkManager?.stream(x, z, 0.016, true); p.syncCamera?.(0.016); },
+      streamNow: () => { const p = this.player; this.map.setFocus(p.x, p.z); return this.map.chunkManager?.stream(p.x, p.z, 0.016, true); },
+      giveMats: (n = 500) => { if (this.building) for (const k of ['wood', 'brick', 'metal']) this.building.counts[k] = Math.min(999, this.building.counts[k] + n); },
+      captureFlag: (id) => { const f = this.mode?.flags?.find((x) => x.id === id); if (f) f.owner = this.player.team || 'alpha'; },
     };
   }
 
@@ -511,6 +517,9 @@ export class Game {
     }
     this.vehicles?.configureForMode(mode.id);
     mode.setup(this);
+    this.building?.reset();
+    this.map.setFocus(this.player.x, this.player.z);
+    this.map.chunkManager?.stream(this.player.x, this.player.z, 0.016, false);
     this.footage.duration = 0;
     const dev = this.input.device;
     if (dev === 'kbm') this.input.requestLock();
@@ -519,6 +528,7 @@ export class Game {
   }
   cleanupMode() {
     this.vehicles?.reset();
+    this.building?.reset();
     this.clearBots();
     this.effects.clear();
     this.player._clearNades?.();
@@ -705,6 +715,7 @@ export class Game {
       this.time += rawDt;
       this.bench.update(rawDt, now);
       if (this.bench.running) {
+        this.map.setFocus(0, 6);
         this.map.update(Math.min(rawDt, 0.05), this.time);
         this.effects.update(Math.min(rawDt, 0.05), this.camera);
         this._applyBenchUniforms();
@@ -725,10 +736,12 @@ export class Game {
       this.input.update(dt);
       this._handlePauseKeys(now);
       if (this.state !== 'playing') { this._renderFrozen(); this.input.endFrame(); return; }
+      const p = this.player;
+      this.map.setFocus(p.x, p.z);
       this.map.update(dt, this.time);
       this.vehicles.update(dt);
-      const p = this.player;
       p.update(dt);
+      this.building.update(dt);
       if (this.mode) this.mode.update(dt, this);
       this._updateBots(dt);
       this.updatePickups(dt);
@@ -816,6 +829,7 @@ export class Game {
     cam.rotation.z += Math.sin(a * 1.3) * 0.006;
     if (Math.abs(cam.fov - 58) > 0.01) { cam.fov = 58; cam.updateProjectionMatrix(); }
     cam.updateMatrixWorld(true);
+    this.map.setFocus(0, 6);
     this.map.update(dt, this.time);
     this.effects.setRainVisible(true);
     this.effects.update(dt, cam);
@@ -983,6 +997,7 @@ export class Game {
       }
       scope = p.def.sight === 'scope' ? p.adsBlend : 0;
       crosshairHide = style === 'off' || p.sprinting || (scope > 0.55) || (p.reloading && p.adsBlend > 0.5);
+      if (this.building.active || this.building.harvesting) { crosshairHide = true; scope = 0; }
     }
 
     // interact prompt: vehicle boarding beats objective prompts; objectives beat online hints
@@ -1009,10 +1024,11 @@ export class Game {
     const driving = !!drivingVeh;
     if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && hud.mode !== 'tutorial' && ((this.time - this.modeStartTime) < 16 || driving)) {
       const b = s.controls.bindings; const k = (a) => formatKeyName(b[a] || '');
+      const buildHint = `<span><kbd>${k('buildMode')}</kbd> BUILD (Z/X/C/V) · <kbd>${k('harvest')}</kbd> PICKAXE</span>`;
       if (driving) hints = `<span><kbd>${k('forward')}</kbd><kbd>${k('back')}</kbd> DRIVE · <kbd>${k('left')}</kbd><kbd>${k('right')}</kbd> STEER</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`;
-      else if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('command')}</kbd> SQUAD ORDER</span>`;
-      else if (hud.mode === 'assault') hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span><span><kbd>${k('pause')}</kbd> PAUSE</span>`;
-      else hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span><span><kbd>${k('pause')}</kbd> PAUSE</span>`;
+      else if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}`;
+      else if (hud.mode === 'assault') hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
+      else hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
     }
 
     // scoreboard
@@ -1025,8 +1041,11 @@ export class Game {
     const dev = input.device;
     if (dev !== this._lastDevice) { this._lastDevice = dev; this.ui.updateDevice(dev, true); }
 
+    const b = this.building.getHudState();
+    const bk = s.controls.bindings, fk = (a, d) => formatKeyName(bk[a] || d);
+    b.keys = { mode: fk('buildMode', 'KeyQ'), wall: fk('buildWall', 'KeyZ'), floor: fk('buildFloor', 'KeyX'), stairs: fk('buildStairs', 'KeyC'), roof: fk('buildRoof', 'KeyV'), rotate: fk('buildRotate', 'KeyR'), edit: fk('buildEdit', 'KeyG'), harvest: fk('harvest', 'KeyB') };
     const state = {
-      radar, markers, interact,
+      radar, markers, interact, build: b,
       interactKey: formatKeyName(s.controls.bindings.interact || 'KeyF'), touchMode: dev === 'touch',
       crosshairGap: gap, crosshairHide, crosshairStyle: style, scope,
       hints, fpsText: s.video.showFps ? `FPS ${Math.round(this._fpsAvg)}` : '',
@@ -1034,7 +1053,7 @@ export class Game {
       showScoreboard, scoreboardHtml: this._sbHtml, dead,
     };
     this.ui.hud.update(dt, state);
-    const touchState = { interactNear: !!(interact && interact.near) || !!(this._pickupNear), adsOn: p.adsBlend > 0.5, driving: !!drivingVeh };
+    const touchState = { interactNear: !!(interact && interact.near) || !!(this._pickupNear), adsOn: p.adsBlend > 0.5, driving: !!drivingVeh, build: b };
     this._pickupNear = false;
     this.ui.touch.update(touchState);
   }

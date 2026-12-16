@@ -367,12 +367,13 @@ export class VehicleManager {
     return { x: px - Math.sin(yaw) * off, z: pz - Math.cos(yaw) * off };
   }
   _resolveVehicleCircle(px, pz, r, yaw, map) {
-    let x = px, z = pz, pushMag = 0, total = 0;
+    let x = px, z = pz, pushMag = 0, total = 0, pieceHit = false;
     for (let iter = 0; iter < 2; iter++) {
       for (const c of map.colliders) {
         if (!c.active || !c.solid || c.minY > 1.55) continue;
+        if (c.tag === 'ramp' || c.pieceType === 'floor') continue;
         const hit = map.circleVsAABB(x, z, r, c);
-        if (hit) { x += hit.pushX; z += hit.pushZ; const m = Math.hypot(hit.pushX, hit.pushZ); pushMag += m; }
+        if (hit) { x += hit.pushX; z += hit.pushZ; const m = Math.hypot(hit.pushX, hit.pushZ); pushMag += m; if (c.piece) pieceHit = true; }
       }
       for (const d of map.doors) {
         if (!d.collider.active) continue;
@@ -383,17 +384,17 @@ export class VehicleManager {
     x = clamp(x, map.play.minX + r, map.play.maxX - r);
     z = clamp(z, map.play.minZ + r, map.play.maxZ - r);
     total = Math.hypot(x - px, z - pz);
-    return { x, z, pushMag, total };
+    return { x, z, pushMag, total, pieceHit };
   }
   _collide(veh, nx, nz, dt, speedBefore) {
     const map = this.game.map, spec = veh.spec;
-    let x = nx, z = nz, hitMag = 0;
+    let x = nx, z = nz, hitMag = 0, rammedPiece = false;
     for (let iter = 0; iter < 3; iter++) {
       let any = false;
       for (const off of [-spec.capOff, spec.capOff]) {
         const cp = this._circlePos(veh, x, z, veh.yaw, off);
         const res = this._resolveVehicleCircle(cp.x, cp.z, spec.capR, veh.yaw, map);
-        if (res.total > 0.0005) { x += res.x - cp.x; z += res.z - cp.z; hitMag += res.total; any = true; }
+        if (res.total > 0.0005) { x += res.x - cp.x; z += res.z - cp.z; hitMag += res.total; any = true; if (res.pieceHit) rammedPiece = true; }
       }
       // other vehicles
       for (const ov of this.vehicles) {
@@ -428,6 +429,9 @@ export class VehicleManager {
           this.game.input.rumble?.(0.5, 0.4, 120);
           const fx = -Math.sin(veh.yaw) * Math.sign(veh.speed), fz = -Math.cos(veh.yaw) * Math.sign(veh.speed);
           this.game.effects?.sparks({ x: veh.x + fx * (veh.spec.capOff + veh.spec.capR), y: 1.2, z: veh.z + fz * (veh.spec.capOff + veh.spec.capR) }, -fx, 0.2, -fz, 0xffc27a, 12, 4.5, 0.4);
+          if (rammedPiece && this.game.building) {
+            this.game.building.damageInRadius(veh.x + fx * (veh.spec.capOff + veh.spec.capR + 1.0), 1.1, veh.z + fz * (veh.spec.capOff + veh.spec.capR + 1.0), 2.3, Math.min(110, wasSpeed * 10), { attacker: 'vehicle', from: this.game.player, team: this.game.player.team, weapon: 'VEHICLE RAM' });
+          }
         }
         veh.speed *= Math.max(0, 1 - approach * 1.15);
       } else {
@@ -463,6 +467,7 @@ export class VehicleManager {
     p.vx = 0; p.vz = 0; p.sprinting = false; p.crouching = false; p.crouchBlend = 0;
     p.cancelReload?.(); p.reloading = false; p.adsBlend = 0; p.setLight(false); p.nvOn = false; p.nvBlend = 0;
     if (g.vm) { g.vm.setVisible(false); g.vm.setFlashlight?.(false); }
+    if (g.building) { g.building.active = false; g.building.harvesting = false; g.building._hideGhost?.(); if (g.building.pickGroup) g.building.pickGroup.visible = false; }
     this.aimBlend = 0; this.enterT = 0.2;
     this.nearVeh = null;
     if (typeof document !== 'undefined') document.body.classList.add('driving');
@@ -800,6 +805,7 @@ export class VehicleManager {
       // if no world/bot hit within range, explode at the camera aim point even if beyond range
       if (!hitBot && !worldHit.hit) { blastPoint.x = _aim.x; blastPoint.y = Math.max(0.3, _aim.y); blastPoint.z = _aim.z; }
       g.effects?.cannonBlast?.(blastPoint, spec.weapon === 'cannon' ? 1.35 : 0.82);
+      g.building?.damageInRadius(blastPoint.x, blastPoint.y, blastPoint.z, spec.splash, spec.splashDmg * 1.7, { from: p, attacker: 'player', team: p.team, weapon: spec.gunName });
       g.audio?.playVehicleGun?.(spec.weapon === 'cannon' ? 'cannonBlast' : 'explosion', { volume: 1, x: blastPoint.x, z: blastPoint.z });
       p.shake = Math.min(2.4, p.shake + (spec.weapon === 'cannon' ? 0.6 : 0.25));
       for (const b of g.bots) {
@@ -817,6 +823,7 @@ export class VehicleManager {
     }
     if (!hitBot && worldHit.hit) {
       const n = { x: worldHit.nx, y: worldHit.ny, z: worldHit.nz };
+      if (worldHit.collider?.piece) g.building?.damagePiece(worldHit.collider.piece, spec.dmg, { from: p, attacker: 'player', team: p.team, weapon: spec.gunName, point: end });
       if (worldHit.tag === 'metal' || worldHit.tag === 'door' || worldHit.tag === 'container' || worldHit.tag === 'vehicle' || worldHit.tag === 'train') g.effects?.sparks(end, n.x, n.y, n.z, 0xffc27a, explosive ? 12 : 5, 4);
       else g.effects?.dust(end, n.x, n.y, n.z, 0x9aa2ad, explosive ? 8 : 3);
       if (spec.weapon === 'mg') g.effects?.bulletHole(end, n.x, n.y, n.z);
@@ -856,6 +863,7 @@ export class VehicleManager {
     veh.turret.rotation.z = 0.12; veh.turret.position.y -= 0.12;
     g.effects?.cannonBlast?.({ x: bx, y: 1.4, z: bz }, 1.9);
     g.audio?.playVehicleGun?.('cannonBlast', { volume: 1, x: bx, z: bz });
+    g.building?.damageInRadius(bx, 1.2, bz, 8.0, 170, { from: p, attacker: 'player', team: p.team, weapon: 'VEHICLE EXPLOSION' });
     if (wasCurrent) {
       this.exitVehicle({ silent: true, showWeapon: false });
       g.banner?.('VEHICLE DESTROYED', 'Ejected. Another vehicle will be returned to the motor pool.', 2.6);

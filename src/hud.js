@@ -95,6 +95,13 @@ export class HUD {
           <div class="dead-bar"><i id="dead-fill"></i></div>
         </div>
         <div class="hud-hints" id="hints"></div>
+        <div class="hud-build" id="buildpanel">
+          <div class="bp-head"><b id="bp-title">BUILDING</b><span id="bp-sub"></span></div>
+          <div class="bp-row bp-mats" id="bp-mats"></div>
+          <div class="bp-row bp-pieces" id="bp-pieces"></div>
+          <div class="bp-aim" id="bp-aim"></div>
+          <div class="bp-hint" id="bp-hint"></div>
+        </div>
         <div class="hud-fps" id="fps">60 FPS</div>
         <div class="hud-lock" id="lock-hint">CLICK TO CAPTURE MOUSE</div>
         <div class="hud-scoreboard" id="scoreboard"></div>
@@ -138,19 +145,31 @@ export class HUD {
   }
 
   _buildRadarBase() {
+    // 1 px per metre across the whole 1 km city; outer chunks overlay their loaded colliders live.
     const map = this.game.map, b = map.bounds;
-    const S = 4, w = Math.ceil((b.maxX - b.minX) * S), h = Math.ceil((b.maxZ - b.minZ) * S);
+    const S = 1, w = Math.ceil((b.maxX - b.minX) * S), h = Math.ceil((b.maxZ - b.minZ) * S);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const c = cv.getContext('2d');
     const rx = (x) => (x - b.minX) * S, rz = (z) => (z - b.minZ) * S;
     c.fillStyle = '#071018'; c.fillRect(0, 0, w, h);
-    // road grid
+    // Outer 64 m road grid (5 m wide roads on chunk boundaries).
     c.fillStyle = '#0e1e2a';
+    for (let g = 0; g <= 16; g++) {
+      const x = g * 64, z = g * 64;
+      c.fillRect(rx(x) - 2.5, 0, 5, h); c.fillRect(0, rz(z) - 2.5, w, 5);
+    }
+    // Core road grid + block hint.
+    for (let iz = 0; iz < 16; iz++) for (let ix = 0; ix < 16; ix++) {
+      if (ix >= 6 && ix <= 9 && iz >= 6 && iz <= 9) continue;
+      c.fillStyle = ((ix + iz) & 1) ? '#0a151f' : '#0c1924';
+      c.fillRect(ix * 64 + 4, iz * 64 + 4, 56, 56);
+    }
+    c.fillStyle = '#11202c';
     for (const r of Object.values(CITY_ROADS)) c.fillRect(rx(r.x1), rz(r.z1), (r.x2 - r.x1) * S, (r.z2 - r.z1) * S);
-    // props, then tall cover, then walls
+    // Core props, then tall cover, then walls (the outer city is drawn live from loaded chunks).
     for (const pass of [0, 1, 2]) {
       for (const col of map.colliders) {
-        if (!col.active) continue;
+        if (!col.active || col.__owner) continue;
         const tall = (col.maxY - col.minY) > 1.9;
         const cls = col.tag === 'wall' ? 2 : (tall ? 1 : 0);
         if (cls !== pass) continue;
@@ -175,6 +194,17 @@ export class HUD {
     ctx.translate(-(p.x - b.minX) * S, -(p.z - b.minZ) * S);
     ctx.drawImage(this.radarBase, 0, 0);
     const wx = (x) => (x - b.minX) * S, wz = (z) => (z - b.minZ) * S;
+    // Loaded outer-chunk colliders (buildings, containers, trees, nodes) drawn from the streamer.
+    const cm = this.game.map.chunkManager;
+    if (cm) {
+      ctx.fillStyle = 'rgba(40,64,84,0.92)';
+      for (const ch of cm.loaded.values()) {
+        for (const col of ch.colliders) {
+          if (!col.active || col.maxY - col.minY < 0.8) continue;
+          ctx.fillRect(wx(col.minX), wz(col.minZ), Math.max(1.5, (col.maxX - col.minX) * S), Math.max(1.5, (col.maxZ - col.minZ) * S));
+        }
+      }
+    }
     const dot = (x, z, r, fill, stroke) => {
       ctx.beginPath(); ctx.arc(wx(x), wz(z), r, 0, Math.PI * 2);
       ctx.fillStyle = fill; ctx.fill();
@@ -253,7 +283,8 @@ export class HUD {
     const fl = this.refs.flags; if (fl) { fl.classList.remove('show'); fl._h = ''; fl.innerHTML = ''; }
     this.el.classList.remove('assault');
     const vp = this.refs.vehicle; if (vp) vp.classList.remove('show');
-    this.el.classList.remove('driving');
+    this.el.classList.remove('driving', 'build-up', 'building', 'harvesting', 'touch');
+    const bp = this.refs.buildpanel; if (bp) bp.classList.remove('show');
   }
 
   // ---- transient messages ----
@@ -410,6 +441,7 @@ export class HUD {
     const veh = g.vehicles?.getHudState?.() || null;
     R.vehicle.classList.toggle('show', !!veh);
     this.el.classList.toggle('driving', !!veh);
+    this.el.classList.toggle('touch', !!s.touchMode);
     if (veh) {
       this._txt(R['veh-class'], veh.className); this._txt(R['veh-name'], veh.name);
       R['veh-hp-fill'].style.width = `${Math.round(veh.hpPct * 100)}%`;
@@ -466,9 +498,61 @@ export class HUD {
       if (this.radioT <= 0) { R.radio.classList.remove('show'); this.radioCur = null; g.audio?.playRadioClose?.(); }
     }
 
+    // Fortnite-style build / harvesting panel
+    this._updateBuild(s.build);
+
     // radar throttled
     this.radarT -= dt;
     if (this.radarT <= 0) { this.radarT = 0.09; this._drawRadar(s); }
+  }
+
+  _updateBuild(b) {
+    const el = this.refs.buildpanel; if (!el) return;
+    const show = !!b;
+    el.classList.toggle('show', show);
+    if (!show) return;
+    const R = this.refs, touch = this.game.input?.device === 'touch';
+    const mode = b.active ? 'build' : b.harvesting ? 'harvest' : 'idle';
+    el.classList.toggle('active', b.active); el.classList.toggle('harvest', b.harvesting); el.classList.toggle('idle', mode === 'idle');
+    el.classList.toggle('invalid', b.active && !b.valid);
+    this.el.classList.toggle('build-up', !!(b.active || b.harvesting));
+    this.el.classList.toggle('building', !!b.active);
+    this.el.classList.toggle('harvesting', !!b.harvesting);
+    const keys = b.keys || {};
+    const title = mode === 'build' ? `BUILD MODE · ${b.pieceName}` : mode === 'harvest' ? 'HARVESTING TOOL' : 'BUILD & HARVEST';
+    this._txt(R['bp-title'], title);
+    const sub = mode === 'build' ? `${b.materialName} · ROT ${(b.rotation || 0) * 90}°${b.active && !b.valid && b.reason ? ' · ' + b.reason : ''}` : mode === 'harvest' ? `${b.counts.wood} WOOD · ${b.counts.brick} BRICK · ${b.counts.metal} METAL` : (touch ? 'BUILD / PICK BUTTONS' : `${keys.mode || 'Q'} BUILD · ${keys.harvest || 'B'} PICKAXE`);
+    this._txt(R['bp-sub'], sub);
+    const matsKey = b.materials.map((m, i) => `${m.id}${m.count}${mode === 'build' && i === b.material ? '*' : ''}`).join('|');
+    if (this._bpMatsKey !== matsKey) {
+      this._bpMatsKey = matsKey;
+      R['bp-mats'].innerHTML = b.materials.map((m, i) => `<span class="bp-mat m-${m.id} ${mode === 'build' && i === b.material ? 'sel' : ''}"><i class="bp-swatch"></i>${m.name}<b>${m.count}</b></span>`).join('');
+    }
+    el.classList.toggle('show-pieces', mode === 'build');
+    if (mode === 'build') {
+      const pk = `${b.pieceType}|${keys.wall}${keys.floor}${keys.stairs}${keys.roof}`;
+      if (this._bpPiecesKey !== pk) {
+        this._bpPiecesKey = pk;
+        const ps = [['wall', 'WALL', keys.wall], ['floor', 'FLOOR', keys.floor], ['stairs', 'STAIRS', keys.stairs], ['roof', 'ROOF', keys.roof]];
+        R['bp-pieces'].innerHTML = ps.map(([id, name, key]) => `<span class="bp-piece ${b.pieceType === id ? 'sel' : ''}"><kbd>${key || ''}</kbd>${name}</span>`).join('');
+      }
+      const aimHtml = b.valid ? `<span class="bp-ok">READY · ${b.materialName} ${b.pieceName} · ${b.cost} MATS</span>` : `<span class="bp-warn">${b.reason || 'CANNOT BUILD HERE'}</span>`;
+      if (this._bpAimKey !== aimHtml) { this._bpAimKey = aimHtml; R['bp-aim'].innerHTML = aimHtml; }
+      R['bp-aim'].classList.add('show');
+      this._bpHintKey = '';
+    } else if (mode === 'harvest') {
+      const a = b.aim;
+      const html = a ? `<b>${a.title}</b><span>${a.sub}</span>` : `<span class="bp-ok">AIM AT A TREE, CRATE, PALLET, SCRAP OR A BUILD PIECE</span>`;
+      if (this._bpAimKey !== html) { this._bpAimKey = html; R['bp-aim'].innerHTML = html; }
+      R['bp-aim'].classList.add('show');
+      this._bpHintKey = '';
+    } else { R['bp-aim'].classList.remove('show'); this._bpHintKey = ''; }
+    const hint = mode === 'build'
+      ? (touch ? 'FIRE PLACE · AIM MAT/RESET · ROT / EDIT · BUILD EXIT' : `LMB PLACE · RMB MAT/RESET · ${keys.rotate || 'R'} ROT · ${keys.edit || 'G'} EDIT · ${keys.mode || 'Q'} EXIT`)
+      : mode === 'harvest'
+        ? (touch ? 'FIRE SWING · PICK HOLSTER' : `LMB SWING · ${keys.harvest || 'B'} HOLSTER`)
+        : (touch ? 'PICKAXE GATHERS WOOD, BRICK AND METAL' : `${keys.wall || 'Z'} / ${keys.floor || 'X'} / ${keys.stairs || 'C'} / ${keys.roof || 'V'} PIECES · ${keys.edit || 'G'} EDIT · ${keys.rotate || 'R'} ROTATE`);
+    if (this._bpHintKey2 !== hint) { this._bpHintKey2 = hint; R['bp-hint'].textContent = hint; }
   }
 
   _applyGuide(guide) {
