@@ -1,5 +1,5 @@
 // Settings screen schema, formatting and HTML rendering. Every option is granular and editable.
-import { BINDING_LABELS, DEFAULT_BINDINGS, QUALITY_PROFILES } from './config.js';
+import { BINDING_LABELS, DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS, PAD_BINDING_LABELS, QUALITY_PROFILES, padButtonName } from './config.js';
 import { formatKeyName } from './utils.js';
 
 export const SETTINGS_TABS = [
@@ -121,7 +121,7 @@ function presetRow(settings, group) {
   </div>`;
 }
 
-export function renderSettingsTab(game, tab, captureAction, returnTo) {
+export function renderSettingsTab(game, tab, captureAction, returnTo, padCaptureAction = null) {
   const s = game.settings;
   let html = '';
   if (tab === 'controls') {
@@ -134,7 +134,14 @@ export function renderSettingsTab(game, tab, captureAction, returnTo) {
       const capturing = captureAction === action;
       html += `<div class="bind-row"><span class="bind-label">${esc(label)}</span><kbd class="bind-key">${capturing ? 'PRESS A KEY…' : esc(formatKeyName(code))}</kbd><button class="mini-btn ${capturing ? 'on' : ''}" data-act="rebind" data-action="${action}" type="button">${capturing ? 'CANCEL' : 'REBIND'}</button></div>`;
     }
-    html += `</div><div class="set-note">Left click fires and right click aims. Those two are fixed to the mouse. Controller buttons are fixed: RT fire, LT aim, A jump, B crouch, X reload, Y interact, LB flashbang, RB squad order, D-pad light / NVG / swap / medkit, L3 sprint, R3 melee, Start pause.</div></div>`;
+    html += `</div><div class="set-note">Left click fires and right click aims. Those two are fixed to the mouse. In menus use D-pad or the left stick to move, A to select and B to go back.</div></div>`;
+    html += `<div class="set-group"><h3>CONTROLLER BINDINGS <button class="mini-btn" data-act="reset-pad-bindings" type="button">RESET DEFAULTS</button></h3><div class="bind-grid">`;
+    for (const [action, label] of Object.entries(PAD_BINDING_LABELS)) {
+      const idx = s.controls.padBindings && s.controls.padBindings[action] !== undefined ? s.controls.padBindings[action] : DEFAULT_PAD_BINDINGS[action];
+      const capturing = padCaptureAction === action;
+      html += `<div class="bind-row"><span class="bind-label">${esc(label)}</span><kbd class="bind-key">${capturing ? 'PRESS A BUTTON…' : esc(padButtonName(idx))}</kbd><button class="mini-btn ${capturing ? 'on' : ''}" data-act="rebind-pad" data-action="${action}" type="button">${capturing ? 'CANCEL' : 'REBIND'}</button></div>`;
+    }
+    html += `</div><div class="set-note">Press REBIND, then press the controller button you want. Press START or ESC to cancel. Menu controls always stay: D-pad or left stick to move, A to select, B to go back. Left and right sticks stay fixed to move and look.</div></div>`;
   } else if (tab === 'manual') {
     html += '';
   } else {

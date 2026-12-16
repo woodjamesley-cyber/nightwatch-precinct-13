@@ -195,7 +195,7 @@ export class PostPipeline {
       tDirt: { value: texPack.U.lensDirt },
       uResolution: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
-      uExposure: { value: 1.22 },
+      uExposure: { value: 1.5 },
       uBrightness: { value: 1.0 },
       uContrast: { value: 1.06 },
       uSaturation: { value: 1.04 },
@@ -225,7 +225,7 @@ export class PostPipeline {
     quad.frustumCulled = false;
     this.postScene.add(quad);
     this.gradePresets = {
-      night: { tint: [0.88, 0.96, 1.08], saturation: 1.04, contrast: 1.06 },
+      night: { tint: [0.95, 0.99, 1.04], saturation: 1.05, contrast: 1.04 },
       neutral: { tint: [1.0, 1.0, 1.0], saturation: 1.0, contrast: 1.03 },
       warm: { tint: [1.08, 1.0, 0.9], saturation: 1.08, contrast: 1.05 },
       cold: { tint: [0.82, 0.95, 1.14], saturation: 0.95, contrast: 1.09 },

@@ -1,4 +1,22 @@
 /* NIGHTWATCH: PRECINCT 13 — interface, HUD, touch controls, menus */
+
+/* Controller / gamepad menu focus */
+body.pad-nav .pad-focus {
+  outline: 3px solid #f2b705 !important;
+  outline-offset: 3px !important;
+  box-shadow: 0 0 0 5px rgba(242, 183, 5, .22), 0 0 26px rgba(242, 183, 5, .4) !important;
+  position: relative;
+  z-index: 3;
+}
+body.pad-nav .pad-focus.tile,
+body.pad-nav .pad-focus.btn,
+body.pad-nav .pad-focus.tool-btn,
+body.pad-nav .pad-focus.set-tab,
+body.pad-nav .pad-focus.mini-btn,
+body.pad-nav .pad-focus.bind-row {
+  filter: brightness(1.12);
+}
+body.pad-nav .pad-focus.bind-key { outline-offset: 2px !important; }
 :root {
   --bg: #070a0c; --bg2: #0b1115; --panel: rgba(8, 13, 17, .86); --panel2: rgba(11, 17, 22, .72);
   --line: rgba(140, 180, 205, .16); --line2: rgba(150, 190, 215, .34);

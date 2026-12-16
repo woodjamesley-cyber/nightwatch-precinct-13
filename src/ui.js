@@ -29,6 +29,11 @@ export class UI {
     this.benchmarkReturn = 'home';
     this.selectedMission = 0;
     this.bindingCapture = null;
+    this.padCapture = null;
+    this._padFocusEl = null;
+    this._padPrev = [];
+    this._padStickDir = null;
+    this._padStickT = 0;
     this.lastOnlineState = null;
     this.returnScreen = 'home';
     this.aar = null; this._aarTimer = null;
@@ -39,6 +44,10 @@ export class UI {
 
   // ------------------------------------------------------------------ events
   _bindEvents() {
+    this.root.addEventListener('pointerdown', () => {
+      if (this._padFocusEl) { this._padFocusEl.classList.remove('pad-focus'); this._padFocusEl = null; }
+      document.body.classList.remove('pad-nav');
+    }, true);
     this.root.addEventListener('click', (e) => {
       const nav = e.target.closest('[data-nav]');
       if (nav && !nav.disabled) {
@@ -84,6 +93,11 @@ export class UI {
   }
 
   _onKeyDown(e) {
+    if (this.padCapture) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === 'Escape') { this.padCapture = null; this._rerenderSettings(); }
+      return;
+    }
     if (this.bindingCapture) {
       e.preventDefault(); e.stopPropagation();
       if (e.code === 'Escape') { this.bindingCapture = null; this._rerenderSettings(); return; }
@@ -117,12 +131,27 @@ export class UI {
     if (this.screen !== 'settings') return;
     const panel = this.root.querySelector('#set-panel');
     const scroll = panel ? panel.scrollTop : 0;
-    this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn);
+    let restoreSel = null;
+    const pf = this._padFocusEl;
+    if (pf && pf.closest && pf.closest('#screen-root')) {
+      const d = pf.dataset || {};
+      if (d.act && d.action) restoreSel = `[data-act="${d.act}"][data-action="${d.action}"]`;
+      else if (d.act && d.path) restoreSel = `[data-act="${d.act}"][data-path="${d.path}"]`;
+      else if (d.act && d.tab) restoreSel = `[data-act="${d.act}"][data-tab="${d.tab}"]`;
+      else if (d.act) restoreSel = `[data-act="${d.act}"]`;
+      else if (d.path) restoreSel = `[data-path="${d.path}"]`;
+    }
+    this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn, this.padCapture);
     const p2 = this.root.querySelector('#set-panel'); if (p2) p2.scrollTop = scroll;
+    this._padFocusEl = null;
+    if (restoreSel) {
+      const nf = this.screenRoot.querySelector(restoreSel);
+      if (nf) this._padSetFocus(nf);
+    }
   }
 
   _settingsBack() {
-    this.bindingCapture = null;
+    this.bindingCapture = null; this.padCapture = null;
     if (this.settingsReturn === 'pause') { this.showScreen('pause'); return; }
     const back = this.settingsReturn || 'home';
     this.showScreen(back);
@@ -135,6 +164,9 @@ export class UI {
       if (opts.returnTo) this.settingsReturn = opts.returnTo;
     }
     const prev = this.screen;
+    this.bindingCapture = null; this.padCapture = null;
+    this._padFocusEl = null;
+    document.body.classList.remove('pad-nav');
     this._stopAar();
     if (name !== 'after') this.lastMatchInfo = this.lastMatchInfo || null;
     this.screen = name;
@@ -157,7 +189,7 @@ export class UI {
       case 'freeplay': this.screenRoot.innerHTML = this._renderFreeplay(); break;
       case 'online': this.screenRoot.innerHTML = this._renderOnline(); this.game.online?.ensureConnected?.(); break;
       case 'loadout': this.screenRoot.innerHTML = this._renderLoadout(); break;
-      case 'settings': this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn); break;
+      case 'settings': this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn, this.padCapture); break;
       case 'manual': this.screenRoot.innerHTML = this._renderManual(); break;
       case 'pause': this.screenRoot.innerHTML = this._renderPause(); break;
       case 'after': this.screenRoot.innerHTML = this._renderAfter(); this._startAar(); break;
@@ -197,8 +229,8 @@ export class UI {
         sound('confirm'); g.startSiege({ allies: a });
         break;
       }
-      case 'settings-tab': this.settingsTab = d.tab; this.bindingCapture = null; this._rerenderSettings(); sound('click'); break;
-      case 'set-tab-link': this.settingsTab = d.tab; this.bindingCapture = null; this.screen = 'settings'; this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn); break;
+      case 'settings-tab': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this._padFocusEl = null; this._rerenderSettings(); sound('click'); break;
+      case 'set-tab-link': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this.screen = 'settings'; this._padFocusEl = null; this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn, this.padCapture); break;
       case 'settings-back': sound('back'); this._settingsBack(); break;
       case 'toggle-setting': {
         const path = d.path, cur = !!getPath(g.settings, path);
@@ -208,11 +240,19 @@ export class UI {
       }
       case 'apply-preset': sound('confirm'); g.applyPreset(d.group, d.preset); this._rerenderSettings(); break;
       case 'rebind': {
+        this.padCapture = null;
         if (this.bindingCapture === d.action) { this.bindingCapture = null; }
         else { this.bindingCapture = d.action; sound('click'); }
         this._rerenderSettings(); break;
       }
-      case 'reset-bindings': sound('confirm'); g.resetBindings(); this._rerenderSettings(); break;
+      case 'reset-bindings': this.padCapture = null; sound('confirm'); g.resetBindings(); this._rerenderSettings(); break;
+      case 'rebind-pad': {
+        this.bindingCapture = null;
+        if (this.padCapture === d.action) { this.padCapture = null; }
+        else { this.padCapture = d.action; sound('click'); }
+        this._rerenderSettings(); break;
+      }
+      case 'reset-pad-bindings': this.bindingCapture = null; this.padCapture = null; sound('confirm'); g.resetPadBindings(); this._rerenderSettings(); break;
       case 'run-benchmark': sound('confirm'); this.benchmarkReturn = this.screen === 'settings' ? 'settings' : (this.screen || 'home'); g.startBenchmark(); break;
       case 'equip-primary': sound('confirm'); g.setLoadout({ primary: d.id, _intent: 'primary' }); this.screenRoot.innerHTML = this._renderLoadout(); break;
       case 'equip-vest': sound('confirm'); g.setLoadout({ vest: d.id }); this.screenRoot.innerHTML = this._renderLoadout(); break;
@@ -550,7 +590,7 @@ export class UI {
           <section class="man-card man-wide"><h3>THE JOB</h3><p>At 02:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7: four short missions in <b>Blackout Protocol</b>, then free-play <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. You always keep XP, rank unlocks and loadout across modes.</p></section>
           <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. Click the game view to lock the mouse; <kbd>${k('pause')}</kbd> releases it.</p></section>
           <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint. Drag right to look, or anywhere on the empty screen.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
-          <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint, <b>R3</b> melee.</li><li><b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> interact.</li><li><b>LB</b> flashbang · <b>RB</b> squad order · <b>D-pad</b> light (←), night vision (→), weapon swap (↑), medkit (↓).</li><li><b>Back</b> scoreboard · <b>Start</b> pause. Sensitivity, deadzone, vibration and aim assist are in Settings → Controls.</li></ul></section>
+          <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Menus:</b> <b>D-pad</b> or <b>left stick</b> moves the highlight · <b>A</b> selects · <b>B</b> goes back. On sliders and dropdowns, left and right change the value.</li><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint, <b>R3</b> melee.</li><li>Default combat layout: <b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> interact · <b>LB</b> flashbang · <b>RB</b> squad order · <b>D-pad</b> light (←), night vision (→), weapon swap (↑), medkit (↓) · <b>Back</b> scoreboard · <b>Start</b> pause.</li><li>Change any combat button in <b>Settings → Controls → Controller Bindings</b>. Press REBIND, then press the button you want. <b>Start</b> or <b>ESC</b> cancels. The two sticks stay fixed to move and look.</li><li>Aim assist for controller and touch: slower look near suspects, a gentle pull toward them and bullet magnetism. Adjust Aim Assist Strength and Slowdown in Settings → Controls.</li></ul></section>
           <section class="man-card"><h3>BODYCAM & FIELD GEAR</h3><ul class="man-list"><li><b>Weapon light (${k('flashlight')})</b> lights interiors and reveals suspects, but makes you a target. <b>Night vision (${k('nightVision')})</b> boosts dark rooms with green phosphor; toggle freely.</li><li><b>Flashbangs (${k('flashbang')})</b>: thrown, 1.35s fuse. Any hostile who sees the blast is stunned for 2–6 seconds. Don't stare at your own.</li><li><b>Self-aid medkit (${k('medkit')})</b>: once per life, +55 HP. Auto-injector gear triggers automatically the first time you would go down.</li><li><b>Stance:</b> crouch to shrink your profile and steady your aim. Sprint + crouch slides. Lean with Q/E. Sprinting drains stamina; heavy armor slows you slightly.</li><li><b>Injury:</b> under 35 HP you slow down, your hands shake, sight desaturates and your heartbeat pounds in the audio. Health recovers slowly only up to 40 HP; find blue med packs and yellow ammo crates.</li></ul></section>
           <section class="man-card"><h3>SQUAD COMMANDS</h3><p>Your AI teammates (cyan chem-lights) follow you by default. Press <kbd>${k('command')}</kbd> / <b>ORDER</b> to cycle orders. A toast confirms each order:</p><ul class="man-list"><li><b>FOLLOW</b> — stay in formation around you.</li><li><b>HOLD</b> — hold this exact spot and cover their sector.</li><li><b>BREACH</b> — push forward and clear hostiles aggressively.</li><li><b>REGROUP</b> — break off and snap back to your side.</li></ul><p class="man-note">Allies open doors, revive nobody, but they do shoot, take cover angles and draw fire. In Night Siege they respawn beside you after 8 seconds.</p></section>
           <section class="man-card"><h3>HOSTILES & HORROR</h3><ul class="man-list"><li><b>Riflemen</b> hold angles in bursts. <b>SMG rushers</b> close distance fast. <b>Shotgunners</b> shred you inside 10 metres. <b>Pipe wielders</b> sprint in to bludgeon you.</li><li><b>THE WARDEN</b> wears heavy armor and carries a cannon. Body shots tickle him: aim for the head, use flashbangs, keep moving.</li><li>Suspects hear gunshots and sprinting footsteps. They investigate, call nearby friends and return to their posts when they lose you.</li><li>Horror events (flickers, whispers, blackouts, stings) scale with <b>Horror Intensity</b> in Settings → Gameplay. Set it to Reduced or Off if you want pure tactics.</li></ul></section>
@@ -671,6 +711,177 @@ export class UI {
     // keep typing focus inside callsign/code inputs when a room list refresh lands
     if (active && ['online-name', 'online-code', 'online-relay'].includes(active.id)) return;
     this.screenRoot.innerHTML = this._renderOnline();
+  }
+
+  // ------------------------------------------------------------------ controller / gamepad UI
+  isCapturingInput() { return !!(this.bindingCapture || this.padCapture); }
+
+  _padCandidates() {
+    const nodes = this.screenRoot.querySelectorAll('button:not([disabled]), select:not([disabled]), input[type=range]:not([disabled])');
+    const out = [];
+    for (const el of nodes) {
+      if (el.closest('[hidden]') || el.closest('.bench-overlay')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 2 || r.height < 2) continue;
+      out.push(el);
+    }
+    return out;
+  }
+
+  _padDefaultFocus() {
+    const prefs = ['.tile-campaign', '.btn.amber.big:not([disabled])', '.set-tab.on', '.btn.amber:not([disabled])', 'button:not([disabled])', 'select:not([disabled])', 'input[type=range]:not([disabled])'];
+    for (const sel of prefs) {
+      const el = this.screenRoot.querySelector(sel);
+      if (!el || el.closest('[hidden]')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width > 2 && r.height > 2) return el;
+    }
+    return this._padCandidates()[0] || null;
+  }
+
+  _padSetFocus(el, sound = false) {
+    if (!el) return;
+    if (this._padFocusEl && this._padFocusEl !== el) this._padFocusEl.classList.remove('pad-focus');
+    this._padFocusEl = el;
+    document.body.classList.add('pad-nav');
+    el.classList.add('pad-focus');
+    try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch { /* ignore */ }
+    if (sound) this.game.audio?.playUi?.('click');
+  }
+
+  _padEnsureFocus() {
+    if (!this._padFocusEl || !document.contains(this._padFocusEl) || !this._padFocusEl.closest('#screen-root')) {
+      this._padSetFocus(this._padDefaultFocus());
+    }
+    return this._padFocusEl;
+  }
+
+  _padMove(dir) {
+    const cur = this._padEnsureFocus();
+    if (!cur) return;
+    const cands = this._padCandidates().filter((el) => el !== cur);
+    if (!cands.length) return;
+    const cr = cur.getBoundingClientRect();
+    const cx = cr.left + cr.width / 2, cy = cr.top + cr.height / 2;
+    const dx = dir === 'left' ? -1 : dir === 'right' ? 1 : 0;
+    const dy = dir === 'up' ? -1 : dir === 'down' ? 1 : 0;
+    let best = null, bestScore = Infinity;
+    for (const el of cands) {
+      const r = el.getBoundingClientRect();
+      const ex = r.left + r.width / 2, ey = r.top + r.height / 2;
+      const rx = ex - cx, ry = ey - cy;
+      const forward = rx * dx + ry * dy;
+      if (forward < 6) continue;
+      const perp = Math.abs(rx * dy - ry * dx);
+      const score = forward + perp * 2.4;
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    if (best) this._padSetFocus(best, true);
+  }
+
+  _padAdjust(el, stepDir) {
+    if (!el) return;
+    if (el.tagName === 'SELECT') {
+      const opts = el.options || [];
+      const idx = Math.max(0, Math.min(opts.length - 1, el.selectedIndex + stepDir));
+      if (idx === el.selectedIndex) return;
+      el.selectedIndex = idx;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    } else if (el.tagName === 'INPUT' && el.type === 'range') {
+      const step = Number(el.step) || 1;
+      const min = Number(el.min), max = Number(el.max);
+      const next = Math.max(min, Math.min(max, Number(el.value) + step * stepDir));
+      if (next === Number(el.value)) return;
+      el.value = String(next);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
+
+  _padHandleDir(dir) {
+    const el = this._padEnsureFocus();
+    if (el && (dir === 'left' || dir === 'right')) {
+      if (el.tagName === 'SELECT' || (el.tagName === 'INPUT' && el.type === 'range')) {
+        this._padAdjust(el, dir === 'right' ? 1 : -1);
+        return;
+      }
+    }
+    this._padMove(dir);
+  }
+
+  _padBack() {
+    if (this.padCapture || this.bindingCapture) {
+      this.padCapture = null; this.bindingCapture = null; this._rerenderSettings(); return;
+    }
+    const scr = this.screen;
+    if (scr === 'home' || scr === 'game' || scr === 'benchmark') return;
+    if (scr === 'settings') { this.game.audio?.playUi?.('back'); this._settingsBack(); return; }
+    if (scr === 'pause') { this.game.resume(); return; }
+    if (scr === 'after') { this._handleAction('after-menu', { dataset: {} }); return; }
+    if (scr === 'online') {
+      if (this.game.online?.state?.room) this.game.online.leave();
+      else { this.game.audio?.playUi?.('back'); this.showScreen('home'); }
+      return;
+    }
+    this.game.audio?.playUi?.('back');
+    this.showScreen('home');
+  }
+
+  padTick(dt = 0.016) {
+    let pads = [];
+    try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch { pads = []; }
+    let gp = null;
+    for (const p of pads) if (p && p.connected) { gp = p; break; }
+    if (!gp) { this._padPrev = []; this._padStickDir = null; return; }
+    const buttons = gp.buttons || [];
+    const isDown = (i) => { const b = buttons[i]; return !!(b && (b.pressed || (b.value !== undefined && b.value > 0.5))); };
+    const prev = this._padPrev || [];
+    const downNow = (i) => isDown(i) && !prev[i];
+    const nextPrev = [];
+    for (let i = 0; i < buttons.length; i++) nextPrev[i] = isDown(i);
+
+    if (this.padCapture) {
+      if (downNow(9)) { this.padCapture = null; this._rerenderSettings(); this._padPrev = nextPrev; return; }
+      let pressed = -1;
+      for (let i = 0; i < buttons.length; i++) { if (downNow(i)) { pressed = i; break; } }
+      if (pressed >= 0) {
+        const action = this.padCapture;
+        this.padCapture = null;
+        this.game.rebindPadButton(action, pressed);
+        this._rerenderSettings();
+        this.game.audio?.playUi?.('confirm');
+      }
+      this._padPrev = nextPrev;
+      return;
+    }
+    this._padPrev = nextPrev;
+    if (this.screen === 'game' || this.screen === 'benchmark') return;
+
+    if (downNow(12)) this._padHandleDir('up');
+    if (downNow(13)) this._padHandleDir('down');
+    if (downNow(14)) this._padHandleDir('left');
+    if (downNow(15)) this._padHandleDir('right');
+
+    const ax = gp.axes?.[0] || 0, ay = gp.axes?.[1] || 0;
+    const dz = 0.55;
+    let sx = Math.abs(ax) > dz ? Math.sign(ax) : 0;
+    let sy = Math.abs(ay) > dz ? Math.sign(ay) : 0;
+    if (Math.abs(ax) > Math.abs(ay) * 1.15) sy = 0;
+    else if (Math.abs(ay) > Math.abs(ax) * 1.15) sx = 0;
+    const sdir = sx > 0 ? 'right' : sx < 0 ? 'left' : sy > 0 ? 'down' : sy < 0 ? 'up' : null;
+    this._padStickT -= dt;
+    if (sdir) {
+      if (sdir !== this._padStickDir) { this._padStickDir = sdir; this._padStickT = 0.38; this._padHandleDir(sdir); }
+      else if (this._padStickT <= 0) { this._padStickT = 0.14; this._padHandleDir(sdir); }
+    } else { this._padStickDir = null; this._padStickT = 0; }
+
+    if (downNow(0)) {
+      const el = this._padEnsureFocus();
+      if (el) {
+        if (el.tagName !== 'SELECT' && !(el.tagName === 'INPUT' && el.type === 'range')) el.click();
+        else this._padSetFocus(el);
+      }
+    }
+    if (downNow(1)) this._padBack();
   }
 
   // ------------------------------------------------------------------ misc

@@ -46,9 +46,9 @@ export class Bot {
     const diff = DIFFICULTY[game.settings.gameplay.difficulty] || DIFFICULTY.veteran;
     const isEnemy = this.team !== 'alpha';
     this.hpMult = opts.hpMult ?? (this.boss ? 1 : (isEnemy ? diff.enemyHpMult : 1));
-    this.maxHp = opts.hp ?? Math.round((this.boss ? 540 : (this.kind === 'ally' ? 115 : 92)) * this.hpMult);
+    this.maxHp = opts.hp ?? Math.round((this.boss ? 500 : (this.kind === 'ally' ? 115 : 92)) * this.hpMult);
     this.hp = this.maxHp;
-    this.maxArmor = opts.armor ?? (this.boss ? 160 : 0);
+    this.maxArmor = opts.armor ?? (this.boss ? 140 : 0);
     this.armor = this.maxArmor;
     this.dmgMult = opts.dmgMult ?? (isEnemy ? diff.botDamage : 1);
     this.accuracy = opts.accuracy ?? (isEnemy ? diff.botAccuracy : 0.56);
@@ -595,8 +595,8 @@ export class Bot {
     this.burstLeft--;
     this.shootT = 60 / w.rpm * (w.key === 'shotgun' ? 1.15 : 1);
     if (this.burstLeft <= 0) {
-      this.burstPause = w.key === 'shotgun' ? rand(1.0, 1.5) : rand(0.5, 0.95);
-      if (Math.random() < 0.22) { this.reloading = true; this.reloadT = rand(1.2, 2.1); }
+      this.burstPause = w.key === 'shotgun' ? rand(1.15, 1.7) : rand(0.65, 1.1);
+      if (Math.random() < 0.28) { this.reloading = true; this.reloadT = rand(1.2, 2.1); }
     }
 
     // muzzle world position
@@ -608,7 +608,7 @@ export class Bot {
     const targetMoving = target.isPlayer ? (target.speed || 0) > 1.8 : (target.speedNow || 0) > 1.2;
     const targetCrouch = (target.crouchBlend || 0) > 0.5;
     const acc = clamp(this.accuracy, 0.2, 0.95);
-    let spreadDeg = w.spread * (1.55 - 0.85 * acc) + movingPen + (targetMoving ? 0.7 : 0) + (targetCrouch ? 0.35 : 0);
+    let spreadDeg = w.spread * (1.9 - 0.95 * acc) + movingPen + (targetMoving ? 0.7 : 0) + (targetCrouch ? 0.35 : 0);
     if (this.stunned > 0) spreadDeg += 3;
     spreadDeg = Math.max(0.25, spreadDeg);
     let anyHit = false, killed = false, headHit = false;

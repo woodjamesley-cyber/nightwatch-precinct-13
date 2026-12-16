@@ -11,16 +11,16 @@ export const GAME = {
 
 export const DIFFICULTY = {
   recruit: {
-    id: 'recruit', name: 'RECRUIT', desc: 'Forgiving fights. Slower enemy reactions. Recommended for first tours.',
-    botDamage: 0.68, botAccuracy: 0.46, botReaction: 0.62, botHealth: 0.88, xpMult: 0.8, enemyHpMult: 0.85,
+    id: 'recruit', name: 'RECRUIT', desc: 'Very forgiving. Slow, inaccurate suspects. Recommended for new officers.',
+    botDamage: 0.48, botAccuracy: 0.26, botReaction: 0.95, botHealth: 0.88, xpMult: 0.8, enemyHpMult: 0.72,
   },
   veteran: {
-    id: 'veteran', name: 'VETERAN', desc: 'The intended tour. Suspects use cover and punish slow aim.',
-    botDamage: 1.0, botAccuracy: 0.64, botReaction: 0.42, botHealth: 1.0, xpMult: 1.0, enemyHpMult: 1.0,
+    id: 'veteran', name: 'VETERAN', desc: 'A fair fight. Suspects miss often and give you time to react.',
+    botDamage: 0.66, botAccuracy: 0.40, botReaction: 0.72, botHealth: 1.0, xpMult: 1.0, enemyHpMult: 0.84,
   },
   nightmare: {
-    id: 'nightmare', name: 'NIGHTMARE', desc: 'Brutal horror. Fast, accurate suspects and scarce mercy.',
-    botDamage: 1.32, botAccuracy: 0.8, botReaction: 0.26, botHealth: 1.1, xpMult: 1.35, enemyHpMult: 1.15,
+    id: 'nightmare', name: 'NIGHTMARE', desc: 'Hard horror. Faster, more accurate suspects and scarce mercy.',
+    botDamage: 0.92, botAccuracy: 0.56, botReaction: 0.46, botHealth: 1.1, xpMult: 1.35, enemyHpMult: 1.0,
   },
 };
 
@@ -309,6 +309,34 @@ export const BINDING_LABELS = {
   scoreboard: 'Scoreboard', pause: 'Pause',
 };
 
+// Controller bindings use standard Gamepad API button indexes.
+export const DEFAULT_PAD_BINDINGS = {
+  jump: 0, crouch: 1, reload: 2, interact: 3, flashbang: 4, command: 5,
+  ads: 6, fire: 7, scoreboard: 8, pause: 9, sprint: 10, melee: 11,
+  flashlight: 12, nightVision: 13, swapWeapon: 14, medkit: 15,
+};
+
+export const PAD_BINDING_LABELS = {
+  fire: 'Fire', ads: 'Aim down sights', jump: 'Jump / stand', crouch: 'Crouch / slide',
+  reload: 'Reload', interact: 'Interact / hold', sprint: 'Sprint', melee: 'Melee strike',
+  flashbang: 'Throw flashbang', command: 'Squad order', flashlight: 'Weapon light',
+  nightVision: 'Night vision', swapWeapon: 'Swap weapon', medkit: 'Use medkit',
+  scoreboard: 'Scoreboard', pause: 'Pause / back',
+};
+
+export const PAD_BUTTON_NAMES = {
+  0: 'A / CROSS', 1: 'B / CIRCLE', 2: 'X / SQUARE', 3: 'Y / TRIANGLE',
+  4: 'LB / L1', 5: 'RB / R1', 6: 'LT / L2', 7: 'RT / R2',
+  8: 'BACK / SHARE', 9: 'START / OPTIONS', 10: 'L3 STICK', 11: 'R3 STICK',
+  12: 'D-PAD UP', 13: 'D-PAD DOWN', 14: 'D-PAD LEFT', 15: 'D-PAD RIGHT',
+  16: 'GUIDE / HOME',
+};
+
+export function padButtonName(index) {
+  if (index === null || index === undefined || index < 0) return 'UNBOUND';
+  return PAD_BUTTON_NAMES[index] || `BUTTON ${Number(index) + 1}`;
+}
+
 export const DEFAULT_SETTINGS = {
   video: {
     preset: 'balanced', resolutionScale: 0.9, shadows: 'high', lighting: 'high', detail: 'high', particles: 0.8,
@@ -316,15 +344,15 @@ export const DEFAULT_SETTINGS = {
     benchmarkTarget: 30, autoTune: false, autoTuneTarget: 30,
   },
   bodycam: {
-    overlayOpacity: 0.92, filmGrain: 0.46, lensDistortion: 0.36, chromatic: 0.36, motionBlur: 0.36,
-    vignette: 0.6, scanlines: 0.26, bloom: 0.42, lensDirt: 0.36, sway: 0.8, cameraBob: 0.85,
+    overlayOpacity: 0.92, filmGrain: 0.34, lensDistortion: 0.36, chromatic: 0.36, motionBlur: 0.36,
+    vignette: 0.4, scanlines: 0.22, bloom: 0.42, lensDirt: 0.28, sway: 0.8, cameraBob: 0.85,
     breathing: 0.8, colorGrade: 'night', timestamp: true, recBlink: true, showTimecode: true, battery: true,
   },
   controls: {
     inputMode: 'auto', mouseSensitivity: 0.0022, adsSensitivity: 0.65, invertY: false,
-    controllerSensitivity: 2.2, touchSensitivity: 3.2, deadzone: 0.16, aimAssist: 0.8, aimSlowdown: 0.65,
+    controllerSensitivity: 2.2, touchSensitivity: 3.2, deadzone: 0.16, aimAssist: 0.85, aimSlowdown: 0.65,
     autoSprint: true, crouchMode: 'toggle', vibration: true, touchSize: 1.0, leftHanded: false,
-    swapSticks: false, aimButtonMode: 'hold', bindings: { ...DEFAULT_BINDINGS },
+    swapSticks: false, aimButtonMode: 'hold', bindings: { ...DEFAULT_BINDINGS }, padBindings: { ...DEFAULT_PAD_BINDINGS },
   },
   audio: { master: 0.85, sfx: 0.9, ambience: 0.72, radio: 0.85, heartbeat: 0.8, voice: 0.75, muteOnBlur: true },
   gameplay: {

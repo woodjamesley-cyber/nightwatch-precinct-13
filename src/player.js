@@ -160,32 +160,33 @@ export class Player {
     const input = this.game.input;
     const ctl = this.game.settings.controls;
     const look = input.consumeLook();
-    if (!look.dx && !look.dy) { this._lookScale = 1; return; }
+    const movedLook = !!(look.dx || look.dy);
     const source = look.source;
     const device = input.device;
+    const assistDevice = device === 'touch' || device === 'controller' || source === 'touch' || source === 'controller' || input.padActive || input.moveStick.active;
     let sens;
     if (source === 'touch') sens = ctl.touchSensitivity * 0.0011;
     else if (source === 'controller') sens = ctl.controllerSensitivity * 0.0018;
     else sens = ctl.mouseSensitivity;
     let scale = this.adsBlend > 0.02 ? (1 - this.adsBlend * (1 - ctl.adsSensitivity)) : 1;
 
-    // Aim assist (touch + controller only): sticky slowdown near enemies.
-    const assistDevice = device === 'touch' || device === 'controller' || source === 'touch' || source === 'controller';
+    // Aim assist (touch + controller only): slowdown and pull toward the nearest visible suspect.
     let target = null;
     if (assistDevice && ctl.aimAssist > 0.01) {
-      target = this.nearestAimTarget(0.26, 44);
+      target = this.nearestAimTarget(0.30, 46);
       if (target) {
-        const t = 1 - clamp01(target.ang / 0.26);
+        const t = 1 - clamp01(target.ang / 0.30);
         scale *= 1 - ctl.aimSlowdown * ctl.aimAssist * (0.35 + 0.45 * t);
       }
     }
-    const inv = ctl.invertY ? -1 : 1;
-    this.yaw -= look.dx * sens * scale;
-    this.pitch -= look.dy * sens * scale * inv;
-    this.pitch = clamp(this.pitch, -1.45, 1.45);
-    this.swayX = clamp(this.swayX - look.dx * 0.02, -1.4, 1.4);
-    this.swayY = clamp(this.swayY - look.dy * 0.02, -1.4, 1.4);
-    // Soft magnetism toward target for touch/controller when close to it.
+    if (movedLook) {
+      const inv = ctl.invertY ? -1 : 1;
+      this.yaw -= look.dx * sens * scale;
+      this.pitch -= look.dy * sens * scale * inv;
+      this.swayX = clamp(this.swayX - look.dx * 0.02, -1.4, 1.4);
+      this.swayY = clamp(this.swayY - look.dy * 0.02, -1.4, 1.4);
+    }
+    // Gentle magnetism when the reticle is near a suspect. Works while moving the stick and while firing steady.
     if (target && ctl.aimAssist > 0.01) {
       const cam = this.eyePos();
       const aimY = target.bot.y + 1.12 * (target.bot.model?.scale || 1) - (target.bot.crouchBlend || 0) * 0.3;
@@ -195,12 +196,13 @@ export class Player {
       let dyaw = wantYaw - this.yaw;
       while (dyaw > Math.PI) dyaw -= Math.PI * 2;
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
-      const proximity = 1 - clamp01(target.ang / 0.26);
-      const k = clamp01(dt * (0.6 + 2.6 * proximity) * ctl.aimAssist * 1.25);
+      const proximity = 1 - clamp01(target.ang / 0.30);
+      const strength = movedLook ? (1.8 + 6.5 * proximity) : (0.5 + 2.2 * proximity);
+      const k = clamp01(dt * strength * ctl.aimAssist);
       this.yaw += dyaw * k;
-      this.pitch += (wantPitch - this.pitch) * k * 0.8;
-      this.pitch = clamp(this.pitch, -1.45, 1.45);
+      this.pitch += (wantPitch - this.pitch) * k * 0.85;
     }
+    this.pitch = clamp(this.pitch, -1.45, 1.45);
   }
 
   // ------------------------------------------------------------------ main update
@@ -383,6 +385,16 @@ export class Player {
       this.health = Math.min(40, this.health + 4.5 * dt);
     }
 
+    // open a nearby door with interact
+    if (input.wasPressed('interact')) {
+      const door = map.findDoorNear(this.x, this.z, 2.35);
+      if (door && !door.locked && door.target < 0.5) {
+        map.openDoor(door, { fast: true });
+        g.audio?.playDoor('open', { volume: 0.55 });
+        g.notify?.('DOOR OPEN', '');
+      }
+    }
+
     // weapon actions
     this._updateWeaponInput(dt);
     this._updateReload(dt);
@@ -538,7 +550,7 @@ export class Player {
     const basePitch = this.pitch + this.camKickPitch, baseYaw = this.yaw + this.camKickYaw;
     const ctl = g.settings.controls;
     const device = g.input.device;
-    const assistDevice = device === 'touch' || device === 'controller';
+    const assistDevice = device === 'touch' || device === 'controller' || g.input.padActive || g.input.moveStick.active;
     // spread
     let spread = this.adsBlend > 0.55 ? def.spreadAds : def.spreadHip;
     const moveNorm = clamp01(this.speed / 5.5);
@@ -552,7 +564,7 @@ export class Player {
     // aim assist target for magnetism
     let magnet = null;
     if (assistDevice && ctl.aimAssist > 0.01) {
-      const t = this.nearestAimTarget(0.075, 38);
+      const t = this.nearestAimTarget(0.12, 42);
       if (t) magnet = t.bot;
     }
 
@@ -571,13 +583,13 @@ export class Player {
       _dir.y += (uy * Math.sin(ang)) * rad;
       _dir.z += (rz * Math.cos(ang) + uz * Math.sin(ang)) * rad;
       _dir.normalize();
-      // strong bullet magnetism on touch/controller
+      // bullet magnetism on touch/controller
       if (magnet && !magnet.dead) {
         const ty = magnet.y + 1.12 * (magnet.model?.scale || 1) - (magnet.crouchBlend || 0) * 0.3;
         _end.set(magnet.x - cam.x, ty - cam.y, magnet.z - cam.z);
         const tl = _end.length(); _end.multiplyScalar(1 / tl);
         const dot = _dir.dot(_end);
-        if (dot > 0.985) _dir.lerp(_end, 0.62 * ctl.aimAssist).normalize();
+        if (dot > 0.955) _dir.lerp(_end, Math.min(0.9, 0.82 * ctl.aimAssist)).normalize();
       }
       const world = g.map.raycast(cam, _dir, def.range);
       let maxT = world.hit ? world.dist : def.range;

@@ -290,10 +290,10 @@ export class CharacterModel {
       this._mat('glow', 0xffd0c0, { emissive: 0xff2016, emissiveIntensity: 3.4 });
     } else {
       const outfits = [
-        { uniform: 0x1b1d23, pants: 0x13161b }, // charcoal hoodie
-        { uniform: 0x25261f, pants: 0x1a2028 }, // olive field jacket
-        { uniform: 0x2b1c1c, pants: 0x181a20 }, // dark maroon hoodie
-        { uniform: 0x1a2023, pants: 0x1a1c20 }, // teal-black jacket
+        { uniform: 0x33363f, pants: 0x242932 }, // charcoal hoodie
+        { uniform: 0x3d4035, pants: 0x2c3440 }, // olive field jacket
+        { uniform: 0x4a2e2d, pants: 0x2a2d35 }, // dark maroon hoodie
+        { uniform: 0x2d383c, pants: 0x2c3036 }, // teal-black jacket
       ];
       const o = outfits[v];
       this._mat('uniform', o.uniform);
@@ -308,7 +308,7 @@ export class CharacterModel {
       this._mat('mask', 0x111316);
       this._mat('hood', o.uniform);
       this.accentHex = 0xff2a1e;
-      this._mat('glow', 0xffb5a6, { emissive: 0xff2318, emissiveIntensity: 2.8 });
+      this._mat('glow', 0xffc2b5, { emissive: 0xff2a1c, emissiveIntensity: 3.8 });
     }
   }
 
@@ -602,11 +602,11 @@ export class CharacterModel {
     const gTex = glowTexture();
     if (gTex) {
       const sm = new THREE.SpriteMaterial({
-        map: gTex, color: ally ? 0x39ddff : 0xff3020, blending: THREE.AdditiveBlending,
-        depthWrite: false, transparent: true, opacity: ally ? 0.55 : 0.78,
+        map: gTex, color: ally ? 0x39ddff : 0xff3a22, blending: THREE.AdditiveBlending,
+        depthWrite: false, transparent: true, opacity: ally ? 0.55 : 0.95,
       });
       const sp = new THREE.Sprite(sm);
-      sp.scale.setScalar(ally ? 0.26 : (boss ? 0.46 : 0.38));
+      sp.scale.setScalar(ally ? 0.26 : (boss ? 0.58 : 0.56));
       this.chemGroup.add(sp);
       this.glowSprite = sp;
     }

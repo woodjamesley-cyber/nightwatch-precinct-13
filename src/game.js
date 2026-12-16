@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   GAME, DEFAULT_SETTINGS, defaultSettingsForDevice, defaultProfile, mergeSettings, clampSettingValue,
-  QUALITY_PROFILES, WEAPONS, GEAR, PRIMARY_IDS, RANKS, CAMPAIGN, DIFFICULTY, DEFAULT_BINDINGS, TICKER_LINES,
+  QUALITY_PROFILES, WEAPONS, GEAR, PRIMARY_IDS, RANKS, CAMPAIGN, DIFFICULTY, DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS, padButtonName, TICKER_LINES,
 } from './config.js';
 import { formatKeyName } from './utils.js';
 import { createWorldTextures } from './world/textures.js';
@@ -43,8 +43,8 @@ export class Game {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.shadowMap.enabled = false;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x05080d);
-    this.scene.fog = new THREE.FogExp2(0x070b13, 0.017);
+    this.scene.background = new THREE.Color(0x0a1018);
+    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.013);
     this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 180);
     this.camera.rotation.order = 'YXZ';
     this.textures = createWorldTextures(this.renderer);
@@ -123,6 +123,7 @@ export class Game {
     const base = defaultSettingsForDevice();
     this.settings = mergeSettings(base, raw || {});
     this.settings.controls.bindings = { ...DEFAULT_BINDINGS, ...(this.settings.controls.bindings || {}) };
+    this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(this.settings.controls.padBindings || {}) };
     if (!['minimal', 'low', 'balanced', 'high', 'custom'].includes(this.settings.video.preset)) this.settings.video.preset = 'custom';
   }
   saveSettings() {
@@ -208,6 +209,20 @@ export class Game {
     this.input.setBindings(b);
     this.saveSettings();
     this.ui?.toast?.(`${formatKeyName(code)} BOUND TO ${action.toUpperCase()}`);
+  }
+  resetPadBindings() {
+    this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS };
+    this.input.setPadBindings(this.settings.controls.padBindings);
+    this.saveSettings(); this.ui?._toast?.('CONTROLLER BINDINGS RESET'); if (this.ui?.screen === 'settings') this.ui._rerenderSettings();
+  }
+  rebindPadButton(action, buttonIndex) {
+    const b = this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(this.settings.controls.padBindings || {}) };
+    const old = b[action];
+    for (const [a, c] of Object.entries(b)) { if (a !== action && Number(c) === Number(buttonIndex)) b[a] = old; }
+    b[action] = Number(buttonIndex);
+    this.input.setPadBindings(b);
+    this.saveSettings();
+    this.ui?.toast?.(`${padButtonName(Number(buttonIndex))} BOUND TO ${action.toUpperCase()}`);
   }
   applyVisualSettings() {
     const v = this.settings.video;
@@ -691,6 +706,7 @@ export class Game {
       this.input.update(dt);
       this._handlePauseKeys(now);
       if (this.state !== 'playing') { this._renderFrozen(); this.input.endFrame(); return; }
+      this.map.update(dt, this.time);
       const p = this.player;
       p.update(dt);
       if (this.mode) this.mode.update(dt, this);
@@ -710,7 +726,7 @@ export class Game {
       u.uNV.value = fx.nv; u.uDamage.value = fx.damage; u.uFlash.value = fx.flash; u.uDesat.value = fx.desat; u.uFade.value = fx.fade;
       const speedNorm = clamp01(p.speed / 5.5);
       u.uMotionBlur.value = bc.motionBlur * (0.12 + speedNorm * 0.55 + p.sprintBlend * 0.35 + p.shake * 0.3) * (p.adsBlend > 0.5 ? 0.35 : 1);
-      u.uExposure.value = 1.22;
+      u.uExposure.value = 1.5;
       this.pipeline.render(this.scene, this.camera, this.vm.scene, this.vm.camera, this.time);
       if (this.state === 'playing') {
         this.captureT -= dt;
@@ -725,16 +741,21 @@ export class Game {
       return;
     }
     if (state === 'paused') {
-      this.input.update(Math.min(rawDt, 0.05));
+      const pdt = Math.min(rawDt, 0.05);
+      this.input.update(pdt);
       const code = this.settings.controls.bindings.pause || 'Escape';
-      if ((this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && performance.now() > this._pauseGuard) {
+      if (!this.ui.isCapturingInput() && (this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && performance.now() > this._pauseGuard) {
         this.togglePause(); this.input.endFrame(); return;
       }
+      this.ui.padTick(pdt);
       this._renderFrozen(true);
       this.input.endFrame();
       return;
     }
     if (state === 'after') {
+      const adt = Math.min(rawDt, 0.05);
+      this.input.update(adt);
+      this.ui.padTick(adt);
       this._renderFrozen(false);
       this.input.endFrame();
       return;
@@ -742,14 +763,16 @@ export class Game {
     // ---- menu / backdrop ----
     const dt = Math.min(rawDt, 0.05);
     this.time += dt; this.menuT += dt;
+    this.input.update(dt);
     this._renderMenu(dt);
     this.ui.tick(dt, this);
+    this.ui.padTick(dt);
     this.input.endFrame();
   }
 
   _handlePauseKeys(now) {
     const code = this.settings.controls.bindings.pause || 'Escape';
-    if ((this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && now > this._pauseGuard) {
+    if (!this.ui.isCapturingInput() && (this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && now > this._pauseGuard) {
       this._pauseGuard = now + 260;
       this.togglePause();
     }
@@ -777,7 +800,7 @@ export class Game {
     this.effects.update(dt, cam);
     this.audio.update(dt, { health: 100, maxHealth: 100, inCombat: false, hasNightVision: false, crouch: false, indoor: false });
     const u = this.pipeline.uniforms;
-    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.22;
+    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.5;
     u.uMotionBlur.value = 0;
     this.pipeline.render(this.scene, cam, null, null, this.time);
   }
@@ -786,12 +809,12 @@ export class Game {
     const u = this.pipeline.uniforms;
     const p = this.player;
     const fx = p.screenFx ? p.screenFx() : { nv: 0, flash: 0, desat: 0, fade: 1 };
-    u.uNV.value = withWeapon ? fx.nv : 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = withWeapon ? 0.35 : 0.15; u.uFade.value = 1; u.uExposure.value = 1.22; u.uMotionBlur.value = 0;
+    u.uNV.value = withWeapon ? fx.nv : 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = withWeapon ? 0.35 : 0.15; u.uFade.value = 1; u.uExposure.value = 1.5; u.uMotionBlur.value = 0;
     this.pipeline.render(this.scene, this.camera, withWeapon ? this.vm.scene : null, withWeapon ? this.vm.camera : null, this.time);
   }
   _applyBenchUniforms() {
     const u = this.pipeline.uniforms;
-    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.22;
+    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.5;
     u.uMotionBlur.value = this.settings.bodycam.motionBlur * 0.35;
   }
 

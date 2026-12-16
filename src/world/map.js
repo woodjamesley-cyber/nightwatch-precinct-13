@@ -245,6 +245,7 @@ export class GameMap {
       if (g.lintel !== false) {
         const len = g.b - g.a, dh = g.doorH || doorH;
         this.box(len, h - dh, t, mat, (g.a + g.b) / 2, dh + (h - dh) / 2, z, { tile, lod: 'struct', receive: true });
+        this.addAABB(g.a, g.b, z - t / 2, z + t / 2, h, { tag: 'wall', minY: dh });
       }
       cur = g.b;
     }
@@ -269,6 +270,7 @@ export class GameMap {
       if (g.lintel !== false) {
         const len = g.b - g.a, dh = g.doorH || doorH;
         this.box(t, h - dh, len, mat, x, dh + (h - dh) / 2, (g.a + g.b) / 2, { tile, lod: 'struct', receive: true });
+        this.addAABB(x - t / 2, x + t / 2, g.a, g.b, h, { tag: 'wall', minY: dh });
       }
       cur = g.b;
     }
@@ -457,8 +459,8 @@ export class GameMap {
       // dynamic collider around the closed gap
       const t = 0.17;
       let collider;
-      if (def.along === 'x') collider = { minX: def.a - 0.02, maxX: def.b + 0.02, minZ: fixed - t, maxZ: fixed + t, minY: 0, maxY: 2.35, tag: 'door', active: true };
-      else collider = { minX: fixed - t, maxX: fixed + t, minZ: def.a - 0.02, maxZ: def.b + 0.02, minY: 0, maxY: 2.35, tag: 'door', active: true };
+      if (def.along === 'x') collider = { minX: def.a - 0.02, maxX: def.b + 0.02, minZ: fixed - t, maxZ: fixed + t, minY: 0, maxY: 2.35, tag: 'door', active: true, solid: true };
+      else collider = { minX: fixed - t, maxX: fixed + t, minZ: def.a - 0.02, maxZ: def.b + 0.02, minY: 0, maxY: 2.35, tag: 'door', active: true, solid: true };
       const door = {
         ...def, fixed, width, group, collider, openT: 0, target: 0, openAngle, speed: 2.3,
         breach: false, locked: false, cx: def.along === 'x' ? (def.a + def.b) / 2 : fixed, cz: def.along === 'x' ? fixed : (def.a + def.b) / 2,

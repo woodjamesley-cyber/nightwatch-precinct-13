@@ -1,17 +1,11 @@
 // Unified input: keyboard + mouse (pointer lock), touch controls (driven by HUD), and Gamepad API.
-import { DEFAULT_BINDINGS } from './config.js';
+import { DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS } from './config.js';
 
 const ACTIONS = [
   'forward', 'back', 'left', 'right', 'jump', 'sprint', 'crouch', 'reload', 'interact',
   'flashbang', 'flashlight', 'nightVision', 'command', 'leanLeft', 'leanRight', 'melee',
   'medkit', 'weapon1', 'weapon2', 'scoreboard', 'pause', 'fire', 'ads', 'swapWeapon',
 ];
-
-const PAD_BUTTONS = {
-  0: 'jump', 1: 'crouch', 2: 'reload', 3: 'interact', 4: 'flashbang', 5: 'command',
-  6: 'ads', 7: 'fire', 8: 'scoreboard', 9: 'pause', 10: 'sprint', 11: 'melee',
-  12: 'flashlight', 13: 'nightVision', 14: 'swapWeapon', 15: 'medkit',
-};
 
 function isEditable(el) {
   if (!el) return false;
@@ -40,7 +34,7 @@ export class Input {
     this.mouseInside = false;
     this.down = {}; this.prev = {}; this.pressed = {};
     this.padDown = {}; this.padBuffer = new Set(); this.padPrev = {};
-    this.pad = null; this.padConnected = false; this.padName = '';
+    this.pad = null; this.padConnected = false; this.padName = ''; this.padActive = false;
     this.adsValue = 0; this.fireValue = 0;
     this.activeDevice = 'kbm';
     this.touchCapable = false;
@@ -50,6 +44,7 @@ export class Input {
     this._lastLookTime = 0;
 
     this.setBindings(settings.controls?.bindings || DEFAULT_BINDINGS);
+    this.setPadBindings(settings.controls?.padBindings || DEFAULT_PAD_BINDINGS);
     this._bind();
     this._detectTouch();
   }
@@ -63,7 +58,15 @@ export class Input {
     }
   }
 
-  setSettings(settings) { this.settings = settings; this.setBindings(settings.controls?.bindings || this.bindings); }
+  setPadBindings(padBindings = {}) {
+    this.padBindings = { ...DEFAULT_PAD_BINDINGS, ...padBindings };
+  }
+
+  setSettings(settings) {
+    this.settings = settings;
+    this.setBindings(settings.controls?.bindings || this.bindings);
+    this.setPadBindings(settings.controls?.padBindings || this.padBindings);
+  }
 
   _detectTouch() {
     try {
@@ -211,6 +214,7 @@ export class Input {
 
   _pollPad(dt) {
     this.padConnected = false;
+    this.padActive = false;
     let pads = [];
     try { pads = navigator.getGamepads ? navigator.getGamepads() : []; } catch { pads = []; }
     let gp = null;
@@ -232,8 +236,9 @@ export class Input {
       moveY = applyDz(gp.axes[1] || 0);
       lookX = applyDz(gp.axes[2] || 0);
       lookY = applyDz(gp.axes[3] || 0);
-      for (const [idxStr, action] of Object.entries(PAD_BUTTONS)) {
-        const idx = Number(idxStr);
+      for (const [action, rawIdx] of Object.entries(this.padBindings || DEFAULT_PAD_BINDINGS)) {
+        const idx = Number(rawIdx);
+        if (!Number.isInteger(idx) || idx < 0) continue;
         const b = gp.buttons[idx];
         const val = b ? (typeof b === 'object' ? (b.value !== undefined ? b.value : (b.pressed ? 1 : 0)) : 0) : 0;
         const isDown = b ? (b.pressed || val > 0.35) : false;
@@ -245,6 +250,7 @@ export class Input {
       }
       // some controllers only report axes 0..3; arrows work via d-pad buttons 12..15 as actions
       if (Math.abs(moveX) > 0.05 || Math.abs(moveY) > 0.05 || Math.abs(lookX) > 0.05 || Math.abs(lookY) > 0.05) active = true;
+      this.padActive = active;
       if (this.enabled && (Math.abs(lookX) > 0.02 || Math.abs(lookY) > 0.02)) {
         const sens = 980 * dt;
         this.lookDX += lookX * sens;
