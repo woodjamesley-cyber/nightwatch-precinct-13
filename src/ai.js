@@ -13,7 +13,7 @@ export const BOT_WEAPONS = {
   // Anti-armor gunner: slow, dodgeable rocket that hits vehicles hard and infantry lightly.
   at: {
     key: 'at', name: 'RPG-7', rocket: true, dmg: 62, directR: 1.5, splashDmg: 34, splashRadius: 4.2,
-    vehDirect: 205, vehSplash: 95, vehDirectR: 2.7, vehSplashR: 5.4, rocketSpeed: 44,
+    vehDirect: 190, vehSplash: 88, vehDirectR: 2.7, vehSplashR: 5.4, rocketSpeed: 44,
     rpm: 12, burst: [1, 1], reload: 5.3, spread: 1.2, range: 64, preferred: 18, headMult: 1, pellets: 1, sound: 'shotgun',
   },
   ally: { key: 'ally', name: 'MK-9 CARBINE', dmg: 12, rpm: 480, burst: [2, 4], spread: 2.2, range: 46, falloffStart: 15, falloffEnd: 38, minDmg: 0.5, sound: 'rifle', preferred: 12, headMult: 1.3, pellets: 1 },
@@ -314,7 +314,15 @@ export class Bot {
   }
 
   _targetPoint(target) {
-    if (target.isPlayer) return { x: target.x, y: target.y + 1.05 - target.crouchBlend * 0.35, z: target.z };
+    if (target.isPlayer) {
+      // Rocket gunners aim at the hull while the player drives, using the same height as the rocket's hull hit test.
+      const veh = this.weapon.rocket ? this.game.vehicles?.current : null;
+      if (veh && veh.alive) {
+        const cy = veh.type === 'tank' ? 1.55 : (veh.type === 'apc' ? 1.35 : 1.15);
+        return { x: veh.x, y: cy, z: veh.z };
+      }
+      return { x: target.x, y: target.y + 1.05 - target.crouchBlend * 0.35, z: target.z };
+    }
     const sc = target.model?.scale || 1;
     return { x: target.x, y: target.y + 1.05 * sc - (target.crouchBlend || 0) * 0.3, z: target.z };
   }
@@ -685,11 +693,18 @@ export class Bot {
     if (dist > w.range * 1.05) return;
     const tp = this._targetPoint(target);
     const eyeY = this.y + this.eyeY - this.crouchBlend * 0.2;
+    // Against armor, mirror _perceive's two-ray sight check: if the hull centre is behind low cover
+    // but the upper ray is clear, fire high over it. Infantry still need a clear centre ray.
+    let losY = tp.y;
+    if (game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y, tp.z)) {
+      const armored = target.isPlayer && this.game.vehicles?.current?.alive;
+      if (!armored || game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y + 0.45, tp.z)) return;
+      losY = tp.y + 0.45;
+    }
     const wantYaw = Math.atan2(-(tp.x - this.x), -(tp.z - this.z));
-    const aimY = Math.max(0.8, tp.y - 0.12);
+    const aimY = Math.max(0.8, losY - 0.12);
     const wantPitch = Math.atan2(aimY - eyeY, Math.max(0.01, dist));
     if (Math.abs(angDiff(wantYaw, this.yaw)) > 0.24 || Math.abs(wantPitch - this.aimPitch) > 0.3) return;
-    if (game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y, tp.z)) return;
     // reload starts as soon as the rocket leaves the tube
     this.reloading = true; this.reloadT = w.reload + Math.random() * 0.8; this.burstLeft = 0; this.shootT = 0.35; this.burstPause = 0.25;
     this.model.group.updateMatrixWorld(true);
