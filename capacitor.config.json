@@ -1,0 +1,13 @@
+{
+  "appId": "com.nightwatch.precinct13",
+  "appName": "NIGHTWATCH: PRECINCT 13",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#05080b",
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}

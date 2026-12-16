@@ -1,0 +1,12 @@
+node_modules/
+dist/
+shots/
+*.log
+.DS_Store
+
+# Android / Gradle build output (the APK workflow generates the Android project in CI)
+/android/
+*.apk
+*.aab
+*.keystore
+*.jks

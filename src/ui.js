@@ -1,0 +1,862 @@
+// Menus, screens and modal UI for NIGHTWATCH: PRECINCT 13.
+import {
+  CAMPAIGN, TICKER_LINES, WEAPONS, PRIMARY_IDS, RANKS, GEAR, GAME, DIFFICULTY,
+} from './config.js';
+import { formatKeyName } from './utils.js';
+import { HUD } from './hud.js';
+import { TouchControls } from './touch.js';
+import { SETTINGS_TABS, SETTINGS_ITEMS, FORMATTERS, renderSettingsTab, getPath } from './settings_ui.js';
+
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export class UI {
+  constructor(game, root) {
+    this.game = game;
+    this.root = root;
+    root.innerHTML = `
+      <div id="menu-shade" class="menu-shade"></div>
+      <div id="screen-root"></div>
+      <div id="hud-root"></div>
+      <div id="touch-root"></div>
+      <div id="modal-root"></div>`;
+    this.screenRoot = root.querySelector('#screen-root');
+    this.modalRoot = root.querySelector('#modal-root');
+    this.hud = new HUD(game, root.querySelector('#hud-root'));
+    this.touch = new TouchControls(game, root.querySelector('#touch-root'));
+    this.screen = '';
+    this.settingsTab = 'controls';
+    this.settingsReturn = 'home';
+    this.benchmarkReturn = 'home';
+    this.selectedMission = 0;
+    this.bindingCapture = null;
+    this.lastOnlineState = null;
+    this.returnScreen = 'home';
+    this.aar = null; this._aarTimer = null;
+    this.tickT = 0; this.tickerIdx = 0; this.clockT = 0;
+    this.toastT = 0; this.toastMsg = '';
+    this._bindEvents();
+  }
+
+  // ------------------------------------------------------------------ events
+  _bindEvents() {
+    this.root.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-nav]');
+      if (nav && !nav.disabled) {
+        this.game.audio?.playUi('click');
+        this.showScreen(nav.dataset.nav);
+        return;
+      }
+      const act = e.target.closest('[data-act]');
+      if (act && !act.disabled) { this._handleAction(act.dataset.act, act, e); return; }
+    });
+    this.root.addEventListener('input', (e) => {
+      const el = e.target;
+      if (el.matches('input[type=range][data-path]')) {
+        const path = el.dataset.path, val = clampNum(Number(el.value), Number(el.min), Number(el.max));
+        const out = el.closest('.set-row')?.querySelector('output');
+        if (out) out.textContent = this._fmt(el.dataset.fmt, val);
+        this.game.changeSetting(path, val, { live: true });
+        this._syncSettingsMeta();
+      } else if (el.id === 'online-name') {
+        this.game.setCallsign(el.value);
+      } else if (el.id === 'aar-scrub' && this.aar) {
+        this._stopAar(); this.aar.idx = Number(el.value); this.aar.playing = false; this._aarRenderFrame();
+      }
+    });
+    this.root.addEventListener('change', (e) => {
+      const el = e.target;
+      if (el.matches('select[data-path]')) {
+        const path = el.dataset.path;
+        let val = el.value;
+        if (['video.anisotropy', 'video.fpsLimit'].includes(path)) val = Number(val);
+        this.game.changeSetting(path, val);
+        this._rerenderSettings();
+      } else if (el.id === 'fp-tdm-score' || el.id === 'fp-tdm-size' || el.id === 'fp-siege-size') {
+        // purely read at start
+      }
+    });
+    window.addEventListener('keydown', (e) => this._onKeyDown(e), true);
+  }
+
+  _fmt(fmt, v) {
+    if (fmt === 'x') return `${Number(v).toFixed(1)}×`;
+    return (FORMATTERS[fmt] || FORMATTERS.dec2)(v);
+  }
+
+  _onKeyDown(e) {
+    if (this.bindingCapture) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.code === 'Escape') { this.bindingCapture = null; this._rerenderSettings(); return; }
+      const action = this.bindingCapture;
+      this.game.rebindKey(action, e.code);
+      this.bindingCapture = null;
+      this._rerenderSettings();
+      return;
+    }
+    if (e.key === 'Escape' && this.screen === 'settings') {
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      e.preventDefault(); e.stopPropagation();
+      this._settingsBack();
+    } else if (e.key === 'Escape' && this.screen === 'online') {
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      e.preventDefault(); e.stopPropagation();
+      if (this.game.online?.state?.room) this.game.online.leave();
+      else this.showScreen('home');
+    }
+  }
+
+  _syncSettingsMeta() {
+    const meta = this.root.querySelector('.settings-screen .head-meta span');
+    if (meta) meta.textContent = `PROFILE: ${String(this.game.settings.video.preset || 'custom').toUpperCase()}`;
+    const active = this.root.querySelector('.set-presets-head b');
+    if (active) active.textContent = `ACTIVE: ${String(this.game.settings.video.preset || 'custom').toUpperCase()}`;
+    for (const b of this.root.querySelectorAll('.preset-btn')) b.classList.toggle('on', b.dataset.preset === this.game.settings.video.preset);
+  }
+
+  _rerenderSettings() {
+    if (this.screen !== 'settings') return;
+    const panel = this.root.querySelector('#set-panel');
+    const scroll = panel ? panel.scrollTop : 0;
+    this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn);
+    const p2 = this.root.querySelector('#set-panel'); if (p2) p2.scrollTop = scroll;
+  }
+
+  _settingsBack() {
+    this.bindingCapture = null;
+    if (this.settingsReturn === 'pause') { this.showScreen('pause'); return; }
+    const back = this.settingsReturn || 'home';
+    this.showScreen(back);
+  }
+
+  // ------------------------------------------------------------------ screen switching
+  showScreen(name, opts = {}) {
+    if (name === 'settings') {
+      if (opts.tab) this.settingsTab = opts.tab;
+      if (opts.returnTo) this.settingsReturn = opts.returnTo;
+    }
+    const prev = this.screen;
+    this._stopAar();
+    if (name !== 'after') this.lastMatchInfo = this.lastMatchInfo || null;
+    this.screen = name;
+    document.body.dataset.screen = name;
+    const shade = this.root.querySelector('#menu-shade');
+    if (name === 'game') {
+      this.screenRoot.innerHTML = '';
+      shade.style.display = 'none';
+      this.hud.setActive(true);
+      this.hud.applyBodycam(this.game.settings);
+      return;
+    }
+    this.hud.setActive(false);
+    this.touch.setVisible(false);
+    shade.style.display = '';
+    shade.classList.toggle('dim', ['settings', 'after', 'benchmark'].includes(name));
+    switch (name) {
+      case 'home': this.screenRoot.innerHTML = this._renderHome(); break;
+      case 'campaign': this._ensureMissionIndex(); this.screenRoot.innerHTML = this._renderCampaign(); break;
+      case 'freeplay': this.screenRoot.innerHTML = this._renderFreeplay(); break;
+      case 'online': this.screenRoot.innerHTML = this._renderOnline(); this.game.online?.ensureConnected?.(); break;
+      case 'loadout': this.screenRoot.innerHTML = this._renderLoadout(); break;
+      case 'settings': this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn); break;
+      case 'manual': this.screenRoot.innerHTML = this._renderManual(); break;
+      case 'pause': this.screenRoot.innerHTML = this._renderPause(); break;
+      case 'after': this.screenRoot.innerHTML = this._renderAfter(); this._startAar(); break;
+      default: this.screenRoot.innerHTML = this._renderHome(); break;
+    }
+    this.tickT = 0;
+  }
+
+  // ------------------------------------------------------------------ action router
+  _handleAction(act, el, e) {
+    const g = this.game, d = el.dataset;
+    const sound = (k = 'click') => g.audio?.playUi(k);
+    switch (act) {
+      case 'screen-back': sound('back'); this.returnScreen ? this.showScreen(this.returnScreen) : this.showScreen('home'); break;
+      case 'select-mission': {
+        const idx = Number(d.idx);
+        if (!this._missionUnlocked(idx)) { sound('error'); this._toast('COMPLETE THE PREVIOUS MISSION FIRST'); break; }
+        sound('click'); this.selectedMission = idx; this.screenRoot.innerHTML = this._renderCampaign(); break;
+      }
+      case 'set-difficulty': {
+        g.changeSetting('gameplay.difficulty', d.diff); sound('toggle');
+        if (this.screen === 'campaign') this.screenRoot.innerHTML = this._renderCampaign();
+        else if (this.screen === 'freeplay') this.screenRoot.innerHTML = this._renderFreeplay();
+        break;
+      }
+      case 'start-campaign': sound('confirm'); g.startCampaign(this.selectedMission); break;
+      case 'start-tdm': {
+        const score = Number(this.root.querySelector('#fp-tdm-score')?.value || 45);
+        const size = this.root.querySelector('#fp-tdm-size')?.value || '4v4';
+        sound('confirm');
+        g.startTdm({ scoreTarget: score, allies: size === '3v3' ? 2 : size === '5v5' ? 4 : 3, enemies: size === '3v3' ? 3 : size === '5v5' ? 5 : 4 });
+        break;
+      }
+      case 'start-siege': {
+        const a = Number(this.root.querySelector('#fp-siege-size')?.value || 2);
+        sound('confirm'); g.startSiege({ allies: a });
+        break;
+      }
+      case 'settings-tab': this.settingsTab = d.tab; this.bindingCapture = null; this._rerenderSettings(); sound('click'); break;
+      case 'set-tab-link': this.settingsTab = d.tab; this.bindingCapture = null; this.screen = 'settings'; this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn); break;
+      case 'settings-back': sound('back'); this._settingsBack(); break;
+      case 'toggle-setting': {
+        const path = d.path, cur = !!getPath(g.settings, path);
+        g.changeSetting(path, !cur); sound('toggle');
+        if (['controls.inputMode'].includes(path)) this._rerenderSettings(); else this._rerenderSettings();
+        break;
+      }
+      case 'apply-preset': sound('confirm'); g.applyPreset(d.group, d.preset); this._rerenderSettings(); break;
+      case 'rebind': {
+        if (this.bindingCapture === d.action) { this.bindingCapture = null; }
+        else { this.bindingCapture = d.action; sound('click'); }
+        this._rerenderSettings(); break;
+      }
+      case 'reset-bindings': sound('confirm'); g.resetBindings(); this._rerenderSettings(); break;
+      case 'run-benchmark': sound('confirm'); this.benchmarkReturn = this.screen === 'settings' ? 'settings' : (this.screen || 'home'); g.startBenchmark(); break;
+      case 'equip-primary': sound('confirm'); g.setLoadout({ primary: d.id, _intent: 'primary' }); this.screenRoot.innerHTML = this._renderLoadout(); break;
+      case 'equip-vest': sound('confirm'); g.setLoadout({ vest: d.id }); this.screenRoot.innerHTML = this._renderLoadout(); break;
+      case 'toggle-gear': {
+        const key = d.key; const cur = !!g.profile.loadout[key];
+        const ok = g.setLoadout({ [key]: !cur });
+        sound(ok ? 'confirm' : 'error');
+        if (d.noRefresh !== '1') { this.screenRoot.innerHTML = this._renderLoadout(); }
+        break;
+      }
+      case 'online-connect': sound('click'); g.online?.connect(true); this.refreshOnline(); break;
+      case 'online-relay-save': {
+        const url = (this.root.querySelector('#online-relay')?.value || '').trim();
+        try { if (url) localStorage.setItem('nw13_relay_url', url); else localStorage.removeItem('nw13_relay_url'); } catch { /* ignore */ }
+        this._onlineSig = ''; this._onlineLocalError = '';
+        g.online?.connect(true); this.refreshOnline(); sound('confirm'); break;
+      }
+      case 'online-refresh': sound('click'); g.online?.refresh(); break;
+      case 'online-create': {
+        const name = this.root.querySelector('#online-name')?.value || '';
+        g.setCallsign(name);
+        const mode = this.root.querySelector('#online-mode')?.value || 'pvp';
+        const max = Number(this.root.querySelector('#online-max')?.value || 8);
+        sound('confirm'); g.online?.create(mode, max); break;
+      }
+      case 'online-join': {
+        const name = this.root.querySelector('#online-name')?.value || '';
+        g.setCallsign(name);
+        const code = (this.root.querySelector('#online-code')?.value || '').trim().toUpperCase();
+        if (code.length < 4) { sound('error'); this._onlineError('ENTER A 4-CHARACTER ROOM CODE'); break; }
+        sound('confirm'); g.online?.join(code); break;
+      }
+      case 'online-join-room': sound('confirm'); g.online?.join(d.code); break;
+      case 'online-leave': sound('back'); g.online?.leave(); break;
+      case 'online-ready': {
+        const st = g.online?.state; const me = st?.room?.players?.find((p) => p.id === st.you);
+        sound('toggle'); g.online?.setReady(!me?.ready); break;
+      }
+      case 'online-start': sound('confirm'); g.online?.startMatch(); break;
+      case 'online-copy': {
+        const code = g.online?.state?.room?.code || '';
+        navigator.clipboard?.writeText(code).catch(() => {});
+        this._toast('ROOM CODE COPIED'); sound('confirm'); break;
+      }
+      case 'pause-resume': sound('click'); g.resume(); break;
+      case 'pause-settings': sound('click'); this.showScreen('settings', { tab: 'audio', returnTo: 'pause' }); break;
+      case 'pause-restart': sound('confirm'); g.retryLast(); break;
+      case 'pause-abort': sound('back'); g.abortToMenu(); break;
+      case 'after-retry': sound('confirm'); g.retryLast(); break;
+      case 'after-menu': sound('back'); g.abortToMenu(); break;
+      case 'after-go': sound('click'); g.abortToMenu(d.screen || 'home'); break;
+      case 'aar-play': this._toggleAar(); break;
+      case 'aar-goto': {
+        if (!this.aar) break;
+        this._stopAar(); this.aar.idx = clampNum(Number(d.idx), 0, this.aar.frames.length - 1); this.aar.playing = false; this._aarRenderFrame(); break;
+      }
+      case 'aar-export': this._exportAarFrame(); break;
+      case 'aar-save': this._saveAar(); break;
+      case 'bench-apply': g.finishBenchmark(true); break;
+      case 'bench-revert': g.finishBenchmark(false); break;
+      case 'dismiss-toast': this.root.querySelector('#ui-toast')?.remove(); break;
+      default: break;
+    }
+  }
+
+  // ------------------------------------------------------------------ home
+  _renderHome() {
+    const g = this.game, p = g.profile, rank = g.rank;
+    const stats = p.stats;
+    const nextLock = this._nextUnlock();
+    const diff = DIFFICULTY[g.settings.gameplay.difficulty] || DIFFICULTY.veteran;
+    const tick = TICKER_LINES[this.tickerIdx % TICKER_LINES.length];
+    return `<div class="screen home-screen">
+      <header class="home-top">
+        <div class="brand-chip"><i class="pulse-dot"></i> CALDER POLICE DEPT <span>//</span> SPECIAL RESPONSE TEAM 7</div>
+        <div class="home-clock"><span class="clock-main" id="home-clock">02:13:00</span><span class="clock-sub">DEC 15 2026 // SECTOR 13 // RAIN 11°C</span></div>
+      </header>
+      <div class="home-main">
+        <section class="hero">
+          <div class="hero-kicker"><i></i> TACTICAL BODYCAM THRILLER</div>
+          <h1 class="hero-title"><span class="t1">NIGHT</span><span class="t2">WATCH</span></h1>
+          <div class="hero-sub"><b>PRECINCT 13</b><span class="slash">//</span><span>BLACKOUT PROTOCOL</span></div>
+          <p class="hero-blurb">02:13. The 13th Precinct went dark mid-transmission. SRT Team 7 is wheels-down at the plaza. Restore the power. Find what got inside. Try to stay human.</p>
+          <nav class="home-nav">
+            <button class="menu-btn primary" data-nav="campaign" type="button"><span class="mb-idx">01</span><span class="mb-body"><b>CAMPAIGN</b><i>BLACKOUT PROTOCOL — 4 MISSIONS</i></span><span class="mb-arrow">▶</span></button>
+            <button class="menu-btn" data-nav="freeplay" type="button"><span class="mb-idx">02</span><span class="mb-body"><b>FREE PLAY</b><i>TEAM DEATHMATCH VS BOTS · NIGHT SIEGE</i></span><span class="mb-arrow">▶</span></button>
+            <button class="menu-btn" data-nav="online" type="button"><span class="mb-idx">03</span><span class="mb-body"><b>ONLINE OPERATIONS</b><i>CO-OP SIEGE · PVP DEATHMATCH</i></span><span class="mb-arrow">▶</span></button>
+            <div class="menu-row">
+              <button class="menu-btn small" data-nav="loadout" type="button"><span class="mb-idx">04</span><span class="mb-body"><b>LOADOUT</b><i>RANK · WEAPONS · GEAR</i></span></button>
+              <button class="menu-btn small" data-nav="settings" type="button"><span class="mb-idx">05</span><span class="mb-body"><b>SETTINGS</b><i>CONTROLS · BODYCAM · VIDEO</i></span></button>
+              <button class="menu-btn small" data-nav="manual" type="button"><span class="mb-idx">06</span><span class="mb-body"><b>FIELD MANUAL</b><i>HOW TO SURVIVE</i></span></button>
+            </div>
+          </nav>
+        </section>
+        <aside class="home-side">
+          <div class="side-card profile-card">
+            <div class="pc-top"><div class="rank-badge"><span>${rank.rank}</span></div><div class="pc-rank"><span class="eyebrow">ACTIVE OFFICER</span><b>${esc(p.callsign || 'NIGHTWATCH 1-1')}</b><i>${rank.name}</i></div></div>
+            <div class="xp-row"><span>XP ${p.xp.toLocaleString()}</span><span>${rank.next ? `${rank.intoNext} / ${rank.needed} TO RANK ${rank.next.rank}` : 'MAX RANK'}</span></div>
+            <div class="xp-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div>
+            <div class="pc-stats"><div><b>${stats.kills}</b><span>KILLS</span></div><div><b>${stats.wins}</b><span>WINS</span></div><div><b>${stats.missionsDone || Object.values(p.missions || {}).filter((m) => m && m.completed).length}/4</b><span>MISSIONS</span></div><div><b>${stats.siegeBestWave || 0}</b><span>BEST WAVE</span></div></div>
+            <div class="pc-unlock">${nextLock ? `NEXT UNLOCK: <b>${esc(nextLock)}</b>` : 'ALL LOADOUT ITEMS UNLOCKED'}</div>
+          </div>
+          <div class="side-card feed-card">
+            <div class="fc-head"><span><i class="pulse-dot red"></i> LIVE SCENE FEED</span><span>CAM 07</span></div>
+            <div class="fc-diagnostics">
+              <div><span>THREAT LEVEL</span><b class="danger">SEVERE</b></div>
+              <div><span>DIFFICULTY</span><b>${diff.name}</b></div>
+              <div><span>INPUT</span><b>${esc((g.input?.device || 'kbm').toUpperCase())}</b></div>
+              <div><span>POWER GRID</span><b class="danger">OFFLINE</b></div>
+              <div><span>RAIN / VISIBILITY</span><b>HEAVY / POOR</b></div>
+              <div><span>LAST TRANSMISSION</span><b>02:13:07</b></div>
+            </div>
+            <div class="fc-quote">“They are already inside.”<span>— SGT. MORROW, final radio call</span></div>
+          </div>
+          <button class="bench-link" data-act="run-benchmark" type="button"><span>DEVICE PERFORMANCE</span><b>RUN BENCHMARK ▶</b><i>Only runs when you press it · target ${g.settings.video.benchmarkTarget} FPS</i></button>
+        </aside>
+      </div>
+      <footer class="home-foot">
+        <div class="ticker"><span class="ticker-tag">CAD CHANNEL 7</span><span id="ticker-text">${esc(tick)}</span></div>
+        <div class="foot-meta">BUILD ${GAME.version} · SINGLE LEVEL: ONE NIGHT IN PRECINCT 13 · BODYCAM SIM v1.0</div>
+      </footer>
+    </div>`;
+  }
+
+  _nextUnlock() {
+    const rank = this.game.rank.rank;
+    for (const id of PRIMARY_IDS) {
+      const w = WEAPONS[id];
+      if (w.unlockRank > rank) return `${w.name} — RANK ${w.unlockRank} ${RANKS[w.unlockRank - 1].name}`;
+    }
+    for (const opt of GEAR.vest.options) if (opt.unlockRank > rank) return `${opt.name} — RANK ${opt.unlockRank}`;
+    for (const key of ['medkit', 'extraFlash']) if (GEAR[key].unlockRank > rank) return `${GEAR[key].name} — RANK ${GEAR[key].unlockRank}`;
+    return null;
+  }
+
+  _missionUnlocked(idx) {
+    if (idx === 0) return true;
+    const prev = this.game.profile.missions?.[CAMPAIGN[idx - 1].id];
+    return !!(prev && prev.completed);
+  }
+  _ensureMissionIndex() {
+    const missions = this.game.profile.missions || {};
+    // default to first uncompleted unlocked mission when entering freshly
+    let pick = 0;
+    for (let i = 0; i < CAMPAIGN.length; i++) {
+      if (!missions[CAMPAIGN[i].id]?.completed && this._missionUnlocked(i)) { pick = i; break; }
+    }
+    if (this._missionUnlocked(this.selectedMission) === false) this.selectedMission = pick;
+    this._firstCampaignOpen = false;
+  }
+
+  // ------------------------------------------------------------------ campaign
+  _renderCampaign() {
+    const g = this.game, missions = g.profile.missions || {};
+    const sel = this.selectedMission;
+    const diffId = g.settings.gameplay.difficulty;
+    const diff = DIFFICULTY[diffId] || DIFFICULTY.veteran;
+    const cards = CAMPAIGN.map((m, i) => {
+      const unlocked = this._missionUnlocked(i), done = missions[m.id]?.completed;
+      return `<button class="ms-card ${i === sel ? 'selected' : ''} ${done ? 'done' : ''} ${!unlocked ? 'locked' : ''}" data-act="select-mission" data-idx="${i}" type="button">
+        <span class="ms-code">${m.code}</span>
+        <span class="ms-info"><b>${esc(m.name)}</b><i>${esc(m.location)}</i></span>
+        <span class="ms-status">${!unlocked ? '🔒 LOCKED' : done ? '✓ COMPLETE' : i === sel ? '● SELECTED' : 'READY'}</span>
+      </button>`;
+    }).join('');
+    const m = CAMPAIGN[sel];
+    const unlocked = this._missionUnlocked(sel);
+    const doneInfo = missions[m.id];
+    const stepList = m.steps.map((s, i) => `<li><span>${String(i + 1).padStart(2, '0')}</span>${esc(s.label)}</li>`).join('');
+    const diffBtns = Object.values(DIFFICULTY).map((d) => `<button class="diff-chip ${d.id === diffId ? 'on' : ''}" data-act="set-difficulty" data-diff="${d.id}" type="button" title="${esc(d.desc)}">${d.name}</button>`).join('');
+    return `<div class="screen campaign-screen">
+      <div class="screen-inner">
+        <header class="screen-head">
+          <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
+          <div class="head-title"><span class="eyebrow">OPERATION BRIEFING // BLACKOUT PROTOCOL</span><h2>CAMPAIGN</h2></div>
+          <div class="head-meta">4 MISSIONS<br><span>ONE LONG NIGHT</span></div>
+        </header>
+        <div class="campaign-body">
+          <div class="mission-list">
+            <div class="list-label">MISSION TIMELINE</div>
+            ${cards}
+            <div class="mission-side-note"><b>CAMPAIGN NOTES</b><p>Missions unlock in order. Complete a mission to unlock the next and earn full XP. Replays pay 35% XP. You keep your rank, loadout and unlocks between tours.</p></div>
+          </div>
+          <div class="mission-detail">
+            <div class="md-top">
+              <div class="md-num">MISSION ${m.code}</div>
+              <div class="md-time">${esc(m.time)} HRS</div>
+            </div>
+            <h3 class="md-title">${esc(m.name)}</h3>
+            <div class="md-tagline">${esc(m.tagline)}</div>
+            <p class="md-brief">${esc(m.brief)}</p>
+            <div class="md-cols">
+              <div><h4>SITUATION INTEL</h4><ul class="md-intel">${m.intel.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>
+              <div><h4>OBJECTIVES</h4><ol class="md-steps">${stepList}</ol></div>
+            </div>
+            <div class="md-diff"><span>DIFFICULTY</span><div class="diff-row">${diffBtns}</div></div>
+            <div class="md-desc">${esc(diff.desc)}</div>
+            <div class="md-foot">
+              <div class="md-rewards"><span>REWARD <b>+${Math.round(m.rewardXp * diff.xpMult)} XP</b></span><span>FIRE TEAM <b>${m.allies + 1} OFFICERS</b></span>${doneInfo?.completed ? `<span class="done-tag">COMPLETED${doneInfo.bestTime ? ` · BEST ${fmtTime(doneInfo.bestTime)}` : ''}</span>` : ''}</div>
+              <button class="btn amber big" data-act="start-campaign" type="button" ${unlocked ? '' : 'disabled'}>${unlocked ? '▶ DEPLOY TEAM 7' : 'COMPLETE PREVIOUS MISSION'}</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ free play
+  _renderFreeplay() {
+    const g = this.game, prof = g.profile;
+    const diffId = g.settings.gameplay.difficulty;
+    const diff = DIFFICULTY[diffId] || DIFFICULTY.veteran;
+    const diffBtns = Object.values(DIFFICULTY).map((d) => `<button class="diff-chip ${d.id === diffId ? 'on' : ''}" data-act="set-difficulty" data-diff="${d.id}" type="button">${d.name}</button>`).join('');
+    return `<div class="screen freeplay-screen">
+      <div class="screen-inner">
+        <header class="screen-head">
+          <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
+          <div class="head-title"><span class="eyebrow">OFF-DUTY SIMULATIONS // EARN XP & RANK</span><h2>FREE PLAY</h2></div>
+          <div class="head-meta">2 MODES<br><span>ONE DEEP MAP</span></div>
+        </header>
+        <div class="fp-diff"><div class="fp-diff-row"><span class="list-label">DIFFICULTY</span><div class="diff-row">${diffBtns}</div></div><div class="fp-desc">${esc(diff.desc)}</div></div>
+        <div class="fp-grid">
+          <section class="fp-card">
+            <div class="fp-tag">MODE 01 // PVP VS BOTS</div>
+            <h3>TEAM DEATHMATCH</h3>
+            <p>Alpha squad against a hostile crew across the whole precinct: lobby, bullpen, cell block, morgue, armory, archive, alleys and plaza. Both squads respawn. First team to the target score wins.</p>
+            <div class="fp-opts">
+              <label>SCORE TARGET<select id="fp-tdm-score"><option value="30">30 KILLS — QUICK</option><option value="45" selected>45 KILLS — STANDARD</option><option value="60">60 KILLS — LONG</option><option value="75">75 KILLS — WAR</option></select></label>
+              <label>SQUAD SIZE<select id="fp-tdm-size"><option value="3v3">3 v 3 — SKIRMISH</option><option value="4v4" selected>4 v 4 — STANDARD (YOU + 3 ALLIES)</option><option value="5v5">5 v 5 — FULL HOUSE</option></select></label>
+            </div>
+            <div class="fp-bullets"><span>◆ BOTS FIGHT EACH OTHER AND YOU</span><span>◆ RESPAWN 3s · PROTECTION 2s</span><span>◆ FULL XP, KILLS & HEADSHOTS COUNT</span></div>
+            <button class="btn amber big" data-act="start-tdm" type="button">▶ DEPLOY — TEAM DEATHMATCH</button>
+          </section>
+          <section class="fp-card">
+            <div class="fp-tag">MODE 02 // CO-OP STYLE SURVIVAL</div>
+            <h3>NIGHT SIEGE</h3>
+            <p>Endless waves storm the precinct from the plaza and alley mouths. Hold the lobby, scavenge between waves and survive. Every fifth wave, The Warden arrives with heavy armor. Your best wave is saved to your service record.</p>
+            <div class="fp-opts">
+              <label>FIRE TEAM<select id="fp-siege-size"><option value="0">LONE WOLF — NO ALLIES</option><option value="1">PAIR — 1 ALLY</option><option value="2" selected>SQUAD — 2 ALLIES</option></select></label>
+              <div class="fp-record"><span>PERSONAL BEST</span><b>${prof.stats.siegeBestWave || 0} WAVES</b></div>
+            </div>
+            <div class="fp-bullets"><span>◆ RESUPPLY + HEAL BETWEEN WAVES</span><span>◆ BOSS EVERY 5TH WAVE</span><span>◆ YOUR RUN ENDS IF YOU GO DOWN</span></div>
+            <button class="btn amber big" data-act="start-siege" type="button">▶ DEPLOY — NIGHT SIEGE</button>
+          </section>
+        </div>
+        <div class="fp-bench"><div><b>IS YOUR DEVICE STRUGGLING?</b><span>Run the built-in benchmark. It measures real frame times, then tunes granular video and bodycam settings towards ${g.settings.video.benchmarkTarget} FPS without locking any option. It only runs when you ask.</span></div><button class="btn ghost" data-act="run-benchmark" type="button">RUN BENCHMARK</button></div>
+      </div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ loadout
+  _renderLoadout() {
+    const g = this.game, p = g.profile, rank = g.rank, lo = p.loadout;
+    const rankNum = rank.rank;
+    const weaponCards = PRIMARY_IDS.map((id) => {
+      const w = WEAPONS[id];
+      const locked = rankNum < w.unlockRank;
+      const equipped = lo.primary === id;
+      const stat = (label, val) => `<div class="wstat"><span>${label}</span><i><b style="width:${val}%"></b></i></div>`;
+      return `<div class="weapon-card ${equipped ? 'equipped' : ''} ${locked ? 'locked' : ''}">
+        <div class="wc-head"><span class="wc-cls">${esc(w.cls)}</span><span class="wc-rank">${locked ? `🔒 RANK ${w.unlockRank} — ${RANKS[w.unlockRank - 1].name}` : equipped ? '✓ EQUIPPED' : 'UNLOCKED'}</span></div>
+        <div class="wc-name">${esc(w.name)}</div>
+        <p class="wc-desc">${esc(w.desc)}</p>
+        <div class="wc-stats">${stat('DAMAGE', w.stats.damage)}${stat('FIRE RATE', w.stats.fireRate)}${stat('ACCURACY', w.stats.accuracy)}${stat('RANGE', w.stats.range)}${stat('MOBILITY', w.stats.mobility)}</div>
+        <div class="wc-specs"><span>${w.damage} DMG${w.pellets > 1 ? ' ×' + w.pellets : ''}</span><span>${w.rpm} RPM</span><span>${w.mag} RND MAG</span><span>${w.auto ? 'AUTO' : 'SEMI'}</span></div>
+        <button class="btn small ${equipped ? 'ghost' : 'amber'}" data-act="equip-primary" data-id="${id}" type="button" ${locked || equipped ? 'disabled' : ''}>${locked ? 'LOCKED' : equipped ? 'EQUIPPED' : 'EQUIP PRIMARY'}</button>
+      </div>`;
+    }).join('');
+    const sidearm = WEAPONS.pistol;
+    const vestCards = GEAR.vest.options.map((o) => {
+      const locked = rankNum < o.unlockRank, eq = lo.vest === o.id;
+      return `<button class="gear-card ${eq ? 'equipped' : ''} ${locked ? 'locked' : ''}" data-act="equip-vest" data-id="${o.id}" type="button" ${locked ? 'disabled' : ''}><span class="gc-title">${esc(o.name)}</span><span class="gc-desc">${esc(o.desc)}</span><span class="gc-state">${locked ? `LOCKED · RANK ${o.unlockRank}` : eq ? '✓ EQUIPPED' : 'EQUIP'}</span></button>`;
+    }).join('');
+    const gearToggle = (key) => {
+      const it = GEAR[key], locked = rankNum < it.unlockRank, on = !!lo[key];
+      return `<button class="gear-card ${on ? 'equipped' : ''} ${locked ? 'locked' : ''}" data-act="toggle-gear" data-key="${key}" type="button" ${locked ? 'disabled' : ''}><span class="gc-title">${esc(it.name)}</span><span class="gc-desc">${esc(it.desc)}</span><span class="gc-state">${locked ? `LOCKED · RANK ${it.unlockRank}` : on ? '✓ EQUIPPED' : 'EQUIP'}</span></button>`;
+    };
+    const nextRanks = RANKS.filter((r) => r.rank > rankNum).slice(0, 3).map((r) => {
+      const items = [];
+      for (const id of PRIMARY_IDS) if (WEAPONS[id].unlockRank === r.rank) items.push(WEAPONS[id].name);
+      for (const o of GEAR.vest.options) if (o.unlockRank === r.rank) items.push(o.name);
+      for (const k of ['medkit', 'extraFlash']) if (GEAR[k].unlockRank === r.rank) items.push(GEAR[k].name);
+      return `<div class="rank-row"><span class="rr-num">${r.rank}</span><span class="rr-name">${r.name}<i>${r.xp.toLocaleString()} XP</i></span><span class="rr-unlocks">${items.length ? items.map(esc).join(' · ') : '—'}</span></div>`;
+    }).join('');
+    return `<div class="screen loadout-screen">
+      <div class="screen-inner">
+        <header class="screen-head">
+          <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
+          <div class="head-title"><span class="eyebrow">ARMORY & SERVICE RECORD // PERSONAL ISSUE</span><h2>LOADOUT</h2></div>
+          <div class="head-meta">RANK ${rank.rank}<br><span>${rank.name}</span></div>
+        </header>
+        <div class="rank-banner"><div class="rb-left"><div class="rank-badge big"><span>${rank.rank}</span></div><div><span class="eyebrow">CURRENT RANK</span><b>${rank.name}</b><i>${p.xp.toLocaleString()} XP${rank.next ? ` · ${rank.intoNext}/${rank.needed} TO ${rank.next.name}` : ' · MAX RANK'}</i></div></div><div class="rb-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div></div>
+        <div class="loadout-grid">
+          <section class="lo-weapons"><div class="list-label">PRIMARY WEAPON</div><div class="weapon-grid">${weaponCards}</div>
+            <div class="sidearm-row"><div><span class="list-label">SIDEARM — ALWAYS ISSUED</span><b>${esc(sidearm.name)}</b><i>${esc(sidearm.desc)}</i></div><div class="sa-spec">${sidearm.damage} DMG · ${sidearm.rpm} RPM · ${sidearm.mag} RND</div></div>
+          </section>
+          <aside class="lo-gear">
+            <div class="list-label">BODY ARMOR</div><div class="gear-col">${vestCards}</div>
+            <div class="list-label">SUPPORT GEAR</div><div class="gear-col">${gearToggle('medkit')}${gearToggle('extraFlash')}</div>
+            <div class="list-label">RANK ROADMAP</div><div class="rank-rows">${nextRanks || '<div class="rank-row"><span class="rr-name">MAXIMUM RANK REACHED</span></div>'}</div>
+            <p class="lo-note">Ranks unlock by earning XP in any mode. Nothing is paywalled. Your loadout applies the next time you deploy (or immediately on respawn).</p>
+          </aside>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ manual
+  _renderManual() {
+    const g = this.game, b = g.settings.controls.bindings || {};
+    const k = (a) => esc(formatKeyName(b[a] || ''));
+    const keyRows = [
+      ['Move', `${k('forward')} ${k('left')} ${k('back')} ${k('right')}`], ['Sprint', k('sprint')], ['Jump / stand up', k('jump')],
+      ['Crouch (slide while sprinting)', k('crouch')], ['Lean left / right', `${k('leanLeft')} / ${k('leanRight')}`], ['Fire', 'LEFT MOUSE'], ['Aim down sights', 'RIGHT MOUSE'],
+      ['Reload', k('reload')], ['Interact / hold objective', k('interact')], ['Throw flashbang', k('flashbang')], ['Melee strike', k('melee')],
+      ['Use self-aid medkit', k('medkit')], ['Weapon light', k('flashlight')], ['Night vision', k('nightVision')],
+      ['Squad order (cycle)', k('command')], ['Primary / sidearm', `${k('weapon1')} / ${k('weapon2')}`], ['Scoreboard', k('scoreboard')], ['Pause / settings', k('pause')],
+    ];
+    return `<div class="screen manual-screen">
+      <div class="screen-inner">
+        <header class="screen-head">
+          <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
+          <div class="head-title"><span class="eyebrow">SRT TEAM 7 // OPERATOR HANDBOOK</span><h2>FIELD MANUAL</h2></div>
+          <div class="head-meta">READ BEFORE DEPLOYMENT<br><span>IT MIGHT KEEP YOU ALIVE</span></div>
+        </header>
+        <div class="manual-grid">
+          <section class="man-card man-wide"><h3>THE JOB</h3><p>At 02:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7: four short missions in <b>Blackout Protocol</b>, then free-play <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. You always keep XP, rank unlocks and loadout across modes.</p></section>
+          <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. Click the game view to lock the mouse; <kbd>${k('pause')}</kbd> releases it.</p></section>
+          <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint. Drag right to look, or anywhere on the empty screen.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
+          <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint, <b>R3</b> melee.</li><li><b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> interact.</li><li><b>LB</b> flashbang · <b>RB</b> squad order · <b>D-pad</b> light (←), night vision (→), weapon swap (↑), medkit (↓).</li><li><b>Back</b> scoreboard · <b>Start</b> pause. Sensitivity, deadzone, vibration and aim assist are in Settings → Controls.</li></ul></section>
+          <section class="man-card"><h3>BODYCAM & FIELD GEAR</h3><ul class="man-list"><li><b>Weapon light (${k('flashlight')})</b> lights interiors and reveals suspects, but makes you a target. <b>Night vision (${k('nightVision')})</b> boosts dark rooms with green phosphor; toggle freely.</li><li><b>Flashbangs (${k('flashbang')})</b>: thrown, 1.35s fuse. Any hostile who sees the blast is stunned for 2–6 seconds. Don't stare at your own.</li><li><b>Self-aid medkit (${k('medkit')})</b>: once per life, +55 HP. Auto-injector gear triggers automatically the first time you would go down.</li><li><b>Stance:</b> crouch to shrink your profile and steady your aim. Sprint + crouch slides. Lean with Q/E. Sprinting drains stamina; heavy armor slows you slightly.</li><li><b>Injury:</b> under 35 HP you slow down, your hands shake, sight desaturates and your heartbeat pounds in the audio. Health recovers slowly only up to 40 HP; find blue med packs and yellow ammo crates.</li></ul></section>
+          <section class="man-card"><h3>SQUAD COMMANDS</h3><p>Your AI teammates (cyan chem-lights) follow you by default. Press <kbd>${k('command')}</kbd> / <b>ORDER</b> to cycle orders. A toast confirms each order:</p><ul class="man-list"><li><b>FOLLOW</b> — stay in formation around you.</li><li><b>HOLD</b> — hold this exact spot and cover their sector.</li><li><b>BREACH</b> — push forward and clear hostiles aggressively.</li><li><b>REGROUP</b> — break off and snap back to your side.</li></ul><p class="man-note">Allies open doors, revive nobody, but they do shoot, take cover angles and draw fire. In Night Siege they respawn beside you after 8 seconds.</p></section>
+          <section class="man-card"><h3>HOSTILES & HORROR</h3><ul class="man-list"><li><b>Riflemen</b> hold angles in bursts. <b>SMG rushers</b> close distance fast. <b>Shotgunners</b> shred you inside 10 metres. <b>Pipe wielders</b> sprint in to bludgeon you.</li><li><b>THE WARDEN</b> wears heavy armor and carries a cannon. Body shots tickle him: aim for the head, use flashbangs, keep moving.</li><li>Suspects hear gunshots and sprinting footsteps. They investigate, call nearby friends and return to their posts when they lose you.</li><li>Horror events (flickers, whispers, blackouts, stings) scale with <b>Horror Intensity</b> in Settings → Gameplay. Set it to Reduced or Off if you want pure tactics.</li></ul></section>
+          <section class="man-card"><h3>BODYCAM LOOK & SETTINGS</h3><p>Everything in the bodycam image is yours to tune: lens distortion, chromatic aberration, film grain, scanlines, vignette, bloom, lens dirt, motion blur, colour grade, sway, bob, breathing and stamp elements. Nothing is locked to a preset.</p><p><b>Benchmark</b> only runs when you press it. In Settings → Performance, set a target and press <b>Run Benchmark</b>: the game flies the camera through the precinct with live effects, measures real frame times, tunes granular values to hold your target and marks the profile CUSTOM. Keep or revert the result.</p></section>
+          <section class="man-card man-wide"><h3>FIELD TIPS</h3><div class="tips-row"><span>Aim for the head. Headshots deal 1.75×–2.35× damage and crack helmets.</span><span>Doors block bullets and sight. Open or breach a door before entering a dark room.</span><span>Yellow crates refill ammo and flashbangs. Blue boxes heal and refill your self-aid kit. All pickups respawn after 20 seconds.</span><span>In Night Siege, use the intermission to reload and collect pickups before the next wave; bosses arrive every fifth wave.</span><span>Radio subtitles show at the bottom. Listen for the click of a pump shotgun around a corner.</span><span>Hold Tab to see the scoreboard and confirm your squad is still standing.</span></div></section>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ pause
+  _renderPause() {
+    const g = this.game;
+    let hud = {}; try { hud = g.mode?.getHud ? g.mode.getHud(g) : {}; } catch { hud = {}; }
+    const b = g.settings.controls.bindings || {};
+    const k = (a) => esc(formatKeyName(b[a] || ''));
+    return `<div class="screen pause-screen">
+      <div class="pause-panel">
+        <div class="pause-top"><span class="rec-dot"></span> FEED PAUSED // AXON BWC 07</div>
+        <h2>PAUSED</h2>
+        <div class="pause-mode"><span class="eyebrow">${esc(hud.mode === 'campaign' ? 'CAMPAIGN — MISSION ' + hud.missionCode : hud.modeName || 'SIMULATION')}</span><b>${esc(hud.objective || '')}</b><i>${esc(hud.sub || '')}</i></div>
+        <div class="pause-btns">
+          <button class="btn amber big" data-act="pause-resume" type="button">▶ RESUME FEED</button>
+          <button class="btn" data-act="pause-settings" type="button">SETTINGS</button>
+          <button class="btn" data-act="pause-restart" type="button">RESTART ${hud.mode === 'campaign' ? 'MISSION' : 'MATCH'}</button>
+          <button class="btn danger" data-act="pause-abort" type="button">ABORT TO MAIN MENU</button>
+        </div>
+        <div class="pause-keys"><span><kbd>${k('pause')}</kbd> resume</span><span><kbd>${k('reload')}</kbd> reload</span><span><kbd>${k('interact')}</kbd> interact</span><span><kbd>${k('flashlight')}</kbd> light</span><span><kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('flashbang')}</kbd> flashbang</span></div>
+        <div class="pause-note">Your match keeps running while paused in online rooms. In offline modes the simulation is frozen.</div>
+      </div>
+    </div>`;
+  }
+
+  // ------------------------------------------------------------------ online
+  _onlineState() {
+    const on = this.game.online;
+    return (on && on.state) ? on.state : { status: 'offline', rooms: [], room: null, you: null, error: '', busy: false, connected: false };
+  }
+
+  _onlineError(msg) { this._onlineLocalError = msg; this._onlineSig = ''; this.refreshOnline(); }
+
+  _renderOnline() {
+    const g = this.game, st = this._onlineState();
+    const name = esc(g.profile.callsign || 'NIGHTWATCH 1-1');
+    const head = `<header class="screen-head">
+          <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
+          <div class="head-title"><span class="eyebrow">NETWORK OPERATIONS // ROOM RELAY</span><h2>ONLINE</h2></div>
+          <div class="head-meta">${st.status === 'connected' ? '<span class="on-dot"></span> RELAY CONNECTED' : st.status === 'connecting' ? 'CONNECTING…' : 'RELAY OFFLINE'}<br><span>TEAM DEATHMATCH PVP · CO-OP SIEGE</span></div>
+        </header>`;
+    let body = '';
+    if (st.status !== 'connected') {
+      body = `<div class="online-connect">
+        <div class="oc-card"><div class="oc-badge">NET</div><h3>${st.status === 'connecting' ? 'LINKING TO RELAY…' : 'SQUAD UP ONLINE'}</h3>
+        <p>Host or join a private room and play with friends on the same relay. <b>PVP Deathmatch</b> puts humans on Alpha and Bravo with bot support. <b>Co-op Siege</b> puts up to four humans on one squad against waves, bosses and The Warden.</p>
+        ${st.error ? `<div class="online-error">${esc(st.error)}</div>` : ''}
+        <button class="btn amber big" data-act="online-connect" type="button">${st.status === 'connecting' ? 'CONNECTING…' : '▶ CONNECT TO RELAY'}</button>
+        <div class="oc-note">Open this same page in another tab, browser or device to test with a second player. No account is needed.</div>
+        <div class="ol-card" style="margin-top:14px;text-align:left"><div class="list-label">RELAY SERVER — OPTIONAL</div>
+          <input class="ol-input" id="online-relay" maxlength="120" value="${esc(g.online?.relayUrl?.() || '')}" placeholder="wss://your-relay.example/ws" autocomplete="off" spellcheck="false">
+          <div class="join-row" style="margin-top:8px"><button class="mini-btn" data-act="online-relay-save" type="button">SAVE &amp; CONNECT</button></div>
+          <div class="oc-note">Leave empty on the web to use this page's relay. In the Android app, enter a relay you host with <b>node server.js</b> (for example ws://192.168.1.20:3001/ws).</div>
+        </div></div>
+      </div>`;
+    } else if (!st.room) {
+      const rooms = (st.rooms || []).map((r) => `<button class="room-row" data-act="online-join-room" data-code="${esc(r.code)}" type="button" ${r.inProgress ? 'disabled' : ''}>
+          <span class="rr-code">${esc(r.code)}</span><span class="rr-mode">${r.mode === 'coop' ? 'CO-OP SIEGE' : 'PVP DEATHMATCH'}</span><span class="rr-players">${r.players}/${r.maxPlayers} OPERATORS</span><span class="rr-state">${r.inProgress ? 'IN PROGRESS' : 'OPEN — JOIN ▶'}</span></button>`).join('');
+      body = `<div class="online-lobby">
+        <div class="ol-left">
+          <div class="ol-card"><div class="list-label">YOUR CALLSIGN</div><input class="ol-input" id="online-name" maxlength="20" value="${name}" placeholder="NIGHTWATCH 1-1" autocomplete="off" spellcheck="false">
+            <div class="list-label" style="margin-top:18px">CREATE A ROOM</div>
+            <label class="ol-lab">MODE<select id="online-mode"><option value="pvp">PVP — TEAM DEATHMATCH (up to 8)</option><option value="coop">CO-OP — NIGHT SIEGE (up to 4)</option></select></label>
+            <label class="ol-lab">MAX PLAYERS<select id="online-max"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label>
+            <button class="btn amber" data-act="online-create" type="button">CREATE ROOM</button>
+          </div>
+          <div class="ol-card"><div class="list-label">JOIN WITH A CODE</div>
+            <div class="join-row"><input class="ol-input code" id="online-code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"><button class="btn amber" data-act="online-join" type="button">JOIN ▶</button></div>
+            ${this._onlineLocalError ? `<div class="online-error">${esc(this._onlineLocalError)}</div>` : ''}
+            ${st.error ? `<div class="online-error">${esc(st.error)}</div>` : ''}
+          </div>
+        </div>
+        <div class="ol-right">
+          <div class="ol-rooms-head"><div class="list-label">OPEN ROOMS</div><button class="mini-btn" data-act="online-refresh" type="button">↻ REFRESH</button></div>
+          <div class="room-list">${rooms || '<div class="room-empty">No open rooms right now. Create one and share the 4-letter code with your squad.</div>'}</div>
+          <div class="ol-help"><b>HOW IT WORKS</b><span>The room host runs the match. Everyone else connects to the host through this relay. Room code is 4 letters. PvP teams: Alpha = host, Bravo = challengers, with AI bots filling both sides to 4 v 4. Co-op Siege: everyone defends the precinct together with host-controlled waves.</span></div>
+        </div>
+      </div>`;
+    } else {
+      const room = st.room; const host = room.hostId === st.you;
+      const players = room.players.map((p) => `<div class="room-player ${p.id === st.you ? 'me' : ''}"><span class="rp-dot ${p.ready ? 'ready' : ''}"></span><b>${esc(p.name)}</b>${p.id === room.hostId ? '<i class="rp-host">HOST</i>' : ''}${p.id === st.you ? '<i class="rp-you">YOU</i>' : ''}<span class="rp-ready">${p.id === room.hostId ? (p.ready ? 'READY' : 'NOT READY') : p.ready ? 'READY' : 'NOT READY'}</span></div>`).join('');
+      const me = room.players.find((p) => p.id === st.you);
+      const allReady = room.players.every((p) => p.id === room.hostId || p.ready);
+      body = `<div class="room-view">
+        <div class="rv-main">
+          <div class="rv-mode">${room.mode === 'coop' ? 'CO-OP NIGHT SIEGE' : 'PVP TEAM DEATHMATCH'}</div>
+          <div class="rv-code-row"><span class="eyebrow">ROOM CODE</span><div class="rv-code">${esc(room.code)}</div><button class="mini-btn" data-act="online-copy" type="button">COPY CODE</button></div>
+          <div class="room-players"><div class="list-label">SQUAD — ${room.players.length}/${room.maxPlayers}</div>${players}</div>
+          ${st.error ? `<div class="online-error">${esc(st.error)}</div>` : ''}
+          <div class="rv-btns">
+            ${host ? `<button class="btn amber big" data-act="online-start" type="button" ${allReady ? '' : ''}>▶ START MATCH</button>` : `<button class="btn amber big" data-act="online-ready" type="button">${me?.ready ? '✓ READY — WAITING FOR HOST' : 'MARK READY'}</button>`}
+            <button class="btn danger" data-act="online-leave" type="button">LEAVE ROOM</button>
+          </div>
+          <div class="rv-note">${host ? (allReady ? 'Everyone is ready. Start the match when you are.' : 'You can start now — unready players will still spawn in. Wait for READY for a fair start.') : 'The host starts the match. Press MARK READY when you are set.'}</div>
+        </div>
+        <aside class="rv-side"><b>${room.mode === 'coop' ? 'CO-OP SIEGE BRIEF' : 'PVP BRIEF'}</b>${room.mode === 'coop' ? '<p>Up to four humans hold the precinct against escalating waves. Every 5th wave brings The Warden. AI allies help. Host controls waves and enemies; your hits are confirmed by the host.</p>' : '<p>Team Deathmatch across the whole precinct. Alpha squad includes the host; Bravo squad includes the joining players; bots fill both sides to 4 v 4. First squad to 45 eliminations wins. Host simulates the match.</p>'}<p class="rv-tip">Keep this tab in the foreground. Input: WASD + mouse, touch or controller — the same as offline play.</p></aside>
+      </div>`;
+    }
+    return `<div class="screen online-screen"><div class="screen-inner">${head}${body}</div></div>`;
+  }
+
+  refreshOnline() {
+    if (this.screen !== 'online') return;
+    const st = this._onlineState();
+    let sig = '';
+    try { sig = JSON.stringify({ status: st.status, you: st.you, room: st.room, rooms: st.rooms, error: st.error, le: this._onlineLocalError || '' }); } catch { sig = String(Math.random()); }
+    if (sig === this._onlineSig) return;
+    this._onlineSig = sig;
+    const active = document.activeElement;
+    // keep typing focus inside callsign/code inputs when a room list refresh lands
+    if (active && ['online-name', 'online-code', 'online-relay'].includes(active.id)) return;
+    this.screenRoot.innerHTML = this._renderOnline();
+  }
+
+  // ------------------------------------------------------------------ misc
+  tick(dt, game) {
+    if (this.screen === 'home') {
+      this.clockT += dt; this.tickT += dt;
+      if (this.clockT > 0.2) {
+        this.clockT = 0;
+        const el = this.root.querySelector('#home-clock');
+        if (el) { const s = 2 * 3600 + 13 * 60 + Math.floor(game.time); el.textContent = `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+      }
+      if (this.tickT > 6) {
+        this.tickT = 0; this.tickerIdx = (this.tickerIdx + 1) % TICKER_LINES.length;
+        const el = this.root.querySelector('#ticker-text');
+        if (el) { el.classList.add('fade'); setTimeout(() => { const e2 = this.root.querySelector('#ticker-text'); if (e2) { e2.textContent = TICKER_LINES[this.tickerIdx % TICKER_LINES.length]; e2.classList.remove('fade'); } }, 220); }
+      }
+    }
+  }
+
+  updateDevice(device, inGame) {
+    const show = !!inGame && device === 'touch';
+    this.touch.setVisible(show);
+    if (show) { this.touch.setLeftHanded(!!this.game.settings.controls.leftHanded); this.touch.setScale(this.game.settings.controls.touchSize || 1); }
+  }
+
+  _toast(msg) {
+    let el = this.root.querySelector('#ui-toast');
+    if (!el) { el = document.createElement('div'); el.id = 'ui-toast'; el.className = 'ui-toast'; this.root.appendChild(el); }
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  // ------------------------------------------------------------------ after-action review
+  showAfter(info) {
+    this.lastMatchInfo = info;
+    this._onlineSig = '';
+    this.showScreen('after');
+  }
+
+  _renderAfter() {
+    const info = this.lastMatchInfo;
+    if (!info) return `<div class="screen after-screen"><div class="screen-inner"><button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button></div></div>`;
+    const resultLabel = info.result === 'victory' ? 'VICTORY' : info.result === 'draw' ? 'DRAW' : info.result === 'defeat' ? 'DEFEAT' : 'REVIEW';
+    const xp = info.xp || { gained: 0, items: [], rankBefore: info.rankBefore, rankAfter: info.rankAfter || info.rankBefore, beforeXp: 0, afterXp: 0 };
+    const stats = (info.stats || []).map((s) => `<div class="aar-stat"><span>${esc(s.label)}</span><b>${esc(s.value)}</b>${s.sub ? `<i>${esc(s.sub)}</i>` : ''}</div>`).join('');
+    const xpItems = (xp.items || []).map((x) => `<div class="xp-item"><span>${esc(x.label)}</span><b>+${x.amount}</b></div>`).join('');
+    const unlocks = (info.unlocks || []).length ? `<div class="aar-unlocks"><b>NEW UNLOCKS</b>${info.unlocks.map((u) => `<span>★ ${esc(u)}</span>`).join('')}</div>` : '';
+    const footage = info.footage || { frames: [], events: [] };
+    const hasFrames = footage.frames && footage.frames.length > 0;
+    const eventList = (footage.events || []).slice(0, 14).map((ev, i) => {
+      const idx = hasFrames ? Math.min(footage.frames.length - 1, Math.max(0, Math.floor(ev.t / Math.max(0.1, info.duration || footage.duration || 1) * (footage.frames.length - 1)))) : 0;
+      return `<button class="aar-ev ${esc(ev.kind || '')}" data-act="aar-goto" data-idx="${idx}" type="button"><span>${fmtTime(ev.t)}</span>${esc(ev.label)}</button>`;
+    }).join('');
+    const ra = xp.rankAfter, rb = xp.rankBefore;
+    const rankHtml = ra ? `<div class="aar-rank"><div class="rank-badge"><span>${ra.rank}</span></div><div class="ar-info"><span class="eyebrow">${xp.leveledUp ? 'RANK PROMOTION' : 'SERVICE RECORD'}</span><b>${ra.name}${xp.leveledUp ? ` <i class="promo">↑ PROMOTED</i>` : ''}</b><div class="xp-bar"><i style="width:${Math.round((ra.progress || 0) * 100)}%"></i></div><span class="ar-xp">${(xp.afterXp ?? 0).toLocaleString()} XP${ra.next ? ` · ${ra.intoNext}/${ra.needed} TO ${ra.next.name}` : ' · MAX RANK'}</span></div></div>` : '';
+    return `<div class="screen after-screen ${info.result}">
+      <div class="screen-inner after-inner">
+        <header class="aar-head">
+          <div class="aar-res"><span class="eyebrow">AFTER-ACTION REVIEW // BODYCAM EVIDENCE COPY</span><h2 class="res-${info.result}">${resultLabel}</h2><div class="aar-mode">${esc(info.modeName || '')}${info.missionCode ? ` · M${info.missionCode}` : ''}</div></div>
+          <div class="aar-head-r"><span class="rec-dot"></span> AXON BWC 07 · INCIDENT ${new Date().toISOString().slice(0, 10)}<br><span>FOOTAGE BUFFER: ${footage.frames?.length || 0} FRAMES · ${footage.events?.length || 0} EVENTS</span></div>
+        </header>
+        <div class="aar-grid">
+          <div class="aar-left">
+            <div class="aar-stats">${stats}</div>
+            <div class="aar-xp"><h3>XP & PROGRESSION</h3><div class="aar-xp-row"><div class="xp-gain"><span>EARNED THIS TOUR</span><b>+${xp.gained || 0} XP</b></div><div class="xp-items">${xpItems || '<div class="xp-item"><span>No XP awarded</span><b></b></div>'}</div></div>${unlocks}${rankHtml}</div>
+            <div class="aar-btns">
+              ${info.canRetry ? `<button class="btn amber big" data-act="after-retry" type="button">↻ ${esc(info.retryLabel || 'RETRY')}</button>` : ''}
+              <button class="btn" data-act="after-go" data-screen="${esc(info.changeScreen || 'freeplay')}" type="button">${esc(info.changeLabel || 'CHANGE MODE')}</button>
+              <button class="btn danger" data-act="after-menu" type="button">MAIN MENU</button>
+            </div>
+          </div>
+          <div class="aar-right">
+            <div class="aar-foot-head"><span class="list-label">CAPTURED FOOTAGE // AUTO-REVIEW</span><span class="aar-live" id="aar-status">REVIEW READY</span></div>
+            <div class="aar-player">
+              ${hasFrames ? `<img id="aar-frame" alt="Captured bodycam frame">` : `<div class="aar-empty">NO FRAMES CAPTURED<br><span>Footage is recorded while you play.</span></div>`}
+              <div class="aar-overlay"><span class="rec-dot"></span> REC <span id="aar-tc">T+00:00</span><span id="aar-label"></span></div>
+            </div>
+            <div class="aar-ctrls">
+              <button class="mini-btn" id="aar-play-btn" data-act="aar-play" type="button" ${hasFrames ? '' : 'disabled'}>❚❚ PAUSE</button>
+              <input id="aar-scrub" type="range" min="0" max="${Math.max(0, (footage.frames?.length || 1) - 1)}" value="0" step="1" ${footage.frames && footage.frames.length > 1 ? '' : 'disabled'}>
+              <span id="aar-count">1/${Math.max(1, footage.frames?.length || 1)}</span>
+            </div>
+            <div class="aar-evlist"><div class="list-label">EVENT LOG — CLICK TO JUMP</div><div class="aar-events">${eventList || '<span class="aar-noev">No notable events recorded.</span>'}</div></div>
+            <div class="aar-tools"><button class="mini-btn" data-act="aar-export" type="button" ${hasFrames ? '' : 'disabled'}>EXPORT KEYFRAME</button><button class="mini-btn" data-act="aar-save" type="button">SAVE REVIEW</button><span id="aar-saved"></span></div>
+          </div>
+        </div>
+        <div class="aar-note">Footage is a low-resolution auto-review captured every few seconds and around key events. It stays on this device.</div>
+      </div>
+    </div>`;
+  }
+
+  _startAar() {
+    this._stopAar();
+    const info = this.lastMatchInfo;
+    const f = info?.footage;
+    if (!f || !f.frames || f.frames.length === 0) { this.aar = null; return; }
+    this.aar = { frames: f.frames, events: f.events || [], idx: 0, playing: f.frames.length > 1 };
+    this._aarRenderFrame();
+    if (this.aar.playing) this._aarTimer = setInterval(() => {
+      if (!this.aar) return;
+      if (this.aar.idx < this.aar.frames.length - 1) this.aar.idx++;
+      else { this.aar.playing = false; this._stopAar(); }
+      this._aarRenderFrame();
+    }, 700);
+  }
+  _stopAar() { if (this._aarTimer) { clearInterval(this._aarTimer); this._aarTimer = null; } if (this.aar) this.aar.playing = false; }
+  _toggleAar() {
+    if (!this.aar) return;
+    if (this.aar.playing) { this._stopAar(); }
+    else {
+      if (this.aar.idx >= this.aar.frames.length - 1) this.aar.idx = 0;
+      this.aar.playing = true;
+      if (this.aar.frames.length > 1) this._aarTimer = setInterval(() => {
+        if (!this.aar) return;
+        if (this.aar.idx < this.aar.frames.length - 1) this.aar.idx++;
+        else { this.aar.playing = false; this._stopAar(); }
+        this._aarRenderFrame();
+      }, 700);
+    }
+    this._aarRenderFrame();
+  }
+  _aarRenderFrame() {
+    if (!this.aar) return;
+    const a = this.aar, fr = a.frames[a.idx];
+    const img = this.root.querySelector('#aar-frame');
+    if (img && fr) img.src = fr.url;
+    const tc = this.root.querySelector('#aar-tc'); if (tc && fr) tc.textContent = `T+${fmtTime(fr.t)}`;
+    const lab = this.root.querySelector('#aar-label'); if (lab && fr) lab.textContent = fr.label ? `// ${fr.label}` : '';
+    const sc = this.root.querySelector('#aar-scrub'); if (sc) sc.value = String(a.idx);
+    const cnt = this.root.querySelector('#aar-count'); if (cnt) cnt.textContent = `${a.idx + 1}/${a.frames.length}`;
+    const btn = this.root.querySelector('#aar-play-btn'); if (btn) btn.textContent = a.playing ? '❚❚ PAUSE' : '▶ PLAY';
+    const st = this.root.querySelector('#aar-status'); if (st) st.textContent = a.playing ? 'PLAYING' : 'PAUSED';
+  }
+  _exportAarFrame() {
+    if (!this.aar) return;
+    const fr = this.aar.frames[this.aar.idx];
+    try {
+      const a = document.createElement('a'); a.href = fr.url; a.download = `nightwatch-review-${Math.round(fr.t)}s.png`; document.body.appendChild(a); a.click(); a.remove();
+      this._toast('KEYFRAME EXPORTED');
+    } catch { this._toast('EXPORT NOT SUPPORTED'); }
+  }
+  _saveAar() {
+    const info = this.lastMatchInfo; if (!info) return;
+    try {
+      const key = 'nw13_saved_reviews_v1';
+      const arr = JSON.parse(localStorage.getItem(key) || '[]');
+      arr.push({ savedAt: Date.now(), result: info.result, mode: info.modeName, stats: (info.stats || []).slice(0, 6), frames: (info.footage?.frames || []).slice(0, 3) });
+      while (arr.length > 6) arr.shift();
+      localStorage.setItem(key, JSON.stringify(arr));
+      const el = this.root.querySelector('#aar-saved'); if (el) el.textContent = `SAVED TO DEVICE (${arr.length} REVIEW${arr.length === 1 ? '' : 'S'})`;
+      this._toast('REVIEW SAVED');
+    } catch { this._toast('STORAGE FULL — REVIEW NOT SAVED'); }
+  }
+
+  // ------------------------------------------------------------------ benchmark overlay
+  showBenchmark(view) {
+    if (!view) { this.modalRoot.innerHTML = ''; return; }
+    this.screen = 'benchmark';
+    document.body.dataset.screen = 'benchmark';
+    this.hud.setActive(false);
+    this.touch.setVisible(false);
+    const shade = this.root.querySelector('#menu-shade'); if (shade) shade.style.display = 'none';
+    if (view.phase === 'running') {
+      const pct = Math.round((view.progress || 0) * 100);
+      this.modalRoot.innerHTML = `<div class="bench-overlay">
+        <div class="bench-panel running">
+          <div class="bp-kicker"><span class="rec-dot"></span> BWC-07 // DEVICE BENCHMARK IN PROGRESS</div>
+          <h2>MEASURING PERFORMANCE</h2>
+          <div class="bp-step">${esc(view.step || 'Preparing camera rig…')}</div>
+          <div class="bp-big"><span id="bench-live-fps">${view.currentFps !== undefined ? Math.round(view.currentFps) : '--'}</span><i>FPS LIVE</i><b>${view.avgFps ? Math.round(view.avgFps) : '--'} AVG</b></div>
+          <div class="bp-bar"><i style="width:${pct}%"></i></div>
+          <div class="bp-bar-row"><span>PASS ${view.pass || 1}${view.passes ? ' / ' + view.passes : ''}</span><span>${pct}% · TARGET ${view.target || 30} FPS</span></div>
+          <div class="bp-note">${esc(view.note || 'Flying through the precinct with live effects. Do not close this tab. The benchmark adjusts settings only after measuring real frame times.')}</div>
+        </div>
+      </div>`;
+    } else if (view.phase === 'done') {
+      const r = view.result;
+      const rows = (r.rows || []).map((row) => `<tr><td>${esc(row.label)}</td><td>${esc(row.before)}</td><td class="${row.before !== row.after ? 'chg' : ''}">${esc(row.after)}</td></tr>`).join('');
+      this.modalRoot.innerHTML = `<div class="bench-overlay">
+        <div class="bench-panel done">
+          <div class="bp-kicker"><span class="rec-dot"></span> BWC-07 // BENCHMARK COMPLETE</div>
+          <h2>DEVICE REPORT</h2>
+          <div class="bp-result-top ${r.passed ? 'ok' : 'warn'}"><div><span>BEFORE</span><b>${Math.round(r.avgBefore)} FPS</b><i>1% LOW ${Math.round(r.lowBefore)}</i></div><div class="bp-arrow">▶</div><div><span>AFTER TUNING</span><b>${Math.round(r.avgAfter)} FPS</b><i>1% LOW ${Math.round(r.lowAfter)}</i></div><div class="bp-verdict"><span>TARGET ${r.target} FPS</span><b>${r.passed ? 'TARGET MET' : 'BEST EFFORT'}</b><i>${r.passed ? 'QUALITY ADJUSTED TO HOLD PLAYABLE SPEED' : 'DEVICE BELOW TARGET EVEN AT LOWEST SAFE SETTINGS'}</i></div></div>
+          <table class="bp-table"><thead><tr><th>SETTING</th><th>BEFORE</th><th>AFTER (CUSTOM)</th></tr></thead><tbody>${rows}</tbody></table>
+          ${(r.notes && r.notes.length) ? `<div class="bp-notes">${r.notes.map((n) => `<span>◆ ${esc(n)}</span>`).join('')}</div>` : ''}
+          <div class="bp-btns"><button class="btn amber big" data-act="bench-apply" type="button">✓ KEEP TUNED SETTINGS</button><button class="btn" data-act="bench-revert" type="button">REVERT TO BEFORE</button></div>
+          <div class="bp-note">Tuned values are granular and marked CUSTOM — open Settings to change any of them. Nothing is locked to a preset.</div>
+        </div>
+      </div>`;
+    } else {
+      this.modalRoot.innerHTML = `<div class="bench-overlay"><div class="bench-panel done"><div class="bp-kicker">BENCHMARK</div><h2>BENCHMARK FAILED</h2><div class="bp-step">${esc(view.error || 'Unknown error')}</div><div class="bp-btns"><button class="btn amber" data-act="bench-revert" type="button">CLOSE</button></div></div></div>`;
+    }
+  }
+}
+
+function clampNum(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function fmtTime(sec) { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; }

@@ -1,0 +1,151 @@
+// On-screen touch controls (joystick, drag look, action buttons) wired into Input.
+export class TouchControls {
+  constructor(game, root) {
+    this.game = game;
+    this.root = root;
+    root.innerHTML = `
+      <div class="touch-layer" id="touch-layer">
+        <div class="touch-look" id="touch-look"></div>
+        <div class="touch-stick" id="touch-stick">
+          <div class="stick-ring"><div class="stick-knob" id="stick-knob"></div><div class="stick-cross"></div></div>
+          <div class="stick-label">MOVE</div>
+        </div>
+        <div class="touch-util">
+          <button class="tbtn util" data-touch="flashlight" type="button">LIGHT</button>
+          <button class="tbtn util" data-touch="nightVision" type="button">NVG</button>
+          <button class="tbtn util" data-touch="flashbang" type="button">FLASH</button>
+          <button class="tbtn util" data-touch="command" type="button">ORDER</button>
+          <button class="tbtn util" data-touch="medkit" type="button">MED</button>
+          <button class="tbtn util" data-touch="sprint" type="button">RUN</button>
+        </div>
+        <div class="touch-actions">
+          <button class="tbtn lean" data-touch="leanLeft" type="button">L</button>
+          <button class="tbtn lean" data-touch="leanRight" type="button">R</button>
+          <button class="tbtn swap" data-touch="swapWeapon" type="button">SWAP</button>
+          <button class="tbtn interact" data-touch="interact" id="t-interact" type="button">USE</button>
+          <button class="tbtn reload" data-touch="reload" id="t-reload" type="button">RELOAD</button>
+          <button class="tbtn jump" data-touch="jump" type="button">JUMP</button>
+          <button class="tbtn crouch" data-touch="crouch" id="t-crouch" type="button">CROUCH</button>
+          <button class="tbtn ads" data-touch="ads" id="t-ads" type="button">AIM</button>
+          <button class="tbtn fire" data-touch="fire" id="t-fire" type="button">FIRE</button>
+        </div>
+        <button class="touch-pause" id="touch-pause" type="button" aria-label="Pause">II</button>
+      </div>`;
+    this.el = root.querySelector('#touch-layer');
+    this.lookEl = root.querySelector('#touch-look');
+    this.stickEl = root.querySelector('#touch-stick');
+    this.knobEl = root.querySelector('#stick-knob');
+    this.lookId = null; this.lookX = 0; this.lookY = 0;
+    this.stickId = null; this.stickCx = 0; this.stickCy = 0; this.stickR = 52;
+    this.visible = false;
+    this._bind();
+  }
+
+  _bind() {
+    const input = this.game.input;
+    // look drag
+    this.lookEl.addEventListener('pointerdown', (e) => {
+      if (this.lookId !== null) return;
+      e.preventDefault();
+      this.lookId = e.pointerId; this.lookX = e.clientX; this.lookY = e.clientY;
+      try { this.lookEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    });
+    this.lookEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.lookId) return;
+      e.preventDefault();
+      const dx = e.clientX - this.lookX, dy = e.clientY - this.lookY;
+      this.lookX = e.clientX; this.lookY = e.clientY;
+      input.addTouchLook(dx * 1.15, dy * 1.15);
+    });
+    const endLook = (e) => { if (e.pointerId === this.lookId) this.lookId = null; };
+    this.lookEl.addEventListener('pointerup', endLook);
+    this.lookEl.addEventListener('pointercancel', endLook);
+
+    // joystick
+    this.stickEl.addEventListener('pointerdown', (e) => {
+      if (this.stickId !== null) return;
+      e.preventDefault(); e.stopPropagation();
+      this.stickId = e.pointerId;
+      const r = this.stickEl.getBoundingClientRect();
+      this.stickCx = r.left + r.width / 2; this.stickCy = r.top + r.height / 2;
+      const sizeVar = parseFloat(getComputedStyle(this.el).getPropertyValue('--ts')) || 1;
+      this.stickR = Math.max(34, r.width * 0.32);
+      try { this.stickEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      this._moveStick(e.clientX, e.clientY);
+    });
+    this.stickEl.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== this.stickId) return;
+      e.preventDefault();
+      this._moveStick(e.clientX, e.clientY);
+    });
+    const endStick = (e) => {
+      if (e.pointerId !== this.stickId) return;
+      this.stickId = null;
+      this.knobEl.style.transform = 'translate(0px, 0px)';
+      input.setTouchMove(0, 0, false);
+    };
+    this.stickEl.addEventListener('pointerup', endStick);
+    this.stickEl.addEventListener('pointercancel', endStick);
+
+    // action buttons
+    const buttons = this.el.querySelectorAll('[data-touch]');
+    for (const btn of buttons) {
+      const action = btn.dataset.touch;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        try { btn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+        btn.classList.add('down');
+        input.touchAction(e.pointerId, action, true);
+        if (this.game.audio && (action === 'reload' || action === 'jump' || action === 'swapWeapon')) this.game.audio.playUi('toggle');
+      });
+      const up = (e) => {
+        btn.classList.remove('down');
+        input.touchAction(e.pointerId, action, false);
+      };
+      btn.addEventListener('pointerup', up);
+      btn.addEventListener('pointercancel', up);
+      btn.addEventListener('lostpointercapture', up);
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
+    }
+    const pause = this.el.querySelector('#touch-pause');
+    pause.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      this.game.togglePause();
+    });
+  }
+
+  _moveStick(cx, cy) {
+    let dx = cx - this.stickCx, dy = cy - this.stickCy;
+    const len = Math.hypot(dx, dy);
+    const max = this.stickR;
+    if (len > max) { dx = dx / len * max; dy = dy / len * max; }
+    this.knobEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+    this.game.input.setTouchMove(dx / max, dy / max, true);
+  }
+
+  setVisible(v) {
+    const next = !!v;
+    if (next === this.visible) return;
+    this.visible = next;
+    this.el.classList.toggle('active', next);
+    if (!next) this.releaseAll();
+  }
+  setLeftHanded(lh) { this.el.classList.toggle('lefty', !!lh); }
+  setScale(scale) { this.el.style.setProperty('--ts', String(scale || 1)); }
+
+  releaseAll() {
+    this.lookId = null; this.stickId = null;
+    this.knobEl.style.transform = 'translate(0px, 0px)';
+    this.game.input.releaseAllTouch();
+    for (const b of this.el.querySelectorAll('.tbtn.down')) b.classList.remove('down');
+  }
+
+  // Per-frame contextual highlights
+  update(state) {
+    if (!this.visible || !state) return;
+    const interact = this.el.querySelector('#t-interact');
+    if (interact) interact.classList.toggle('ready', !!state.interactNear);
+    const ads = this.el.querySelector('#t-ads');
+    if (ads) ads.classList.toggle('on', !!state.adsOn);
+  }
+}

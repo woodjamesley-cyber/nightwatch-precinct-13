@@ -1,0 +1,924 @@
+// World geometry, collision, doors, navigation grid and raycasting for Precinct 13.
+import * as THREE from 'three';
+import { populateMap, setupLighting } from './content.js';
+import { clamp } from '../utils.js';
+
+export const MAP = {
+  bounds: { minX: -28, maxX: 28, minZ: -23, maxZ: 23 },
+  play: { minX: -27.55, maxX: 27.55, minZ: -22.55, maxZ: 22.55 },
+  building: { minX: -19, maxX: 19, minZ: -12, maxZ: 10 },
+  interiorH: 4.0,
+  exteriorH: 6.6,
+  doorH: 2.32,
+  wallT: 0.28,
+  extT: 0.5,
+};
+
+// Door opening definitions shared by walls and doors
+export const DOORWAY_DEFS = [
+  // interior doors
+  { id: 'bullpen', along: 'x', wall: 'z1', a: -14.6, b: -13.3, hinge: 'a', openDir: 1, style: 'wood', label: 'Bullpen' },
+  { id: 'briefing', along: 'x', wall: 'z1', a: 10.4, b: 11.7, hinge: 'b', openDir: 1, style: 'wood', label: 'Briefing room' },
+  { id: 'holding', along: 'x', wall: 'z-2', a: -15.1, b: -13.8, hinge: 'b', openDir: -1, style: 'heavy', label: 'Holding block' },
+  { id: 'morgue', along: 'x', wall: 'z-2', a: -4.3, b: -3.0, hinge: 'b', openDir: -1, style: 'metal', label: 'Morgue' },
+  { id: 'armory', along: 'x', wall: 'z-2', a: 5.0, b: 6.3, hinge: 'b', openDir: -1, style: 'heavy', label: 'Armory' },
+  { id: 'archive', along: 'x', wall: 'z-2', a: 14.1, b: 15.4, hinge: 'a', openDir: -1, style: 'metal', label: 'Archive' },
+  { id: 'evidenceLink', along: 'x', wall: 'z5.5', a: 11.8, b: 13.1, hinge: 'a', openDir: -1, style: 'wood', label: 'Briefing room' },
+  // exterior doors
+  { id: 'westExit', along: 'z', wall: 'x-19', a: 4.4, b: 5.7, hinge: 'b', openDir: 1, style: 'metal', label: 'West alley door' },
+  { id: 'eastExit', along: 'z', wall: 'x19', a: 7.0, b: 8.3, hinge: 'a', openDir: -1, style: 'metal', label: 'East alley door' },
+  { id: 'morgueBack', along: 'x', wall: 'z-12', a: -4.5, b: -3.3, hinge: 'a', openDir: 1, style: 'metal', label: 'Rear alley door' },
+  { id: 'armoryBack', along: 'x', wall: 'z-12', a: 5.0, b: 6.2, hinge: 'b', openDir: 1, style: 'metal', label: 'Armory back door' },
+  { id: 'archiveBack', along: 'x', wall: 'z-12', a: 14.2, b: 15.5, hinge: 'b', openDir: 1, style: 'metal', label: 'Archive back door' },
+];
+
+const GROUND_Y = 0;
+const EYE_LIMIT = 1.6;
+
+function makeWorldBoxGeo(w, h, d, tile = 0) {
+  const g = new THREE.BoxGeometry(w, h, d);
+  if (tile > 0) {
+    const uv = g.attributes.uv;
+    const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+    for (let f = 0; f < 6; f++) {
+      for (let i = 0; i < 4; i++) {
+        const idx = f * 4 + i;
+        uv.setXY(idx, uv.getX(idx) * (dims[f][0] / tile), uv.getY(idx) * (dims[f][1] / tile));
+      }
+    }
+    uv.needsUpdate = true;
+  }
+  return g;
+}
+
+// Ray vs AABB. Returns { t, nx, ny, nz } or null. Origin inside returns t=0.
+function rayAABB(ox, oy, oz, dx, dy, dz, minX, minY, minZ, maxX, maxY, maxZ, maxDist) {
+  let tmin = 0, tmax = maxDist, axis = -1, sign = 0;
+  // X
+  if (Math.abs(dx) < 1e-8) {
+    if (ox < minX || ox > maxX) return null;
+  } else {
+    let t1 = (minX - ox) / dx, t2 = (maxX - ox) / dx, s = -1;
+    if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+    if (t1 > tmin) { tmin = t1; axis = 0; sign = s; }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  if (Math.abs(dy) < 1e-8) {
+    if (oy < minY || oy > maxY) return null;
+  } else {
+    let t1 = (minY - oy) / dy, t2 = (maxY - oy) / dy, s = -1;
+    if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+    if (t1 > tmin) { tmin = t1; axis = 1; sign = s; }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  if (Math.abs(dz) < 1e-8) {
+    if (oz < minZ || oz > maxZ) return null;
+  } else {
+    let t1 = (minZ - oz) / dz, t2 = (maxZ - oz) / dz, s = -1;
+    if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+    if (t1 > tmin) { tmin = t1; axis = 2; sign = s; }
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return null;
+  }
+  if (tmin > maxDist) return null;
+  let nx = 0, ny = 0, nz = 0;
+  if (axis === 0) nx = sign; else if (axis === 1) ny = sign; else if (axis === 2) nz = sign;
+  return { t: tmin, nx, ny, nz, axis };
+}
+
+export class GameMap {
+  constructor(scene, texPack) {
+    this.scene = scene;
+    this.M = texPack.mats;
+    this.texPack = texPack;
+    this.T = texPack.tex;
+    this.root = new THREE.Group();
+    this.root.name = 'world';
+    scene.add(this.root);
+    this.structRoot = new THREE.Group(); this.root.add(this.structRoot);
+    this.propsRoot = new THREE.Group(); this.root.add(this.propsRoot);
+    this.detailRoot = new THREE.Group(); this.root.add(this.detailRoot);
+    this.fineRoot = new THREE.Group(); this.root.add(this.fineRoot);
+    this.lightRoot = new THREE.Group(); this.root.add(this.lightRoot);
+    this.signRoot = new THREE.Group(); this.root.add(this.signRoot);
+
+    this.colliders = [];
+    this.doors = [];
+    this.doorById = {};
+    this.bounds = MAP.bounds;
+    this.play = MAP.play;
+    this.geoCache = new Map();
+    this.fixtures = {};
+    this.flickers = [];
+    this.fakeFlickers = [];
+    this.extraLights = [];
+    this.beacons = [];
+    this.beaconLight = null;
+    this.pickupSpawns = [];
+    this.spawnAnchors = {};
+    this.interactAnchors = {};
+    this.quality = { shadows: 'high', lighting: 'high', detail: 'high', particles: 1 };
+    this.onDoorEvent = null;
+    this.time = 0;
+    this.lightTime = 0;
+
+    this.buildStructure();
+    this.buildDoors();
+    populateMap(this);
+    setupLighting(this);
+    this.buildNav();
+    this.buildSpawns();
+  }
+
+  // -------------------------------------------------------------------------
+  // Geometry helpers
+  // -------------------------------------------------------------------------
+  geoBox(w, h, d, tile = 0) {
+    const key = `${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${tile}`;
+    let g = this.geoCache.get(key);
+    if (!g) { g = makeWorldBoxGeo(w, h, d, tile); this.geoCache.set(key, g); }
+    return g;
+  }
+
+  parentFor(opts) {
+    if (opts.parent) return opts.parent;
+    if (opts.lod === 1) return this.detailRoot;
+    if (opts.lod === 2) return this.fineRoot;
+    return this.propsRoot;
+  }
+
+  box(w, h, d, mat, x, y, z, opts = {}) {
+    const mesh = new THREE.Mesh(this.geoBox(w, h, d, opts.tile || 0), mat);
+    mesh.position.set(x, y, z);
+    if (opts.ry) mesh.rotation.y = opts.ry;
+    if (opts.rx) mesh.rotation.x = opts.rx;
+    if (opts.rz) mesh.rotation.z = opts.rz;
+    mesh.castShadow = opts.cast !== undefined ? opts.cast : false;
+    mesh.receiveShadow = opts.receive !== undefined ? opts.receive : false;
+    const parent = opts.lod === 'struct' ? this.structRoot : this.parentFor(opts);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  cyl(rt, rb, h, seg, mat, x, y, z, opts = {}) {
+    const key = `c|${rt}|${rb}|${h}|${seg}`;
+    let g = this.geoCache.get(key);
+    if (!g) { g = new THREE.CylinderGeometry(rt, rb, h, seg); this.geoCache.set(key, g); }
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(x, y, z);
+    if (opts.rx) mesh.rotation.x = opts.rx;
+    if (opts.ry) mesh.rotation.y = opts.ry;
+    if (opts.rz) mesh.rotation.z = opts.rz;
+    mesh.castShadow = opts.cast !== undefined ? opts.cast : false;
+    mesh.receiveShadow = opts.receive !== undefined ? opts.receive : false;
+    this.parentFor(opts).add(mesh);
+    return mesh;
+  }
+
+  sphere(r, mat, x, y, z, opts = {}) {
+    const key = `s|${r}|${opts.ws || 12}|${opts.hs || 8}|${opts.phi || 0}|${opts.theta || 0}`;
+    let g = this.geoCache.get(key);
+    if (!g) {
+      if (opts.theta) g = new THREE.SphereGeometry(r, opts.ws || 14, opts.hs || 10, 0, Math.PI * 2, 0, opts.theta);
+      else if (opts.phi) g = new THREE.SphereGeometry(r, opts.ws || 14, opts.hs || 10, 0, opts.phi, 0, opts.theta || Math.PI);
+      else g = new THREE.SphereGeometry(r, opts.ws || 12, opts.hs || 8);
+      this.geoCache.set(key, g);
+    }
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(x, y, z);
+    if (opts.sx || opts.sy || opts.sz) mesh.scale.set(opts.sx || 1, opts.sy || 1, opts.sz || 1);
+    if (opts.rx) mesh.rotation.x = opts.rx;
+    if (opts.ry) mesh.rotation.y = opts.ry;
+    if (opts.rz) mesh.rotation.z = opts.rz;
+    mesh.castShadow = opts.cast !== undefined ? opts.cast : false;
+    this.parentFor(opts).add(mesh);
+    return mesh;
+  }
+
+  plane(w, h, mat, x, y, z, opts = {}) {
+    const key = `p|${w}|${h}`;
+    let g = this.geoCache.get(key);
+    if (!g) { g = new THREE.PlaneGeometry(w, h); this.geoCache.set(key, g); }
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.set(opts.rx || 0, opts.ry || 0, opts.rz || 0);
+    if (opts.doubleSided) mesh.material = mat;
+    mesh.renderOrder = opts.renderOrder || 0;
+    mesh.receiveShadow = !!opts.receive;
+    mesh.castShadow = false;
+    const parent = opts.lod === 'struct' ? this.signRoot : this.parentFor(opts);
+    parent.add(mesh);
+    return mesh;
+  }
+
+  // Collision AABB from center and half-extents
+  addCollider(cx, cz, hx, hz, h, opts = {}) {
+    const c = {
+      minX: cx - hx, maxX: cx + hx, minZ: cz - hz, maxZ: cz + hz,
+      minY: opts.minY !== undefined ? opts.minY : 0, maxY: h,
+      tag: opts.tag || 'prop', blocksNav: opts.blocksNav !== false, active: true, solid: opts.solid !== false,
+    };
+    this.colliders.push(c);
+    return c;
+  }
+  addAABB(minX, maxX, minZ, maxZ, h, opts = {}) {
+    return this.addCollider((minX + maxX) / 2, (minZ + maxZ) / 2, (maxX - minX) / 2, (maxZ - minZ) / 2, h, opts);
+  }
+
+  // -------------------------------------------------------------------------
+  // Structure: ground, floors, walls, ceiling, roof, facade
+  // -------------------------------------------------------------------------
+  wallZ(z, x1, x2, opts = {}) {
+    const t = opts.t || MAP.wallT, h = opts.h || MAP.interiorH, mat = opts.mat || this.M.plasterDark;
+    const gaps = (opts.gaps || []).slice().sort((a, b) => a.a - b.a);
+    const tile = opts.tile || 2.2;
+    const doorH = opts.doorH || MAP.doorH;
+    let cur = x1;
+    for (const g of gaps) {
+      if (g.a > cur + 0.01) {
+        const len = g.a - cur, cx = (cur + g.a) / 2;
+        this.box(len, h, t, mat, cx, h / 2, z, { tile, lod: 'struct', receive: true });
+        this.addAABB(cur, g.a, z - t / 2, z + t / 2, h, { tag: 'wall' });
+      }
+      if (g.lintel !== false) {
+        const len = g.b - g.a, dh = g.doorH || doorH;
+        this.box(len, h - dh, t, mat, (g.a + g.b) / 2, dh + (h - dh) / 2, z, { tile, lod: 'struct', receive: true });
+      }
+      cur = g.b;
+    }
+    if (cur < x2 - 0.01) {
+      const len = x2 - cur, cx = (cur + x2) / 2;
+      this.box(len, h, t, mat, cx, h / 2, z, { tile, lod: 'struct', receive: true });
+      this.addAABB(cur, x2, z - t / 2, z + t / 2, h, { tag: 'wall' });
+    }
+  }
+  wallX(x, z1, z2, opts = {}) {
+    const t = opts.t || MAP.wallT, h = opts.h || MAP.interiorH, mat = opts.mat || this.M.plasterDark;
+    const gaps = (opts.gaps || []).slice().sort((a, b) => a.a - b.a);
+    const tile = opts.tile || 2.2;
+    const doorH = opts.doorH || MAP.doorH;
+    let cur = z1;
+    for (const g of gaps) {
+      if (g.a > cur + 0.01) {
+        const len = g.a - cur, cz = (cur + g.a) / 2;
+        this.box(t, h, len, mat, x, h / 2, cz, { tile, lod: 'struct', receive: true });
+        this.addAABB(x - t / 2, x + t / 2, cur, g.a, h, { tag: 'wall' });
+      }
+      if (g.lintel !== false) {
+        const len = g.b - g.a, dh = g.doorH || doorH;
+        this.box(t, h - dh, len, mat, x, dh + (h - dh) / 2, (g.a + g.b) / 2, { tile, lod: 'struct', receive: true });
+      }
+      cur = g.b;
+    }
+    if (cur < z2 - 0.01) {
+      const len = z2 - cur, cz = (cur + z2) / 2;
+      this.box(t, h, len, mat, x, h / 2, cz, { tile, lod: 'struct', receive: true });
+      this.addAABB(x - t / 2, x + t / 2, cur, z2, h, { tag: 'wall' });
+    }
+  }
+
+  floorPad(x1, x2, z1, z2, mat, y = 0.02, tile = 2.0) {
+    const w = x2 - x1, d = z2 - z1;
+    const m = this.box(w, 0.04, d, mat, (x1 + x2) / 2, y - 0.02, (z1 + z2) / 2, { tile, lod: 'struct', receive: true });
+    m.castShadow = false;
+    return m;
+  }
+
+  buildStructure() {
+    const M = this.M, B = MAP.building, IH = MAP.interiorH, EH = MAP.exteriorH, T = MAP.wallT, ET = MAP.extT;
+    // Ground
+    this.box(130, 0.1, 120, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
+
+    // Interior floors
+    this.floorPad(-7, 7, 1, 10, M.lobbyFloor, 0.02, 1.9);         // lobby
+    this.floorPad(-19, -7, 1, 10, M.carpet, 0.02, 2.0);           // bullpen
+    this.floorPad(7, 19, 1, 5.5, M.carpet, 0.02, 2.0);            // briefing
+    this.floorPad(7, 19, 5.5, 10, M.concreteDark, 0.02, 2.4);     // evidence
+    this.floorPad(-19, 19, -2, 1, M.lobbyFloor, 0.03, 1.8);       // corridor
+    this.floorPad(-19, -9, -12, -2, M.concreteDark, 0.02, 2.2);   // holding
+    this.floorPad(-9, 1, -12, -2, M.morgueFloor, 0.02, 2.4);      // morgue
+    this.floorPad(1, 10, -12, -2, M.concreteDark, 0.02, 2.4);     // armory
+    this.floorPad(10, 19, -12, -2, M.carpet, 0.02, 2.2);          // archive
+
+    // ---- Exterior walls (brick, tall facade) ----
+    // South z=10, front entrance gap
+    this.wallZ(10, -19, 19, { t: ET, h: EH, mat: M.brick, tile: 2.4, gaps: [{ a: -2.2, b: 2.2, doorH: 2.75 }] });
+    // North z=-12
+    this.wallZ(-12, -19, 19, { t: ET, h: EH, mat: M.brick, tile: 2.4, gaps: [{ a: -4.5, b: -3.3 }, { a: 5.0, b: 6.2 }, { a: 14.2, b: 15.5 }] });
+    // West x=-19
+    this.wallX(-19, -12, 10, { t: ET, h: EH, mat: M.brick, tile: 2.4, gaps: [{ a: 4.4, b: 5.7 }] });
+    // East x=19
+    this.wallX(19, -12, 10, { t: ET, h: EH, mat: M.brick, tile: 2.4, gaps: [{ a: 7.0, b: 8.3 }] });
+
+    // ---- Interior walls (south block) ----
+    // corridor south wall z=1
+    this.wallZ(1, -19, 19, {
+      t: T, h: IH, mat: M.plasterDark, tile: 2.2, gaps: [
+        { a: -14.6, b: -13.3 }, { a: -2.6, b: 2.6, doorH: 2.55 }, { a: 10.4, b: 11.7 },
+      ],
+    });
+    // corridor north wall z=-2
+    this.wallZ(-2, -19, 19, {
+      t: T, h: IH, mat: M.plasterDark, tile: 2.2, gaps: [
+        { a: -15.1, b: -13.8 }, { a: -4.3, b: -3.0 }, { a: 5.0, b: 6.3 }, { a: 14.1, b: 15.4 },
+      ],
+    });
+    // lobby/bullpen divider x=-7 with archway
+    this.wallX(-7, 1, 10, { t: T, h: IH, mat: M.plaster, tile: 2.3, gaps: [{ a: 4.4, b: 6.6, doorH: 2.55 }] });
+    // lobby/east wing divider x=7 with archway into evidence
+    this.wallX(7, 1, 10, { t: T, h: IH, mat: M.plaster, tile: 2.3, gaps: [{ a: 6.8, b: 8.4, doorH: 2.55 }] });
+    // briefing/evidence divider z=5.5
+    this.wallZ(5.5, 7, 19, { t: T, h: IH, mat: M.plaster, tile: 2.3, gaps: [{ a: 11.8, b: 13.1 }] });
+    // north room dividers
+    this.wallX(-9, -12, -2, { t: T, h: IH, mat: M.plasterDark, tile: 2.2 });
+    this.wallX(1, -12, -2, { t: T, h: IH, mat: M.plasterDark, tile: 2.2 });
+    this.wallX(10, -12, -2, { t: T, h: IH, mat: M.plasterDark, tile: 2.2 });
+
+    // ---- Interior ceiling + roof ----
+    this.box(37.5, 0.12, 21.5, M.ceiling, 0, 4.06, -1, { tile: 2.3, lod: 'struct', receive: true });
+    // roof slab & parapet cap above interior ceiling
+    this.box(38.5, 0.22, 22.5, M.concreteDark, 0, 4.28, -1, { tile: 2.6, lod: 'struct' });
+    // roof cap on exterior walls
+    const capMat = M.concreteDark;
+    this.box(39.2, 0.22, 0.75, capMat, 0, EH + 0.1, 10, { lod: 'struct' });
+    this.box(39.2, 0.22, 0.75, capMat, 0, EH + 0.1, -12, { lod: 'struct' });
+    this.box(0.75, 0.22, 22.8, capMat, -19, EH + 0.1, -1, { lod: 'struct' });
+    this.box(0.75, 0.22, 22.8, capMat, 19, EH + 0.1, -1, { lod: 'struct' });
+
+    // Ceiling beams inside (visual depth)
+    for (const z of [1, 5.5, -2, -7, -11]) {
+      this.box(37.6, 0.2, 0.2, M.concreteDark, 0, 3.92, z, { lod: 1 });
+    }
+    for (const x of [-7, 7, -9, 1, 10]) {
+      this.box(0.2, 0.2, 21.6, M.concreteDark, x, 3.92, -1, { lod: 1 });
+    }
+
+    // Floor threshold strips at doors (metal)
+    for (const d of DOORWAY_DEFS) {
+      const mid = (d.a + d.b) / 2, w = d.b - d.a;
+      if (d.along === 'x') {
+        const z = d.wall === 'z1' ? 1 : d.wall === 'z-2' ? -2 : d.wall === 'z5.5' ? 5.5 : -12;
+        this.box(w, 0.025, 0.34, M.metal, mid, 0.045, z, { lod: 1 });
+      } else {
+        const x = d.wall === 'x-19' ? -19 : d.wall === 'x19' ? 19 : 0;
+        this.box(0.34, 0.025, w, M.metal, x, 0.045, mid, { lod: 1 });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Doors
+  // -------------------------------------------------------------------------
+  wallCoord(d) {
+    if (d.wall === 'z1') return 1;
+    if (d.wall === 'z-2') return -2;
+    if (d.wall === 'z5.5') return 5.5;
+    if (d.wall === 'z-12') return -12;
+    if (d.wall === 'x-19') return -19;
+    if (d.wall === 'x19') return 19;
+    return 0;
+  }
+
+  buildDoors() {
+    const M = this.M;
+    for (const def of DOORWAY_DEFS) {
+      const fixed = this.wallCoord(def);
+      const width = def.b - def.a;
+      const H = 2.27;
+      const dir = def.hinge === 'a' ? 1 : -1;
+      const hingePos = def.hinge === 'a' ? def.a : def.b;
+      const group = new THREE.Group();
+      let openAngle;
+      if (def.along === 'x') {
+        group.position.set(hingePos, 0, fixed);
+        openAngle = -dir * def.openDir * 1.68;
+      } else {
+        group.position.set(fixed, 0, hingePos);
+        openAngle = dir * def.openDir * 1.68;
+      }
+      const panelMat = def.style === 'wood' ? M.woodDark : def.style === 'metal' ? M.metalPainted : M.metal;
+      const panel = new THREE.Mesh(this.geoBox(
+        def.along === 'x' ? width - 0.04 : 0.075, H, def.along === 'x' ? 0.075 : width - 0.04, 1.2
+      ), panelMat);
+      panel.position.set(def.along === 'x' ? dir * width / 2 : 0, H / 2, def.along === 'z' ? dir * width / 2 : 0);
+      panel.castShadow = true; panel.receiveShadow = true;
+      group.add(panel);
+
+      // trim details on the door (both sides)
+      const push = (w, h, d, mat, lx, ly, lz) => {
+        const m = new THREE.Mesh(this.geoBox(w, h, d), mat);
+        m.position.set(lx, ly, lz);
+        group.add(m);
+        return m;
+      };
+      const halfT = 0.045;
+      if (def.style === 'wood') {
+        // upper inset panels + handle + push plate + small room plaque
+        for (const side of [-1, 1]) {
+          push(def.along === 'x' ? width * 0.62 : 0.02, 0.8, def.along === 'x' ? 0.02 : width * 0.62, M.wood, def.along === 'x' ? dir * width / 2 : side * halfT, 1.58, def.along === 'z' ? dir * width / 2 : side * halfT);
+          push(def.along === 'x' ? width * 0.62 : 0.02, 0.46, def.along === 'x' ? 0.02 : width * 0.62, M.wood, def.along === 'x' ? dir * width / 2 : side * halfT, 0.55, def.along === 'z' ? dir * width / 2 : side * halfT);
+        }
+        // handle
+        const hx = dir * (width - 0.2), hz = 0;
+        if (def.along === 'x') { push(0.16, 0.04, 0.22, M.metal, hx, 1.02, 0); push(0.035, 0.16, 0.06, M.metal, dir * (width - 0.14), 1.02, 0.11); push(0.035, 0.16, 0.06, M.metal, dir * (width - 0.14), 1.02, -0.11); }
+        else { push(0.22, 0.04, 0.16, M.metal, 0, 1.02, hz === 0 ? dir * (width - 0.2) : hz); push(0.06, 0.16, 0.035, M.metal, 0.11, 1.02, dir * (width - 0.14)); push(0.06, 0.16, 0.035, M.metal, -0.11, 1.02, dir * (width - 0.14)); }
+        // kick plate
+        if (def.along === 'x') { push(width - 0.18, 0.24, 0.018, M.metal, dir * width / 2, 0.18, halfT); push(width - 0.18, 0.24, 0.018, M.metal, dir * width / 2, 0.18, -halfT); }
+      } else if (def.style === 'metal') {
+        // wired glass slit window + kick plate + lever handle + rivets
+        for (const side of [-1, 1]) {
+          const ww = def.along === 'x' ? width * 0.42 : 0.022, dd = def.along === 'x' ? 0.022 : width * 0.42;
+          const p = push(ww, 0.64, dd, M.glassDark, def.along === 'x' ? dir * width / 2 : side * halfT, 1.55, def.along === 'z' ? dir * width / 2 : side * halfT);
+          p.renderOrder = 2;
+          if (def.along === 'x') push(width - 0.16, 0.28, 0.016, M.metal, dir * width / 2, 0.2, side * halfT);
+          else push(0.016, 0.28, width - 0.16, M.metal, side * halfT, 0.2, dir * width / 2);
+        }
+      } else {
+        // heavy security door: slit + rivets + double plates
+        for (const side of [-1, 1]) {
+          if (def.along === 'x') {
+            push(width * 0.36, 0.16, 0.024, M.metalBlack, dir * width / 2, 1.62, side * halfT);
+            push(width - 0.2, 0.5, 0.02, M.metalPainted, dir * width / 2, 0.5, side * halfT);
+          } else {
+            push(0.024, 0.16, width * 0.36, M.metalBlack, side * halfT, 1.62, dir * width / 2);
+            push(0.02, 0.5, width - 0.2, M.metalPainted, side * halfT, 0.5, dir * width / 2);
+          }
+        }
+      }
+      // handle for metal/heavy
+      if (def.style !== 'wood') {
+        if (def.along === 'x') { push(0.22, 0.05, 0.05, M.metal, dir * (width - 0.2), 1.05, 0.1); push(0.05, 0.12, 0.06, M.metalBlack, dir * (width - 0.2), 1.05, 0.13); }
+        else { push(0.05, 0.05, 0.22, M.metal, 0.1, 1.05, dir * (width - 0.2)); push(0.06, 0.12, 0.05, M.metalBlack, 0.13, 1.05, dir * (width - 0.2)); }
+      }
+      this.root.add(group);
+
+      // dynamic collider around the closed gap
+      const t = 0.17;
+      let collider;
+      if (def.along === 'x') collider = { minX: def.a - 0.02, maxX: def.b + 0.02, minZ: fixed - t, maxZ: fixed + t, minY: 0, maxY: 2.35, tag: 'door', active: true };
+      else collider = { minX: fixed - t, maxX: fixed + t, minZ: def.a - 0.02, maxZ: def.b + 0.02, minY: 0, maxY: 2.35, tag: 'door', active: true };
+      const door = {
+        ...def, fixed, width, group, collider, openT: 0, target: 0, openAngle, speed: 2.3,
+        breach: false, locked: false, cx: def.along === 'x' ? (def.a + def.b) / 2 : fixed, cz: def.along === 'x' ? fixed : (def.a + def.b) / 2,
+      };
+      this.doors.push(door);
+      this.doorById[def.id] = door;
+    }
+  }
+
+  toggleDoor(doorOrId, opts = {}) {
+    const door = typeof doorOrId === 'string' ? this.doorById[doorOrId] : doorOrId;
+    if (!door || door.locked) return false;
+    if (door.target < 0.5) {
+      door.target = 1;
+      door.breach = !!opts.breach;
+      door.speed = opts.breach ? 8.5 : (opts.fast ? 4.2 : 2.35);
+      if (this.onDoorEvent) this.onDoorEvent(door, opts.breach ? 'breach' : 'open');
+      return true;
+    }
+    door.target = 0;
+    door.breach = false;
+    door.speed = 2.1;
+    if (this.onDoorEvent) this.onDoorEvent(door, 'close');
+    return true;
+  }
+  openDoor(doorOrId, opts = {}) {
+    const door = typeof doorOrId === 'string' ? this.doorById[doorOrId] : doorOrId;
+    if (!door || door.locked) return false;
+    if (door.target < 0.5) {
+      door.target = 1;
+      door.breach = !!opts.breach;
+      door.speed = opts.breach ? 8.5 : (opts.fast ? 4.2 : 2.35);
+      if (this.onDoorEvent) this.onDoorEvent(door, opts.breach ? 'breach' : 'open');
+      return true;
+    }
+    return false;
+  }
+  findDoorNear(x, z, maxDist = 2.1) {
+    let best = null, bd = maxDist;
+    for (const d of this.doors) {
+      const dist = Math.hypot(x - d.cx, z - d.cz);
+      if (dist < bd) { bd = dist; best = d; }
+    }
+    return best;
+  }
+
+  // -------------------------------------------------------------------------
+  // Collision helpers
+  // -------------------------------------------------------------------------
+  circleVsAABB(x, z, r, c) {
+    const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+    let dx = x - px, dz = z - pz;
+    const d2 = dx * dx + dz * dz;
+    if (d2 >= r * r) return null;
+    if (d2 > 1e-9) {
+      const d = Math.sqrt(d2);
+      return { pushX: (dx / d) * (r - d), pushZ: (dz / d) * (r - d) };
+    }
+    // center inside box: push out through nearest face
+    const dl = x - c.minX, dr = c.maxX - x, dn = z - c.minZ, df = c.maxZ - z;
+    const m = Math.min(dl, dr, dn, df);
+    if (m === dl) return { pushX: -(dl + r), pushZ: 0 };
+    if (m === dr) return { pushX: dr + r, pushZ: 0 };
+    if (m === dn) return { pushX: 0, pushZ: -(dn + r) };
+    return { pushX: 0, pushZ: df + r };
+  }
+
+  resolveCircle(pos, radius) {
+    for (let iter = 0; iter < 2; iter++) {
+      for (const c of this.colliders) {
+        if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+        const res = this.circleVsAABB(pos.x, pos.z, radius, c);
+        if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
+      }
+      for (const d of this.doors) {
+        if (!d.collider.active) continue;
+        const res = this.circleVsAABB(pos.x, pos.z, radius, d.collider);
+        if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
+      }
+    }
+    pos.x = clamp(pos.x, this.play.minX + radius, this.play.maxX - radius);
+    pos.z = clamp(pos.z, this.play.minZ + radius, this.play.maxZ - radius);
+    return pos;
+  }
+
+  isBlocked(x, z, radius = 0.35) {
+    for (const c of this.colliders) {
+      if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+      if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
+    }
+    for (const d of this.doors) {
+      if (!d.collider.active) continue;
+      const c = d.collider;
+      if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
+    }
+    return x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius;
+  }
+
+  // First hit along a ray against colliders, doors, and ground.
+  raycast(origin, dir, maxDist = 120, opts = {}) {
+    let bestT = maxDist, hit = false, nx = 0, ny = 0, nz = 0, tag = null, collider = null;
+    const ox = origin.x, oy = origin.y, oz = origin.z, dx = dir.x, dy = dir.y, dz = dir.z;
+    const skipDoors = !!opts.skipDoors;
+    // ground
+    if (!opts.noGround && dy < -1e-6) {
+      const tg = -oy / dy;
+      if (tg > 0.01 && tg < bestT) { bestT = tg; hit = true; nx = 0; ny = 1; nz = 0; tag = 'ground'; collider = null; }
+    }
+    const check = (c) => {
+      if (!c.active || !c.solid) return;
+      const r = rayAABB(ox, oy, oz, dx, dy, dz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, bestT);
+      if (r && r.t < bestT && r.t >= 0) {
+        bestT = r.t; hit = true; nx = r.nx; ny = r.ny; nz = r.nz; tag = c.tag; collider = c;
+      }
+    };
+    for (const c of this.colliders) check(c);
+    if (!skipDoors) for (const d of this.doors) check(d.collider);
+    return { hit, dist: bestT, nx, ny, nz, tag, collider };
+  }
+
+  // Fast boolean line test for AI vision (no ground, no allocations)
+  rayBlocked(ax, ay, az, bx, by, bz) {
+    const dx = bx - ax, dy = by - ay, dz = bz - az;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-5) return false;
+    const ix = dx / len, iy = dy / len, iz = dz / len;
+    for (const c of this.colliders) {
+      if (!c.active || !c.solid) continue;
+      const r = rayAABB(ax, ay, az, ix, iy, iz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, len - 0.08);
+      if (r && r.t > 0.02 && r.t < len - 0.08) return true;
+    }
+    for (const d of this.doors) {
+      if (!d.collider.active) continue;
+      const c = d.collider;
+      const r = rayAABB(ax, ay, az, ix, iy, iz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, len - 0.08);
+      if (r && r.t > 0.02 && r.t < len - 0.08) return true;
+    }
+    return false;
+  }
+
+  // -------------------------------------------------------------------------
+  // Navigation grid + A*
+  // -------------------------------------------------------------------------
+  buildNav() {
+    const cell = 0.5, minX = -28, minZ = -23, cols = 112, rows = 92;
+    const blocked = new Uint8Array(cols * rows);
+    const R = 0.34;
+    for (let cz = 0; cz < rows; cz++) {
+      for (let cx = 0; cx < cols; cx++) {
+        const x = minX + (cx + 0.5) * cell, z = minZ + (cz + 0.5) * cell;
+        let b = x < this.play.minX + 0.25 || x > this.play.maxX - 0.25 || z < this.play.minZ + 0.25 || z > this.play.maxZ - 0.25;
+        if (!b) {
+          for (const c of this.colliders) {
+            if (!c.blocksNav || !c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+            const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+            const ddx = x - px, ddz = z - pz;
+            if (ddx * ddx + ddz * ddz < R * R) { b = true; break; }
+          }
+        }
+        blocked[cz * cols + cx] = b ? 1 : 0;
+      }
+    }
+    this.nav = {
+      cell, minX, minZ, cols, rows, blocked,
+      g: new Float32Array(cols * rows), f: new Float32Array(cols * rows), parent: new Int32Array(cols * rows),
+      stamp: new Uint32Array(cols * rows), closed: new Uint32Array(cols * rows), openStamp: new Uint32Array(cols * rows), searchId: 0,
+    };
+  }
+
+  navIndex(cx, cz) { return cz * this.nav.cols + cx; }
+  navWalkable(cx, cz) {
+    const n = this.nav;
+    return cx >= 0 && cz >= 0 && cx < n.cols && cz < n.rows && n.blocked[cz * n.cols + cx] === 0;
+  }
+  navToWorld(cx, cz) {
+    const n = this.nav;
+    return { x: n.minX + (cx + 0.5) * n.cell, z: n.minZ + (cz + 0.5) * n.cell };
+  }
+  worldToNav(x, z) {
+    const n = this.nav;
+    return { cx: Math.floor((x - n.minX) / n.cell), cz: Math.floor((z - n.minZ) / n.cell) };
+  }
+  nearestWalkable(x, z, maxRing = 14) {
+    const n = this.nav;
+    const { cx, cz } = this.worldToNav(x, z);
+    if (this.navWalkable(cx, cz)) return { cx, cz, ...this.navToWorld(cx, cz) };
+    for (let ring = 1; ring <= maxRing; ring++) {
+      let best = null, bd = Infinity;
+      for (let dz = -ring; dz <= ring; dz++) for (let dx = -ring; dx <= ring; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+        const nx = cx + dx, nz = cz + dz;
+        if (!this.navWalkable(nx, nz)) continue;
+        const p = this.navToWorld(nx, nz);
+        const d = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (d < bd) { bd = d; best = { cx: nx, cz: nz, ...p }; }
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+  isWalkableWorld(x, z) {
+    const { cx, cz } = this.worldToNav(x, z);
+    return this.navWalkable(cx, cz);
+  }
+  lineNavClear(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az);
+    const steps = Math.max(1, Math.ceil(d / 0.3));
+    for (let i = 1; i <= steps; i++) {
+      const t = i / steps;
+      if (!this.isWalkableWorld(ax + (bx - ax) * t, az + (bz - az) * t)) return false;
+    }
+    return true;
+  }
+
+  findPath(sx, sz, tx, tz, maxIter = 12000) {
+    const n = this.nav;
+    const s = this.nearestWalkable(sx, sz, 8), g = this.nearestWalkable(tx, tz, 16);
+    if (!s || !g) return [];
+    if (s.cx === g.cx && s.cz === g.cz) return [{ x: g.x, z: g.z }];
+    n.searchId++;
+    const id = n.searchId;
+    const cols = n.cols, rows = n.rows, blocked = n.blocked;
+    const startIdx = s.cz * cols + s.cx, goalIdx = g.cz * cols + g.cx;
+    // binary heap: parallel arrays of idx/f
+    const heapI = [], heapF = [];
+    const push = (idx, f) => {
+      let i = heapI.length; heapI.push(idx); heapF.push(f);
+      while (i > 0) {
+        const p = (i - 1) >> 1;
+        if (heapF[p] <= f) break;
+        heapI[i] = heapI[p]; heapF[i] = heapF[p]; i = p;
+      }
+      heapI[i] = idx; heapF[i] = f;
+    };
+    const pop = () => {
+      const top = heapI[0];
+      const li = heapI.pop(), lf = heapF.pop();
+      if (heapI.length > 0) {
+        let i = 0; const len = heapI.length;
+        while (true) {
+          let l = i * 2 + 1, r = l + 1, m = i;
+          let mf = lf;
+          if (l < len && heapF[l] < mf) { m = l; mf = heapF[l]; }
+          if (r < len && heapF[r] < mf) { m = r; mf = heapF[r]; }
+          if (m === i) break;
+          heapI[i] = heapI[m]; heapF[i] = heapF[m]; i = m;
+        }
+        heapI[i] = li; heapF[i] = lf;
+      }
+      return top;
+    };
+    const h = (cx, cz) => {
+      const dx = Math.abs(cx - g.cx), dz = Math.abs(cz - g.cz);
+      return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz)) * 1.0001;
+    };
+    n.stamp[startIdx] = id; n.g[startIdx] = 0; n.parent[startIdx] = -1;
+    n.openStamp[startIdx] = id;
+    push(startIdx, h(s.cx, s.cz));
+    let iter = 0, found = false;
+    const DIRS = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.4142], [1, -1, 1.4142], [-1, 1, 1.4142], [-1, -1, 1.4142]];
+    while (heapI.length > 0 && iter++ < maxIter) {
+      const cur = pop();
+      if (n.closed[cur] === id) continue;
+      n.closed[cur] = id;
+      if (cur === goalIdx) { found = true; break; }
+      const cx = cur % cols, cz = (cur / cols) | 0;
+      for (const [dx, dz, cost] of DIRS) {
+        const nx = cx + dx, nz = cz + dz;
+        if (nx < 0 || nz < 0 || nx >= cols || nz >= rows) continue;
+        const ni = nz * cols + nx;
+        if (blocked[ni] || n.closed[ni] === id) continue;
+        if (dx !== 0 && dz !== 0) {
+          if (blocked[cz * cols + nx] || blocked[nz * cols + cx]) continue;
+        }
+        const ng = n.g[cur] + cost;
+        if (n.stamp[ni] !== id || ng < n.g[ni]) {
+          n.stamp[ni] = id; n.g[ni] = ng; n.parent[ni] = cur;
+          push(ni, ng + h(nx, nz));
+        }
+      }
+    }
+    if (!found) return [];
+    // Reconstruct
+    const cells = [];
+    let cur = goalIdx, guard = 0;
+    while (cur !== -1 && guard++ < 5000) { cells.push(cur); cur = n.parent[cur]; }
+    cells.reverse();
+    const raw = cells.map((idx) => this.navToWorld(idx % cols, (idx / cols) | 0));
+    // Smooth path with walkability line of sight
+    const out = [];
+    let i = 0;
+    while (i < raw.length - 1) {
+      let j = raw.length - 1;
+      while (j > i + 1 && !this.lineNavClear(raw[i].x, raw[i].z, raw[j].x, raw[j].z)) j--;
+      out.push(raw[j]);
+      i = j;
+    }
+    if (raw.length === 1) out.push(raw[0]);
+    return out;
+  }
+
+  // Find a free spot near (x,z) for spawning. Snaps to nav grid and verifies radius.
+  findSpawnNear(x, z, radius = 0.42, maxDist = 8) {
+    const best = this.nearestWalkable(x, z, Math.ceil(maxDist * 2));
+    if (!best) return { x, z };
+    // Check actual collision radius; walk outward from snapped cell in rings of 0.5m
+    let px = best.x, pz = best.z;
+    const blockedAt = (tx, tz) => this.isBlockedForSpawn(tx, tz, radius);
+    if (!blockedAt(px, pz)) return { x: px, z: pz };
+    for (let r = 0.5; r <= maxDist; r += 0.5) {
+      for (let a = 0; a < 16; a++) {
+        const ang = (a / 16) * Math.PI * 2;
+        const tx = x + Math.cos(ang) * r, tz = z + Math.sin(ang) * r;
+        if (!blockedAt(tx, tz)) return { x: tx, z: tz };
+      }
+    }
+    return { x: px, z: pz };
+  }
+  isBlockedForSpawn(x, z, radius) {
+    if (x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius) return true;
+    for (const c of this.colliders) {
+      if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+      const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+      if ((x - px) ** 2 + (z - pz) ** 2 < radius * radius) return true;
+    }
+    return false;
+  }
+
+  randomPointNear(x, z, radius) {
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * radius;
+      const tx = x + Math.cos(a) * d, tz = z + Math.sin(a) * d;
+      if (this.isWalkableWorld(tx, tz) && !this.isBlocked(tx, tz, 0.36)) return { x: tx, z: tz };
+    }
+    const w = this.nearestWalkable(x, z, 6);
+    return w ? { x: w.x, z: w.z } : { x, z };
+  }
+
+  // -------------------------------------------------------------------------
+  // Zones and spawn points
+  // -------------------------------------------------------------------------
+  zoneAt(x, z) {
+    const zones = [
+      ['lobby', -7, 7, 1, 10], ['bullpen', -19, -7, 1, 10], ['briefing', 7, 19, 1, 5.5],
+      ['evidence', 7, 19, 5.5, 10], ['corridor', -19, 19, -1.8, 1], ['holding', -19, -9, -12, -2],
+      ['morgue', -9, 1, -12, -2], ['armory', 1, 10, -12, -2], ['archive', 10, 19, -12, -2],
+    ];
+    for (const [name, x1, x2, z1, z2] of zones) if (x >= x1 && x <= x2 && z >= z1 && z <= z2) return name;
+    if (z > 10) return 'plaza';
+    if (z < -12) return 'rear';
+    if (x < -19) return 'westAlley';
+    if (x > 19) return 'eastAlley';
+    return 'outside';
+  }
+  isIndoors(x, z) {
+    const b = MAP.building;
+    return x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3;
+  }
+  surfaceAt(x, z) {
+    const zone = this.zoneAt(x, z);
+    if (!this.isIndoors(x, z)) return 'wet';
+    if (['lobby', 'corridor', 'morgue', 'evidence'].includes(zone)) return 'tile';
+    if (['bullpen', 'briefing', 'archive'].includes(zone)) return 'carpet';
+    return 'concrete';
+  }
+
+  buildSpawns() {
+    this.spawnAnchors = {
+      alpha: [
+        { x: -23.0, z: 18.6, yaw: 0.65 }, { x: -21.4, z: 12.9, yaw: 0.35 }, { x: -10.2, z: 20.6, yaw: 2.65 },
+        { x: -8.2, z: 15.6, yaw: 3.25 }, { x: -25.2, z: 11.2, yaw: 0.9 }, { x: -6.3, z: 19.2, yaw: 2.9 },
+      ],
+      bravo: [
+        { x: 17.6, z: -19.4, yaw: 3.25 }, { x: 21.8, z: -17.4, yaw: 3.5 }, { x: 12.4, z: -20.4, yaw: 3.1 },
+        { x: 24.3, z: -20.1, yaw: 2.85 }, { x: 15.2, z: -15.8, yaw: 3.4 }, { x: 9.0, z: -20.6, yaw: 3.0 },
+      ],
+    };
+    this.tdmPOIs = [
+      { x: 0, z: 6.0, w: 10 }, { x: -13, z: 5.4, w: 8 }, { x: 0, z: 0.0, w: 12 }, { x: -14.2, z: -5.4, w: 7 },
+      { x: -4.0, z: -6.8, w: 7 }, { x: 5.6, z: -6.4, w: 8 }, { x: 15.0, z: -6.8, w: 8 }, { x: 15.0, z: 3.2, w: 6 },
+      { x: 12.6, z: 7.8, w: 6 }, { x: 0.0, z: 16.8, w: 13 }, { x: 16.0, z: -17.5, w: 12 }, { x: -23.2, z: 1.0, w: 7 },
+      { x: 23.4, z: 1.5, w: 7 }, { x: -14.0, z: 17.0, w: 8 }, { x: 11.0, z: 13.0, w: 6 },
+    ];
+    this.tdmPOIs.forEach((p) => { const s = this.findSpawnNear(p.x, p.z, 0.36, 3); p.x = s.x; p.z = s.z; });
+  }
+
+  // -------------------------------------------------------------------------
+  // Quality + per-frame update
+  // -------------------------------------------------------------------------
+  setQuality(q = {}) {
+    this.quality = { ...this.quality, ...q };
+    const lighting = this.quality.lighting;
+    for (const l of this.extraLights) {
+      const on = lighting === 'high' || (lighting === 'medium' && l.tier === 1);
+      l.light.visible = on;
+    }
+    const detail = this.quality.detail;
+    this.detailRoot.visible = detail !== 'low';
+    this.fineRoot.visible = detail === 'high';
+  }
+
+  update(dt, time) {
+    this.time = time;
+    // Doors
+    for (const d of this.doors) {
+      if (d.openT !== d.target) {
+        const step = d.speed * dt;
+        if (d.openT < d.target) d.openT = Math.min(d.target, d.openT + step);
+        else d.openT = Math.max(d.target, d.openT - step);
+        // smooth ease visual
+        const e = d.openT * d.openT * (3 - 2 * d.openT);
+        d.group.rotation.y = d.openAngle * e;
+        d.collider.active = d.openT < 0.34;
+        if (d.openT === d.target && this.onDoorEvent) this.onDoorEvent(d, d.target === 1 ? 'opened' : 'closed');
+      }
+    }
+    const t = time;
+    // Real light flicker
+    for (const f of this.flickers) {
+      let k = 1;
+      if (f.type === 'soft') k = 0.9 + 0.1 * Math.sin(t * 1.7 + f.seed) * Math.sin(t * 0.53 + f.seed * 2.1);
+      else if (f.type === 'bad') {
+        k = 0.86 + 0.14 * Math.sin(t * 2.2 + f.seed);
+        const burst = Math.sin(t * 0.83 + f.seed) * Math.sin(t * 2.07 + f.seed * 1.7);
+        if (burst > 0.42) k *= 0.18 + 0.5 * Math.abs(Math.sin(t * 23 + f.seed * 3) * Math.sin(t * 7.1 + f.seed));
+        else k *= 0.86 + 0.14 * Math.abs(Math.sin(t * 15.3 + f.seed));
+      } else if (f.type === 'pulse') {
+        k = 0.72 + 0.28 * Math.sin(t * 1.3 + f.seed);
+      } else if (f.type === 'alarm') {
+        k = 0.55 + 0.45 * Math.pow(Math.abs(Math.sin(t * 2.6 + f.seed)), 3);
+      }
+      if (f.light) f.light.intensity = f.base * k;
+      if (f.mat) f.mat.color.setRGB(f.color.r * (0.5 + 0.5 * k), f.color.g * (0.5 + 0.5 * k), f.color.b * (0.5 + 0.5 * k));
+      if (f.glows) for (const g of f.glows) if (g && g.material) g.material.opacity = g.userData.baseOpacity * k;
+    }
+    for (const f of this.fakeFlickers) {
+      let k = 0.85 + 0.15 * Math.sin(t * 3.1 + f.seed) * Math.sin(t * 1.3 + f.seed * 2);
+      if (f.type === 'bad') {
+        const burst = Math.sin(t * 0.71 + f.seed) * Math.sin(t * 1.93 + f.seed * 2.2);
+        if (burst > 0.35) k *= 0.1 + 0.65 * Math.abs(Math.sin(t * 27 + f.seed * 4));
+      } else if (f.type === 'alarm') {
+        k = 0.4 + 0.6 * Math.pow(Math.abs(Math.sin(t * 2.4 + f.seed)), 4);
+      }
+      if (f.mat) f.mat.color.setRGB(f.color.r * k + 0.02, f.color.g * k + 0.02, f.color.b * k + 0.02);
+      if (f.glows) for (const g of f.glows) if (g && g.material) g.material.opacity = g.userData.baseOpacity * k;
+    }
+    // Emergency beacons (red/blue alternating)
+    if (this.beaconLight) {
+      const ph = (t * 2.15) % 1;
+      const isRed = ph < 0.5;
+      const pulse = Math.pow(Math.abs(Math.sin(ph * Math.PI * 2)), 1.5);
+      const k = 0.25 + 0.75 * pulse;
+      const c = isRed ? [1.0, 0.14, 0.1] : [0.12, 0.42, 1.0];
+      this.beaconLight.color.setRGB(c[0], c[1], c[2]);
+      this.beaconLight.intensity = 42 * k;
+      for (const b of this.beacons) {
+        const active = b.color === 'red' ? isRed : !isRed;
+        b.mat.color.setRGB(c[0] * (active ? 0.7 + k : 0.08), c[1] * (active ? 0.7 + k : 0.08), c[2] * (active ? 0.7 + k : 0.08));
+        if (b.glow) b.glow.material.opacity = b.baseOpacity * (active ? 0.3 + k : 0.04);
+      }
+    }
+  }
+}
