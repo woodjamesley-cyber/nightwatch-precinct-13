@@ -3,6 +3,7 @@ name: Apply NIGHTWATCH update
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -10,7 +11,7 @@ permissions:
 
 jobs:
   apply:
-    if: "!contains(github.event.head_commit.message, '[skip update]')"
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-ci-update]')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -30,7 +31,7 @@ jobs:
           git rm -f .github/workflows/update-nightwatch.yml
           git add -A
           git diff --cached --stat
-          git commit -m "Improve menu, models and tutorial; fix shooting lag; add guidance pointers [skip update]"
+          git commit -m "Improve menu, models and tutorial; fix shooting lag; add guidance pointers [skip-ci-update]"
           git push origin HEAD:main
       - name: Trigger Android APK build
         run: |
