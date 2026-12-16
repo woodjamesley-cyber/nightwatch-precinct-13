@@ -52,3 +52,19 @@ export const VEHICLE_SPAWNS = [
   { type: 'technical', x: -59.0, z: 27.6, yaw: -Math.PI / 2 },
   { type: 'apc', x: 59.0, z: -27.6, yaw: Math.PI / 2 },
 ];
+
+// Full Assault motor pools: Alpha in the south, Bravo on the outer north road behind its HQ,
+// plus three contested vehicles on the inner ring roads.
+export const ASSAULT_VEHICLE_SPAWNS = [
+  { type: 'humvee', x: -18.5, z: 67.2, yaw: 0, team: 'alpha' },
+  { type: 'technical', x: 22.5, z: 66.5, yaw: 0, team: 'alpha' },
+  { type: 'apc', x: -32.5, z: 60.0, yaw: 0, team: 'alpha' },
+  { type: 'tank', x: 32.5, z: 58.0, yaw: 0, team: 'alpha' },
+  { type: 'humvee', x: 7.0, z: -74.4, yaw: Math.PI, team: 'bravo' },
+  { type: 'technical', x: -7.0, z: -74.4, yaw: Math.PI, team: 'bravo' },
+  { type: 'apc', x: -25.0, z: -74.4, yaw: Math.PI / 2, team: 'bravo' },
+  { type: 'tank', x: 25.0, z: -74.4, yaw: -Math.PI / 2, team: 'bravo' },
+  { type: 'humvee', x: 0.0, z: 27.6, yaw: -Math.PI / 2, team: 'neutral' },
+  { type: 'technical', x: -59.0, z: 27.6, yaw: -Math.PI / 2, team: 'neutral' },
+  { type: 'apc', x: 59.0, z: -27.6, yaw: Math.PI / 2, team: 'neutral' },
+];

@@ -600,6 +600,16 @@ export class AudioEngine {
     }
   }
 
+  playRocketFire(opts = {}) {
+    if (!this._ok()) return;
+    const sp = this._spatial(opts);
+    const v = sp.vol, pan = sp.pan;
+    this._noise({ dur: 0.34, gain: 0.62, type: 'bandpass', f0: 720, f1: 150, Q: 0.7, vol: v, pan, wet: 0.45 });
+    this._noise({ dur: 0.1, gain: 0.42, type: 'highpass', f0: 2300, vol: v, pan, wet: 0.15 });
+    this._osc({ type: 'sawtooth', f0: 190, f1: 60, dur: 0.3, gain: 0.34, vol: v, pan, filter: { type: 'lowpass', f0: 700 } });
+    this._noise({ when: 0.05, dur: 0.55, gain: 0.2, type: 'bandpass', f0: 1500, f1: 420, Q: 0.8, vol: v, pan, wet: 0.6 });
+  }
+
   playFootstep(surface = 'concrete', opts = {}) {
     if (!this._ok()) return;
     const sp = this._spatial(opts);

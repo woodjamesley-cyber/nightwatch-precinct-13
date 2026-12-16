@@ -964,15 +964,21 @@ export class FullAssaultMode {
       const sp = snap(game, a, 0.4, 5);
       game.spawnBot({ team: 'alpha', kind: 'ally', slotIndex: i, variant: i, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
     }
+    // Bravo fields RPG teams that hunt Alpha armor (1 in 4v4, 2 in 6v6 and 8v8).
+    const atSlots = new Set();
+    const atCount = Math.max(1, Math.min(2, Math.round(this.enemyCount / 3)));
+    for (let i = 0; i < atCount; i++) atSlots.add(i === 0 ? 0 : Math.floor(this.enemyCount / 2));
+    this.antiArmorCount = atSlots.size;
     for (let i = 0; i < this.enemyCount; i++) {
       const a = ASSAULT_BASES.bravo.anchors[i % ASSAULT_BASES.bravo.anchors.length];
       const sp = snap(game, a, 0.4, 5);
-      game.spawnBot({ team: 'bravo', kind: 'suspect', slotIndex: i, variant: i % 4, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
+      game.spawnBot({ team: 'bravo', kind: 'suspect', slotIndex: i, variant: i % 4, weapon: atSlots.has(i) ? 'at' : undefined, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
     }
     this._radioQueue = [
-      { who: 'DISPATCH', text: 'Full Assault. Six flags across Calder City. Tanks and armor are on the street — take them.', delay: 1.2 },
+      { who: 'DISPATCH', text: 'Full Assault. Six flags across Calder City. Alpha armor is in the south lot, Bravo armor is up north — take them.', delay: 1.2 },
       { who: 'SGT. VOSS', text: 'Capture A through F. Hold more flags than Bravo and the score rolls our way.', delay: 7.5 },
       { who: 'DISPATCH', text: 'Flags pay one point a second. Every hostile is worth two. Keep moving.', delay: 15.0 },
+      { who: 'SGT. VOSS', text: 'Bravo has RPG teams in the streets. Keep armor moving, or dismount and drop the launchers.', delay: 22.5 },
     ];
     if (game.audio) game.audio.playStinger('waveStart');
   }

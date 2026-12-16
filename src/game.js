@@ -509,6 +509,7 @@ export class Game {
     } else if (mode.id === 'assault') {
       this.ui.hud.banner('FULL ASSAULT', `CAPTURE THE CITY — FIRST TO ${mode.scoreTarget} // ${mode.allyCount + 1} V ${mode.enemyCount}`, 3.6);
     }
+    this.vehicles?.configureForMode(mode.id);
     mode.setup(this);
     this.footage.duration = 0;
     const dev = this.input.device;

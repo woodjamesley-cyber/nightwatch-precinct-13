@@ -243,6 +243,7 @@ export class CharacterModel {
     this.kind = opts.kind === 'boss' ? 'boss' : opts.kind === 'ally' ? 'ally' : 'suspect';
     this.variant = Math.abs(opts.variant | 0) || 0;
     this.name = opts.name || '';
+    this.weaponKind = opts.weapon || '';
     this.isBoss = this.kind === 'boss';
     this.isAlly = this.kind === 'ally';
     this.scale = this.isBoss ? BOSS_HEIGHT / CHARACTER_HEIGHT : 1;
@@ -673,7 +674,16 @@ export class CharacterModel {
       return c;
     };
 
-    if (boss) {
+    if (this.weaponKind === 'at' && !boss && !this.isAlly) {
+      // shoulder-fired rocket launcher: tube, rear bell, cone warhead
+      rc(g, 0.056, 0.056, 1.08, m.gunAccent, 0, 0.1, -0.18, 9);
+      rc(g, 0.072, 0.072, 0.16, m.gun, 0, 0.1, 0.4, 9);
+      rc(g, 0.07, 0.07, 0.18, m.gun, 0, 0.1, -0.62, 9);
+      const warhead = add(g, cylGeo(0.088, 0.022, 0.34, 9), m.gunAccent, 0, 0.1, -0.9); warhead.rotation.x = Math.PI / 2;
+      rb(g, 0.045, 0.11, 0.055, m.gun, 0, -0.06, -0.06); // pistol grip
+      rb(g, 0.03, 0.07, 0.16, m.gun, 0, 0.19, -0.22); // optic rail
+      length = 1.09; muzzleY = 0.1;
+    } else if (boss) {
       // heavy rotary cannon / armor-breaker
       rb(g, 0.14, 0.17, 0.56, m.gun, 0, 0.02, -0.13);
       rb(g, 0.11, 0.07, 0.5, m.gunAccent, 0, 0.135, -0.16);

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { raycastEntity } from './combat.js';
+import { ASSAULT_VEHICLE_SPAWNS } from './world/citydata.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -311,9 +312,13 @@ export class VehicleManager {
   }
 
   // ---------------------------------------------------------------- spawn / reset
-  spawnAll() {
-    const spawns = this.game.map.vehicleSpawns || [];
-    for (const sp of spawns) {
+  _spawnKey(spawns) {
+    return spawns.map((s) => `${s.type}:${s.x.toFixed(2)},${s.z.toFixed(2)},${(s.yaw || 0).toFixed(3)}`).join('|');
+  }
+  spawnAll(spawns) {
+    const list = spawns || this.game.map.vehicleSpawns || [];
+    this._spawnKeyVal = this._spawnKey(list);
+    for (const sp of list) {
       const spec = VEHICLE_SPECS[sp.type]; if (!spec) continue;
       const body = this._baseBodyMat(sp.type).clone();
       const bodyHome = body.color.clone();
@@ -321,13 +326,25 @@ export class VehicleManager {
       model.group.position.set(sp.x, 0, sp.z); model.group.rotation.y = sp.yaw || 0;
       this.root.add(model.group);
       this.vehicles.push({
-        id: this.vehicles.length, type: sp.type, spec, model, bodyMat: body, bodyHome,         group: model.group, turret: model.turret, turretY: model.turret.position.y, muzzle: model.muzzle, wheels: model.wheels,
+        id: this.vehicles.length, type: sp.type, spec, model, bodyMat: body, bodyHome, team: sp.team || null,         group: model.group, turret: model.turret, turretY: model.turret.position.y, muzzle: model.muzzle, wheels: model.wheels,
         home: { x: sp.x, z: sp.z, yaw: sp.yaw || 0 }, x: sp.x, z: sp.z, yaw: sp.yaw || 0, speed: 0, spin: 0,
         hp: spec.hp, maxHp: spec.hp, alive: true, respawnT: 0, fireCd: 0, mag: spec.mag, reloading: false, reloadT: 0,
         impactCd: 0, lastDamageT: -99, smokeT: 0, hitFlash: 0, destroyed: false, entering: 0,
       });
     }
     this.inited = true;
+  }
+  // Full Assault gets Alpha + Bravo motor pools and contested mid-map vehicles; other modes keep the base layout.
+  configureForMode(modeId) {
+    const spawns = modeId === 'assault' ? ASSAULT_VEHICLE_SPAWNS : (this.game.map.vehicleSpawns || []);
+    const key = this._spawnKey(spawns);
+    if (key !== this._spawnKeyVal) {
+      this.forceExitSilent();
+      for (const veh of this.vehicles) { if (veh.group && veh.group.parent) veh.group.parent.remove(veh.group); }
+      this.vehicles = [];
+      this.spawnAll(spawns);
+    }
+    this.reset();
   }
   reset() {
     this.forceExitSilent();

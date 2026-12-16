@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CharacterModel } from './character.js';
 import { DIFFICULTY } from './config.js';
-import { raycastEntity, falloffDamage } from './combat.js';
+import { raycastEntity, falloffDamage, raySphere } from './combat.js';
 
 export const BOT_WEAPONS = {
   rifle: { key: 'rifle', name: 'AK-74', dmg: 9.5, rpm: 420, burst: [2, 4], spread: 2.5, range: 46, falloffStart: 14, falloffEnd: 36, minDmg: 0.5, sound: 'rifle', preferred: 12, headMult: 1.35, pellets: 1 },
@@ -10,6 +10,12 @@ export const BOT_WEAPONS = {
   shotgun: { key: 'shotgun', name: 'PUMP SHOTGUN', dmg: 6.5, rpm: 52, burst: [1, 1], spread: 4.2, range: 18, falloffStart: 5, falloffEnd: 14, minDmg: 0.2, sound: 'shotgun', preferred: 5.5, headMult: 1.1, pellets: 5 },
   pipe: { key: 'pipe', name: 'PIPE', melee: true, dmg: 24, range: 2.0, speed: 4.2, preferred: 1.4, sound: null },
   boss: { key: 'boss', name: 'WARDEN CANNON', dmg: 10, rpm: 330, burst: [5, 8], spread: 2.1, range: 55, falloffStart: 18, falloffEnd: 42, minDmg: 0.55, sound: 'rifle', preferred: 13, headMult: 1.2, pellets: 1 },
+  // Anti-armor gunner: slow, dodgeable rocket that hits vehicles hard and infantry lightly.
+  at: {
+    key: 'at', name: 'RPG-7', rocket: true, dmg: 62, directR: 1.5, splashDmg: 34, splashRadius: 4.2,
+    vehDirect: 205, vehSplash: 95, vehDirectR: 2.7, vehSplashR: 5.4, rocketSpeed: 44,
+    rpm: 12, burst: [1, 1], reload: 5.3, spread: 1.2, range: 64, preferred: 18, headMult: 1, pellets: 1, sound: 'shotgun',
+  },
   ally: { key: 'ally', name: 'MK-9 CARBINE', dmg: 12, rpm: 480, burst: [2, 4], spread: 2.2, range: 46, falloffStart: 15, falloffEnd: 38, minDmg: 0.5, sound: 'rifle', preferred: 12, headMult: 1.3, pellets: 1 },
 };
 
@@ -33,8 +39,6 @@ export class Bot {
     this.variant = opts.variant !== undefined ? opts.variant : Math.floor(Math.random() * 4);
     this.boss = this.kind === 'boss';
     this.slotIndex = opts.slotIndex || 0;
-    this.model = new CharacterModel({ kind: this.kind, variant: this.variant, name: this.name });
-
     let weaponKey = opts.weapon;
     if (!weaponKey) {
       if (this.kind === 'ally') weaponKey = 'ally';
@@ -42,6 +46,7 @@ export class Bot {
       else weaponKey = ['rifle', 'smg', 'shotgun', 'pipe'][this.variant % 4];
     }
     this.weapon = BOT_WEAPONS[weaponKey] || BOT_WEAPONS.rifle;
+    this.model = new CharacterModel({ kind: this.kind, variant: this.variant, name: this.name, weapon: this.weapon.key });
 
     const diff = DIFFICULTY[game.settings.gameplay.difficulty] || DIFFICULTY.veteran;
     const isEnemy = this.team !== 'alpha';
@@ -75,6 +80,7 @@ export class Bot {
     this.target = null; this.lastSeen = null; this.lastSeenT = -99; this.noise = null;
     this.alerted = false; this.searchT = 0; this.thinkT = Math.random() * 0.12; this.alertCd = 0;
     this.repathT = 0; this.path = []; this.pathIdx = 0; this.pathGoal = null; this.goal = null;
+    this.rocket = null;
     this.state = 'idle'; this.forceState = null;
     this.reactionT = 0; this.shootT = Math.random() * 0.4; this.burstLeft = 0; this.burstPause = 0.2;
     this.reloadT = 0; this.reloading = false; this.meleeCd = 0; this.stunned = 0; this.spawnProtect = 0.6;
@@ -187,7 +193,7 @@ export class Bot {
     this.x = snapped.x; this.z = snapped.z; this.y = 0; this.yaw = s.yaw || 0; this.aimPitch = 0;
     this.vx = 0; this.vz = 0; this.speedNow = 0; this.hp = this.maxHp; this.armor = this.maxArmor;
     this.dead = false; this.deadT = 0; this.respawnT = 0; this.target = null; this.lastSeen = null; this.noise = null;
-    this.state = 'idle'; this.searchT = 0; this.alerted = false; this.path = []; this.pathIdx = 0; this.pathGoal = null;
+    this.state = 'idle'; this.searchT = 0; this.alerted = false; this.path = []; this.pathIdx = 0; this.pathGoal = null; this.rocket = null;
     this.reactionT = 0; this.shootT = rand(0.1, 0.4); this.burstLeft = 0; this.burstPause = 0.1; this.reloadT = 0; this.reloading = false;
     this.stunned = 0; this.spawnProtect = 1.2; this.strafeT = rand(0.6, 1.6); this.thinkT = Math.random() * 0.1;
     this.hitFlash = 0; this.forceState = null; this.order = this.team === 'alpha' ? this.order : 'auto';
@@ -199,6 +205,7 @@ export class Bot {
   // ------------------------------------------------------------------ update
   update(dt, game) {
     dt = Math.min(dt, 0.05);
+    if (this.rocket) this._updateRocket(dt, game);
     this.thinkT -= dt; this.alertCd -= dt; this.repathT -= dt; this.shootT -= dt; this.meleeCd -= dt; this.spawnProtect -= dt; this.alerted = this.alerted || false;
     this.burstPause -= dt;
     if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt * 5);
@@ -233,7 +240,7 @@ export class Bot {
     if (this.reloading) {
       this.reloadT -= dt;
       if (this.reloadT <= 0) { this.reloading = false; this.burstPause = 0.12; }
-    } else if (this.burstLeft <= 0 && this.burstPause <= -1.2 && this.target) {
+    } else if (this.burstLeft <= 0 && this.burstPause <= -1.2 && this.target && !this.weapon.rocket) {
       // occasional reload pause even between bursts
       if (Math.random() < dt * 0.5) { this.reloading = true; this.reloadT = rand(1.1, 2.0); }
     }
@@ -317,6 +324,7 @@ export class Bot {
     let best = null, bestScore = Infinity;
     const candidates = [];
     const enemyTeam = this.team === 'alpha' ? 'bravo' : 'alpha';
+    const playerVeh = this.weapon.rocket && player && !player.dead && game.vehicles?.current?.alive ? game.vehicles.current : null;
     if (player && !player.dead && player.team !== this.team) candidates.push(player);
     for (const b of game.bots) {
       if (!b || b === this || b.dead || b.team === this.team) continue;
@@ -328,7 +336,7 @@ export class Bot {
     for (const t of candidates) {
       const dx = t.x - this.x, dz = t.z - this.z;
       const dist = Math.hypot(dx, dz);
-      if (dist > 52) continue;
+      if (dist > (this.weapon.rocket ? 64 : 52)) continue;
       const tp = this._targetPoint(t);
       // awareness: close targets or alerted units notice from any angle; otherwise front cone
       const dot = dist > 0.01 ? (dx * fx + dz * fz) / dist : 1;
@@ -338,6 +346,7 @@ export class Bot {
       seenAny = true;
       // priority score: nearer + player bias + current target stickiness
       let score = dist + (t === this.target ? -4 : 0) + (t.isPlayer ? -1.5 : 0) + (t.boss ? -1 : 0);
+      if (playerVeh && t === player) score -= 16; // rocket gunners hunt armor first
       if (score < bestScore) { bestScore = score; best = t; }
     }
     if (best) {
@@ -393,7 +402,7 @@ export class Bot {
         }
       }
       const stopBase = w.melee ? 1.05 : Math.max(3.2, w.preferred - 3.8);
-      let speed = this.boss ? 2.05 : (this.order === 'hold' && isAlly ? 2.5 : 3.35) * this.speedMult;
+      let speed = this.boss ? 2.05 : (this.order === 'hold' && isAlly ? 2.5 : (w.rocket ? 2.95 : 3.35)) * this.speedMult;
       if (w.melee) speed = w.speed * this.speedMult;
       this.strafeT -= dt;
       if (this.strafeT <= 0) { this.strafeT = rand(0.9, 2.1); this.strafeDir *= -1; }
@@ -576,6 +585,7 @@ export class Bot {
     const w = this.weapon;
     if (w.melee) return;
     if (this.stunned > 0 || this.reactionT > 0 || this.reloading || this.reloadT > 0 || this.burstPause > 0 || this.shootT > 0) return;
+    if (w.rocket) { this._fireRocket(game, target, dist); return; }
     if (dist > w.range * 1.05) return;
     // aim alignment
     const tp = this._targetPoint(target);
@@ -666,6 +676,153 @@ export class Bot {
       game.audio.playGunshot(w.sound, { volume: vol, pan, muffled: dist > 26 });
     }
     if (game.onBotShot) game.onBotShot(this, target, { hit: anyHit, headshot: headHit, kill: killed, dist });
+  }
+
+  // ------------------------------------------------------------------ anti-armor rockets
+  _fireRocket(game, target, dist) {
+    const w = this.weapon;
+    if (this.rocket) return;
+    if (dist > w.range * 1.05) return;
+    const tp = this._targetPoint(target);
+    const eyeY = this.y + this.eyeY - this.crouchBlend * 0.2;
+    const wantYaw = Math.atan2(-(tp.x - this.x), -(tp.z - this.z));
+    const aimY = Math.max(0.8, tp.y - 0.12);
+    const wantPitch = Math.atan2(aimY - eyeY, Math.max(0.01, dist));
+    if (Math.abs(angDiff(wantYaw, this.yaw)) > 0.24 || Math.abs(wantPitch - this.aimPitch) > 0.3) return;
+    if (game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y, tp.z)) return;
+    // reload starts as soon as the rocket leaves the tube
+    this.reloading = true; this.reloadT = w.reload + Math.random() * 0.8; this.burstLeft = 0; this.shootT = 0.35; this.burstPause = 0.25;
+    this.model.group.updateMatrixWorld(true);
+    this.model.muzzle.getWorldPosition(tmpV2);
+    const origin = { x: tmpV2.x, y: tmpV2.y, z: tmpV2.z };
+    let dx = tp.x - origin.x, dy = aimY - origin.y, dz = tp.z - origin.z;
+    let len = Math.hypot(dx, dy, dz) || 1; dx /= len; dy /= len; dz /= len;
+    // slight random spread; no lead on moving targets, so a moving vehicle can dodge the rocket
+    const rad = Math.sqrt(Math.random()) * w.spread * Math.PI / 180, a = Math.random() * Math.PI * 2;
+    let ux = -dz, uz = dx; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+    dx += ux * Math.cos(a) * rad; dz += uz * Math.cos(a) * rad; dy += Math.sin(a) * rad;
+    len = Math.hypot(dx, dy, dz) || 1; dx /= len; dy /= len; dz /= len;
+    const sp = w.rocketSpeed;
+    this.rocket = {
+      x: origin.x, y: origin.y, z: origin.z, vx: dx * sp, vy: dy * sp, vz: dz * sp, speed: sp,
+      ttl: w.range / sp + 0.5, t: 0, smokeT: 0, trailT: 0, weapon: w, team: this.team, owner: this, from: this.name,
+    };
+    game.effects?.muzzleFlash?.(origin, 0xffc27a, 1.7);
+    game.effects?.light?.(origin, 22, 0xffb060, 0.12);
+    game.audio?.playRocketFire?.({ x: origin.x, z: origin.z });
+    game.lastCombatT = game.time;
+    game.onBotShot?.(this, target, { hit: false, headshot: false, kill: false, dist, rocket: true });
+    game.emitNoise?.(this.x, this.z, 34, this.team);
+    this.alerted = true;
+  }
+
+  _updateRocket(dt, game) {
+    const r = this.rocket; if (!r) return;
+    const w = r.weapon, sp = r.speed || 44;
+    r.t += dt;
+    const dir = { x: r.vx / sp, y: r.vy / sp, z: r.vz / sp };
+    const stepLen = sp * dt;
+    const from = { x: r.x, y: r.y, z: r.z };
+    const worldHit = game.map.raycast(from, dir, stepLen + 0.2, { noGround: false });
+    let hitT = worldHit.hit ? worldHit.dist : stepLen;
+    let hit = !!worldHit.hit;
+    const p = game.player, veh = game.vehicles?.current;
+    if (p && !p.dead && r.team !== p.team) {
+      if (veh && veh.alive) {
+        // swept hit test against two spheres along the hull
+        const cy = veh.type === 'tank' ? 1.55 : (veh.type === 'apc' ? 1.35 : 1.15);
+        for (const off of [-veh.spec.capOff, veh.spec.capOff]) {
+          const cx = veh.x - Math.sin(veh.yaw) * off, cz = veh.z - Math.cos(veh.yaw) * off;
+          const t = raySphere(from.x, from.y, from.z, dir.x, dir.y, dir.z, cx, cy, cz, veh.spec.capR + 0.38);
+          if (t >= 0 && t < hitT) { hitT = t; hit = true; }
+        }
+      } else {
+        const hp = raycastEntity(from, dir, hitT, p);
+        if (hp && hp.t < hitT) { hitT = hp.t; hit = true; }
+      }
+    }
+    // hostile bots can also stop a rocket
+    for (const b of game.bots) {
+      if (!b || b.dead || b === r.owner || b.team === r.team) continue;
+      const hb = raycastEntity(from, dir, hitT, b);
+      if (hb && hb.t < hitT) { hitT = hb.t; hit = true; }
+    }
+    if (hit) {
+      const pos = { x: from.x + dir.x * Math.max(0, hitT), y: from.y + dir.y * Math.max(0, hitT), z: from.z + dir.z * Math.max(0, hitT) };
+      this.rocket = null;
+      this._rocketExplode(pos, r, game);
+      return;
+    }
+    r.x = from.x + r.vx * dt; r.y = from.y + r.vy * dt; r.z = from.z + r.vz * dt;
+    const to = { x: r.x, y: r.y, z: r.z };
+    game.effects?.tracer?.(from, to, 0xffcf8a, 1.8);
+    r.smokeT -= dt; r.trailT -= dt;
+    if (r.smokeT <= 0) {
+      r.smokeT = 0.035;
+      game.effects?._spawnSprite?.(from.x, from.y, from.z, {
+        map: game.effects.tex.U.smoke, additive: false, color: 0x8d9196, opacity: 0.3, life: 0.6,
+        vx: (Math.random() - 0.5) * 0.5, vy: 0.35, vz: (Math.random() - 0.5) * 0.5, grav: -0.2, drag: 1.8, s0: 0.2, s1: 0.9, peak: 0.3,
+      });
+    }
+    if (r.trailT <= 0) {
+      r.trailT = 0.03;
+      game.effects?._spawnSprite?.(to.x, to.y, to.z, {
+        map: game.effects.tex.U.glow, color: 0xffc070, opacity: 0.8, life: 0.09, s0: 0.34, s1: 0.22, grav: 0, drag: 0,
+      });
+    }
+    if (r.y <= 0.08 || r.t >= r.ttl) {
+      const pos = { x: r.x, y: Math.max(0.2, r.y), z: r.z };
+      this.rocket = null;
+      this._rocketExplode(pos, r, game);
+    }
+  }
+
+  _rocketExplode(pos, r, game) {
+    const w = r.weapon, p = game.player;
+    game.effects?.cannonBlast?.(pos, 1.0);
+    game.audio?.playVehicleGun?.('explosion', { x: pos.x, z: pos.z });
+    const veh = game.vehicles?.current;
+    const hadVeh = !!(veh && veh.alive);
+    if (hadVeh && p && p.team !== r.team) {
+      // distance to the hull's long axis in the ground plane
+      const fx = -Math.sin(veh.yaw), fz = -Math.cos(veh.yaw);
+      const dx = pos.x - veh.x, dz = pos.z - veh.z;
+      const along = clamp(dx * fx + dz * fz, -veh.spec.capOff, veh.spec.capOff);
+      const d = Math.hypot(pos.x - (veh.x + fx * along), pos.z - (veh.z + fz * along));
+      let dmg = 0;
+      if (d <= w.vehDirectR) dmg = w.vehDirect;
+      else if (d < w.vehSplashR) dmg = w.vehSplash * (1 - (d - w.vehDirectR) / (w.vehSplashR - w.vehDirectR));
+      if (dmg > 6) {
+        game.vehicles.damageVehicle(veh, dmg, { rocket: true, from: r.owner, weapon: w.name });
+        if (p && !p.dead && game.vehicles.current === veh) {
+          p.shake = Math.min(2.4, (p.shake || 0) + 0.5);
+          game.input?.rumble?.(0.6, 0.4, 160);
+        }
+      }
+    }
+    const baseInfo = { from: r.owner, attacker: r.from, team: r.team, weapon: w.name, weaponId: 'rpg7', part: 'body', headshot: false };
+    // player on foot (skip if the blast was already resolved through the vehicle hull)
+    if (p && !p.dead && p.team !== r.team && !hadVeh) {
+      const dx = p.x - pos.x, dz = p.z - pos.z, dy = 1.0 - pos.y;
+      const d = Math.sqrt(dx * dx + dz * dz + dy * dy * 0.35);
+      let dmg = 0;
+      if (d <= w.directR) dmg = w.dmg;
+      else if (d < w.splashRadius) dmg = w.splashDmg * (1 - (d - w.directR) / (w.splashRadius - w.directR));
+      if (dmg > 3) {
+        const info = { ...baseInfo, dir: { x: dx / Math.max(0.01, d), y: 0.2, z: dz / Math.max(0.01, d) }, point: { x: pos.x, y: pos.y, z: pos.z } };
+        if (game.damageEntity) game.damageEntity(p, dmg, info); else p.takeDamage?.(dmg, info);
+      }
+    }
+    // hostile bots caught in the blast
+    for (const b of game.bots) {
+      if (!b || b.dead || b.team === r.team) continue;
+      const d = Math.hypot(b.x - pos.x, (b.y + 1.0) - pos.y, b.z - pos.z);
+      if (d > w.splashRadius + 0.8) continue;
+      const fall = clamp01(1 - Math.max(0, d - 0.6) / w.splashRadius);
+      if (fall <= 0.05) continue;
+      b.spawnProtect = 0;
+      b.takeDamage(w.splashDmg * 1.25 * fall, { ...baseInfo, dir: { x: 0, y: 0.3, z: 0 }, point: { x: b.x, y: 1.0, z: b.z } });
+    }
   }
 
   _meleeAttack(game, target, dist) {
