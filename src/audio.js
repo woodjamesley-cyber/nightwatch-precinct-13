@@ -493,35 +493,43 @@ export class AudioEngine {
     const r = 0.94 + Math.random() * 0.12;
     const muf = muffled ? 0.55 : 1;
     const mEq = { f0: muffled ? 750 : 1800, Q: 0.7 };
+    // Rapid automatic fire: skip secondary click/tail layers when shots overlap so the
+    // audio graph stays small and gunfights do not stutter the frame rate.
+    const now = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
+    const sinceShot = now - (this._lastGunAt ?? -10);
+    const wantClick = sinceShot > 0.085;
+    const wantTail = (now - (this._lastGunTail ?? -10)) > 0.13;
+    this._lastGunAt = now;
+    if (wantTail) this._lastGunTail = now;
     if (k === 'smg') {
       this._noise({ dur: 0.08, gain: 0.42, type: 'bandpass', f0: 1900 * r, f1: 700 * r, Q: 0.8, vol: v, pan, wet: 0.28 });
       this._noise({ dur: 0.025, gain: 0.2 * muf, type: 'highpass', f0: 3600, vol: v, pan, wet: 0.1 });
       this._osc({ type: 'sine', f0: 175 * r, f1: 68, dur: 0.075, gain: 0.44, vol: v, pan, filter: { type: 'lowpass', f0: 500 }, wet: 0.12 });
-      this._click(0.045, 0.09 * v, pan, 'sfx', 3100, 0);
+      if (wantClick) this._click(0.045, 0.09 * v, pan, 'sfx', 3100, 0);
     } else if (k === 'shotgun') {
       this._noise({ dur: 0.34, gain: 0.82, type: 'lowpass', f0: muffled ? 1200 : 2400, f1: 190, Q: 1.1, vol: v, pan, wet: 0.58 });
       this._noise({ dur: 0.11, gain: 0.4 * muf, type: 'bandpass', f0: 2300 * r, Q: 0.7, vol: v, pan, wet: 0.3, when: 0.005 });
       this._osc({ type: 'sine', f0: 105 * r, f1: 31, dur: 0.3, gain: 0.86, vol: v, pan, filter: { type: 'lowpass', f0: 320 }, wet: 0.15 });
-      this._click(0.03, 0.14 * v, pan, 'sfx', 2600, 0.1);
+      if (wantClick) this._click(0.03, 0.14 * v, pan, 'sfx', 2600, 0.1);
     } else if (k === 'dmr') {
       this._noise({ dur: 0.17, gain: 0.64, type: 'bandpass', f0: 2700 * r, f1: 900 * r, Q: 0.6, vol: v, pan, wet: 0.68 });
       this._noise({ dur: 0.22, gain: 0.34 * muf, type: 'lowpass', f0: 1100, f1: 240, Q: 0.8, vol: v, pan, wet: 0.5, when: 0.01 });
       this._osc({ type: 'sine', f0: 135 * r, f1: 42, dur: 0.18, gain: 0.66, vol: v, pan, filter: { type: 'lowpass', f0: 420 }, wet: 0.2 });
-      this._click(0.075, 0.14 * v, pan, 'sfx', 3300, 0.05);
+      if (wantClick) this._click(0.075, 0.14 * v, pan, 'sfx', 3300, 0.05);
     } else if (k === 'pistol') {
       this._noise({ dur: 0.075, gain: 0.4, type: 'bandpass', f0: 1700 * r, f1: 800 * r, Q: 0.8, vol: v, pan, wet: 0.26 });
       this._noise({ dur: 0.022, gain: 0.18 * muf, type: 'highpass', f0: 3800, vol: v, pan, wet: 0.08 });
       this._osc({ type: 'sine', f0: 195 * r, f1: 74, dur: 0.075, gain: 0.42, vol: v, pan, filter: { type: 'lowpass', f0: 480 }, wet: 0.12 });
-      this._click(0.04, 0.08 * v, pan, 'sfx', 3000, 0);
+      if (wantClick) this._click(0.04, 0.08 * v, pan, 'sfx', 3000, 0);
     } else {
       // rifle / carbine
       this._noise({ dur: 0.135, gain: 0.56, type: 'bandpass', f0: 1450 * r * mEq.f0 / 1800 + 200, f1: 420 * r, Q: 0.72, vol: v, pan, wet: 0.44 });
       this._noise({ dur: 0.03, gain: 0.26 * muf, type: 'highpass', f0: 3400, vol: v, pan, wet: 0.12 });
       this._osc({ type: 'sine', f0: 152 * r, f1: 52, dur: 0.115, gain: 0.56, vol: v, pan, filter: { type: 'lowpass', f0: 520 }, wet: 0.14 });
-      this._click(0.055, 0.11 * v, pan, 'sfx', 3200, 0.05);
+      if (wantClick) this._click(0.055, 0.11 * v, pan, 'sfx', 3200, 0.05);
     }
     // Short low-end tail / room slap (kept light so automatic fire stays clean).
-    if (sp.vol > 0.25) {
+    if (sp.vol > 0.25 && wantTail) {
       this._noise({ when: 0.035, dur: k === 'dmr' || k === 'shotgun' ? 0.5 : 0.3, gain: 0.11 * muf, type: 'lowpass', f0: muffled ? 420 : 900, f1: 180, Q: 0.5, vol: v, pan, wet: 0.7 });
     }
   }

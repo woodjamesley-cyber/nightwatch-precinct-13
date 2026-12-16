@@ -183,6 +183,7 @@ export class UI {
         else if (this.screen === 'freeplay') this.screenRoot.innerHTML = this._renderFreeplay();
         break;
       }
+      case 'start-tutorial': sound('confirm'); g.startTutorial(); break;
       case 'start-campaign': sound('confirm'); g.startCampaign(this.selectedMission); break;
       case 'start-tdm': {
         const score = Number(this.root.querySelector('#fp-tdm-score')?.value || 45);
@@ -282,8 +283,10 @@ export class UI {
     const g = this.game, p = g.profile, rank = g.rank;
     const stats = p.stats;
     const nextLock = this._nextUnlock();
-    const diff = DIFFICULTY[g.settings.gameplay.difficulty] || DIFFICULTY.veteran;
     const tick = TICKER_LINES[this.tickerIdx % TICKER_LINES.length];
+    const missionsDone = stats.missionsDone || Object.values(p.missions || {}).filter((m) => m && m.completed).length;
+    const trained = !!p.tutorialDone;
+    const goal = missionsDone >= CAMPAIGN.length ? 'TOUR COMPLETE — REPLAY MISSIONS' : (trained ? 'NEXT: DEPLOY ON CAMPAIGN' : 'NEXT: COMPLETE FIELD TRAINING');
     return `<div class="screen home-screen">
       <header class="home-top">
         <div class="brand-chip"><i class="pulse-dot"></i> CALDER POLICE DEPT <span>//</span> SPECIAL RESPONSE TEAM 7</div>
@@ -295,39 +298,45 @@ export class UI {
           <h1 class="hero-title"><span class="t1">NIGHT</span><span class="t2">WATCH</span></h1>
           <div class="hero-sub"><b>PRECINCT 13</b><span class="slash">//</span><span>BLACKOUT PROTOCOL</span></div>
           <p class="hero-blurb">02:13. The 13th Precinct went dark mid-transmission. SRT Team 7 is wheels-down at the plaza. Restore the power. Find what got inside. Try to stay human.</p>
-          <nav class="home-nav">
-            <button class="menu-btn primary" data-nav="campaign" type="button"><span class="mb-idx">01</span><span class="mb-body"><b>CAMPAIGN</b><i>BLACKOUT PROTOCOL — 4 MISSIONS</i></span><span class="mb-arrow">▶</span></button>
-            <button class="menu-btn" data-nav="freeplay" type="button"><span class="mb-idx">02</span><span class="mb-body"><b>FREE PLAY</b><i>TEAM DEATHMATCH VS BOTS · NIGHT SIEGE</i></span><span class="mb-arrow">▶</span></button>
-            <button class="menu-btn" data-nav="online" type="button"><span class="mb-idx">03</span><span class="mb-body"><b>ONLINE OPERATIONS</b><i>CO-OP SIEGE · PVP DEATHMATCH</i></span><span class="mb-arrow">▶</span></button>
-            <div class="menu-row">
-              <button class="menu-btn small" data-nav="loadout" type="button"><span class="mb-idx">04</span><span class="mb-body"><b>LOADOUT</b><i>RANK · WEAPONS · GEAR</i></span></button>
-              <button class="menu-btn small" data-nav="settings" type="button"><span class="mb-idx">05</span><span class="mb-body"><b>SETTINGS</b><i>CONTROLS · BODYCAM · VIDEO</i></span></button>
-              <button class="menu-btn small" data-nav="manual" type="button"><span class="mb-idx">06</span><span class="mb-body"><b>FIELD MANUAL</b><i>HOW TO SURVIVE</i></span></button>
-            </div>
-          </nav>
         </section>
-        <aside class="home-side">
-          <div class="side-card profile-card">
-            <div class="pc-top"><div class="rank-badge"><span>${rank.rank}</span></div><div class="pc-rank"><span class="eyebrow">ACTIVE OFFICER</span><b>${esc(p.callsign || 'NIGHTWATCH 1-1')}</b><i>${rank.name}</i></div></div>
-            <div class="xp-row"><span>XP ${p.xp.toLocaleString()}</span><span>${rank.next ? `${rank.intoNext} / ${rank.needed} TO RANK ${rank.next.rank}` : 'MAX RANK'}</span></div>
-            <div class="xp-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div>
-            <div class="pc-stats"><div><b>${stats.kills}</b><span>KILLS</span></div><div><b>${stats.wins}</b><span>WINS</span></div><div><b>${stats.missionsDone || Object.values(p.missions || {}).filter((m) => m && m.completed).length}/4</b><span>MISSIONS</span></div><div><b>${stats.siegeBestWave || 0}</b><span>BEST WAVE</span></div></div>
-            <div class="pc-unlock">${nextLock ? `NEXT UNLOCK: <b>${esc(nextLock)}</b>` : 'ALL LOADOUT ITEMS UNLOCKED'}</div>
+        <section class="home-cards">
+          <div class="hc-primary">
+            <button class="tile tile-campaign" data-nav="campaign" type="button">
+              <span class="tile-top"><span class="tile-idx">01 // DEPLOY</span><span class="tile-status">${missionsDone}/${CAMPAIGN.length} CLEAR</span></span>
+              <span class="tile-body"><b>CAMPAIGN</b><i>BLACKOUT PROTOCOL</i><small>4 missions · restore the power and survive the night</small></span>
+              <span class="tile-go">ENTER ▶</span>
+            </button>
+            <button class="tile tile-tutorial ${trained ? 'done' : ''}" data-act="start-tutorial" type="button">
+              <span class="tile-top"><span class="tile-idx">02 // TRAINING</span><span class="tile-status">${trained ? '✓ DONE' : 'NEW'}</span></span>
+              <span class="tile-body"><b>FIELD TRAINING</b><i>${trained ? 'REPLAY THE BASICS' : 'LEARN THE BASICS'}</i><small>Guided tutorial · move, aim, fire, reload and interact</small></span>
+              <span class="tile-go">${trained ? 'REPLAY ▶' : 'START ▶'}</span>
+            </button>
           </div>
-          <div class="side-card feed-card">
-            <div class="fc-head"><span><i class="pulse-dot red"></i> LIVE SCENE FEED</span><span>CAM 07</span></div>
-            <div class="fc-diagnostics">
-              <div><span>THREAT LEVEL</span><b class="danger">SEVERE</b></div>
-              <div><span>DIFFICULTY</span><b>${diff.name}</b></div>
-              <div><span>INPUT</span><b>${esc((g.input?.device || 'kbm').toUpperCase())}</b></div>
-              <div><span>POWER GRID</span><b class="danger">OFFLINE</b></div>
-              <div><span>RAIN / VISIBILITY</span><b>HEAVY / POOR</b></div>
-              <div><span>LAST TRANSMISSION</span><b>02:13:07</b></div>
+          <div class="hc-row">
+            <button class="tile tile-small" data-nav="freeplay" type="button">
+              <span class="tile-top"><span class="tile-idx">03 // SOLO</span><span class="tile-status">VS BOTS</span></span>
+              <span class="tile-body"><b>FREE PLAY</b><small>Team Deathmatch · Night Siege</small></span>
+            </button>
+            <button class="tile tile-small" data-nav="online" type="button">
+              <span class="tile-top"><span class="tile-idx">04 // NETWORK</span><span class="tile-status">ROOM CODE</span></span>
+              <span class="tile-body"><b>ONLINE</b><small>Co-op Siege · PvP Deathmatch</small></span>
+            </button>
+          </div>
+          <div class="hc-tools">
+            <button class="tool-btn" data-nav="loadout" type="button"><b>LOADOUT</b><i>Weapons · Gear</i></button>
+            <button class="tool-btn" data-nav="settings" type="button"><b>SETTINGS</b><i>Controls · Video</i></button>
+            <button class="tool-btn" data-nav="manual" type="button"><b>FIELD MANUAL</b><i>How to survive</i></button>
+          </div>
+          <div class="hc-officer">
+            <div class="rank-badge"><span>${rank.rank}</span></div>
+            <div class="ho-info">
+              <div class="ho-line"><b>${esc(p.callsign || 'NIGHTWATCH 1-1')}</b><span>${esc(rank.name)}</span></div>
+              <div class="xp-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div>
+              <div class="ho-stats"><span><b>${stats.kills}</b> KILLS</span><span><b>${stats.wins}</b> WINS</span><span><b>${missionsDone}/${CAMPAIGN.length}</b> MISSIONS</span><span class="ho-next">${esc(goal)}</span></div>
             </div>
-            <div class="fc-quote">“They are already inside.”<span>— SGT. MORROW, final radio call</span></div>
+            <button class="bench-mini" data-act="run-benchmark" type="button" title="Run device benchmark">BENCH ▶</button>
           </div>
-          <button class="bench-link" data-act="run-benchmark" type="button"><span>DEVICE PERFORMANCE</span><b>RUN BENCHMARK ▶</b><i>Only runs when you press it · target ${g.settings.video.benchmarkTarget} FPS</i></button>
-        </aside>
+        </section>
       </div>
       <footer class="home-foot">
         <div class="ticker"><span class="ticker-tag">CAD CHANNEL 7</span><span id="ticker-text">${esc(tick)}</span></div>

@@ -25,6 +25,7 @@ export class HUD {
           <div class="obj-code" id="obj-code">OBJECTIVE</div>
           <div class="obj-title" id="obj-title">—</div>
           <div class="obj-sub" id="obj-sub">—</div>
+          <div class="obj-next" id="obj-next"><span class="obj-next-tag">NEXT</span><span class="obj-next-text" id="obj-next-text">—</span></div>
           <div class="obj-steps" id="obj-steps"></div>
           <div class="obj-bar" id="obj-bar"><i id="obj-bar-fill"></i></div>
         </div>
@@ -298,8 +299,10 @@ export class HUD {
       const el = this._markers[i], m = markers[i];
       if (!m || !m.visible) { el.style.display = 'none'; continue; }
       el.style.display = '';
-      el.className = `marker ${m.kind || 'objective'}`;
+      el.className = `marker ${m.kind || 'objective'}${m.edge ? ' edge' : ''}`;
       el.style.transform = `translate(${m.sx.toFixed(1)}px, ${m.sy.toFixed(1)}px) translate(-50%, -50%)`;
+      el.style.setProperty('--rot', `${(m.angle || 0).toFixed(3)}rad`);
+      el.style.setProperty('--mk-delay', `${(-(i * 0.35) % 1.2).toFixed(2)}s`);
       const lab = el.children[1], dist = el.children[2];
       if (lab._t !== m.label) { lab._t = m.label; lab.textContent = m.label; }
       const dtxt = m.distance !== undefined ? `${Math.round(m.distance)}m` : '';
@@ -401,12 +404,31 @@ export class HUD {
     if (this.radarT <= 0) { this.radarT = 0.09; this._drawRadar(s); }
   }
 
+  _applyGuide(guide) {
+    if (guide === this._guide) return;
+    this._guide = guide || '';
+    const doc = this.root.ownerDocument;
+    for (const el of doc.querySelectorAll('.guide')) el.classList.remove('guide');
+    if (!guide) return;
+    let sel = null;
+    if (guide === 'move') sel = '.touch-stick';
+    else if (guide === 'aim') sel = '[data-touch="ads"]';
+    else if (['fire', 'reload', 'crouch', 'interact', 'sprint'].includes(guide)) sel = `[data-touch="${guide}"]`;
+    const el = sel ? doc.querySelector(sel) : null;
+    if (el) el.classList.add('guide');
+  }
+
   updateModeWidgets(hud, dt) {
     // Called from UI/Game with mode.getHud(); handles objective and score blocks.
     const R = this.refs;
     const isTdm = hud.mode === 'tdm';
     R.score.classList.toggle('show', isTdm);
     R.objective.classList.toggle('dim', false);
+    const nextText = hud.next || '';
+    this._txt(R['obj-next-text'], nextText || '—');
+    R['obj-next'].classList.toggle('show', !!nextText);
+    R['obj-next'].classList.toggle('pulse', !!nextText && !!hud.guide);
+    this._applyGuide(hud.guide || '');
     if (isTdm) {
       this._txt(R['score-a'], String(hud.scoreAlpha)); this._txt(R['score-b'], String(hud.scoreBravo));
       this._txt(R['score-target'], `FIRST TO ${hud.scoreTarget}`);
@@ -430,6 +452,18 @@ export class HUD {
       }
       R['obj-bar'].style.display = hud.surviveT !== null && hud.surviveT !== undefined ? 'block' : 'none';
       if (hud.surviveT !== null && hud.surviveT !== undefined) R['obj-bar-fill'].style.width = `${clamp(1 - hud.surviveT / (hud.surviveTotal || 1), 0, 1) * 100}%`;
+    } else if (hud.mode === 'tutorial') {
+      this._txt(R['obj-code'], `TRAINING // ${hud.stepIndex + 1} OF ${hud.stepTotal}`);
+      this._txt(R['obj-title'], hud.objective || '—');
+      this._txt(R['obj-sub'], hud.sub || '');
+      const total = hud.stepTotal || 0, idx = hud.stepIndex || 0;
+      const key = `${idx}/${total}`;
+      if (R['obj-steps']._h !== key) {
+        R['obj-steps']._h = key;
+        R['obj-steps'].innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('');
+      }
+      R['obj-bar'].style.display = 'block';
+      R['obj-bar-fill'].style.width = `${clamp(hud.tutorialProgress || 0, 0, 1) * 100}%`;
     } else if (hud.mode === 'siege') {
       this._txt(R['obj-code'], 'FREE PLAY // NIGHT SIEGE');
       this._txt(R['obj-title'], hud.objective || 'HOLD THE PRECINCT');

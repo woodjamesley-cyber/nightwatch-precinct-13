@@ -22,6 +22,10 @@ function boxGeo(w, h, d) {
   const k = `b|${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}`;
   return G[k] || (G[k] = new THREE.BoxGeometry(w, h, d));
 }
+function capsuleGeo(r, len, radial = 10) {
+  const k = `k|${r.toFixed(3)}|${len.toFixed(3)}|${radial}`;
+  return G[k] || (G[k] = new THREE.CapsuleGeometry(r, len, 4, radial));
+}
 function cylGeo(rt, rb, h, seg = 8) {
   const k = `c|${rt.toFixed(3)}|${rb.toFixed(3)}|${h.toFixed(3)}|${seg}`;
   return G[k] || (G[k] = new THREE.CylinderGeometry(rt, rb, h, seg));
@@ -336,21 +340,33 @@ export class CharacterModel {
       const hip = new THREE.Group();
       hip.position.set(side * 0.115 * bulkLeg, 0, 0);
       this.hips.add(hip);
-      add(hip, boxGeo(0.17 * bulkLeg, 0.46, 0.2 * bulkLeg), m.pants, 0, -0.22, 0);
+      // rounded thigh (capsule) with a cargo pocket
+      const thigh = add(hip, capsuleGeo(0.088 * bulkLeg, 0.28, 10), m.pants, 0, -0.22, 0);
+      thigh.scale.set(1.0, 1.0, 0.94);
+      add(hip, boxGeo(0.055, 0.135, 0.115), m.vest, side * 0.068 * bulkLeg, -0.25, 0.01);
       if (boss) add(hip, boxGeo(0.2 * bulkLeg, 0.3, 0.08), m.armor, 0, -0.22, -0.11);
       // drop-leg holster / pouch
       if (!boss && side === 1) add(hip, boxGeo(0.075, 0.17, 0.11), m.vest, 0.11, -0.25, 0.0);
+      // knee joint
+      add(hip, sphereGeo(0.084 * bulkLeg, 10, 7), m.pants, 0, -0.44, 0);
 
       const knee = new THREE.Group();
       knee.position.set(0, -0.44, 0);
       hip.add(knee);
-      add(knee, boxGeo(0.145 * bulkLeg, 0.42, 0.17 * bulkLeg), m.pants, 0, -0.2, 0);
-      // kneepad
-      if (ally || boss) add(knee, boxGeo(0.15 * bulkLeg, 0.13, 0.055), m.armor, 0, -0.04, -0.095);
-      // boot (toe points forward = -Z)
-      add(knee, boxGeo(0.165 * bulkLeg, 0.12, 0.29), m.boots, 0, -0.41, -0.045);
-      add(knee, boxGeo(0.17 * bulkLeg, 0.05, 0.3), m.armor, 0, -0.485, -0.045);
-      return { hip, knee, side };
+      const shin = add(knee, capsuleGeo(0.073 * bulkLeg, 0.24, 10), m.pants, 0, -0.2, 0);
+      shin.scale.set(1.0, 1.0, 0.96);
+      // rounded kneepad
+      if (ally || boss) {
+        const kp = add(knee, sphereGeo(0.084 * bulkLeg, 10, 7), m.armor, 0, -0.045, -0.072);
+        kp.scale.set(1.04, 1.12, 0.56);
+      }
+      // boot: padded ankle cuff, box body, rounded toe cap and sole (toe points forward = -Z)
+      add(knee, cylGeo(0.08 * bulkLeg, 0.09 * bulkLeg, 0.11, 10), m.boots, 0, -0.345, 0.0).scale.set(1, 1, 1.06);
+      add(knee, boxGeo(0.155 * bulkLeg, 0.1, 0.27), m.boots, 0, -0.42, -0.045);
+      const toe = add(knee, sphereGeo(0.077 * bulkLeg, 10, 7), m.boots, 0, -0.42, -0.17);
+      toe.scale.set(1.02, 0.72, 1.15);
+      add(knee, boxGeo(0.168 * bulkLeg, 0.045, 0.3), m.armor, 0, -0.482, -0.05);
+      return { hip, knee, side, thigh, shin };
     });
 
     // ---- Spine / torso ----
@@ -362,9 +378,15 @@ export class CharacterModel {
     add(this.spine, boxGeo(torsoW * 0.82, 0.2, torsoD * 0.92), m.pants, 0, 0.05, 0);
     add(this.spine, boxGeo(torsoW * 0.86, 0.075, torsoD + 0.025), m.vest, 0, 0.145, 0);
     add(this.spine, boxGeo(0.07, 0.06, 0.03), m.armor, 0.04, 0.145, -torsoD / 2 - 0.02); // buckle
+    // belt keepers and rounded collar
+    add(this.spine, boxGeo(0.085, 0.105, 0.095), m.vest, -torsoW * 0.36, 0.125, 0.045);
+    add(this.spine, boxGeo(0.085, 0.105, 0.095), m.vest, torsoW * 0.36, 0.125, 0.045);
+    add(this.spine, cylGeo(0.048, 0.052, 0.05, 10), m.vest, 0, 0.655, 0).scale.set(1.25, 1, 0.95);
 
     // abdomen
     add(this.spine, boxGeo(torsoW * 0.88, 0.24, torsoD * 0.92), m.uniform, 0, 0.27, 0);
+    // rounded chest mass so the torso is not a hard box in profile
+    add(this.spine, sphereGeo(torsoW * 0.52, 12, 8), m.uniform, 0, 0.45, 0).scale.set(1.0, 0.5, 0.62);
 
     // chest block
     const chestY = 0.45;
@@ -400,6 +422,14 @@ export class CharacterModel {
       // radio on left chest strap (ally) / walkie-talkie (suspect)
       add(this.spine, boxGeo(0.055, 0.1, 0.04), m.armor, -torsoW * 0.3, 0.58, -torsoD / 2 - 0.065);
       add(this.spine, boxGeo(0.014, 0.09, 0.014), m.armor, -torsoW * 0.3 - 0.02, 0.665, -torsoD / 2 - 0.065);
+      if (ally) {
+        // compact hydration pack with a whip antenna
+        add(this.spine, boxGeo(torsoW * 0.64, 0.25, 0.13), m.vest, 0, 0.46, torsoD / 2 + 0.085);
+        add(this.spine, boxGeo(torsoW * 0.48, 0.065, 0.136), m.armor, 0, 0.56, torsoD / 2 + 0.085);
+        add(this.spine, cylGeo(0.011, 0.013, 0.22, 6), m.armor, torsoW * 0.26, 0.7, torsoD / 2 + 0.105);
+      } else if (v === 1) {
+        add(this.spine, boxGeo(0.25, 0.12, 0.09), m.vest, 0, 0.19, torsoD / 2 + 0.055); // waist pack
+      }
     }
 
     // POLICE / S.R.T. / WARDEN patches
@@ -434,18 +464,27 @@ export class CharacterModel {
       // helmet rim / rails
       add(this.headGroup, boxGeo(0.1, 0.045, 0.06), m.vest, -0.145, 0.065, 0);
       add(this.headGroup, boxGeo(0.1, 0.045, 0.06), m.vest, 0.145, 0.065, 0);
-      // goggles strip with faint cyan reflection
+      // low-profile goggles with a faint cyan reflection
       this._mat('goggle', 0x0a1016, { emissive: 0x0f5a70, emissiveIntensity: 0.55 });
-      add(this.headGroup, boxGeo(0.22, 0.06, 0.045), m.goggle, 0, 0.035, -0.128);
+      const lens = add(this.headGroup, sphereGeo(0.092, 10, 6), m.goggle, 0, 0.035, -0.105);
+      lens.scale.set(1.18, 0.42, 0.5);
+      add(this.headGroup, boxGeo(0.205, 0.016, 0.03), m.vest, 0, 0.074, -0.132);
+      // helmet mount, elastic band and side rails
+      add(this.headGroup, boxGeo(0.062, 0.036, 0.04), m.vest, 0, 0.138, -0.132);
+      add(this.headGroup, cylGeo(0.174, 0.174, 0.026, 10), m.vest, 0, 0.082, 0).scale.set(1.0, 1.0, 1.05);
       // lower face wrap (balaclava)
-      add(this.headGroup, boxGeo(0.18, 0.09, 0.035), m.vest, 0, -0.055, -0.12);
-      // headset ear cups
-      add(this.headGroup, boxGeo(0.04, 0.1, 0.1), m.vest, -0.15, 0.02, 0);
-      add(this.headGroup, boxGeo(0.04, 0.1, 0.1), m.vest, 0.15, 0.02, 0);
+      add(this.headGroup, sphereGeo(0.118, 10, 6), m.vest, 0, -0.055, -0.03).scale.set(1.0, 0.62, 1.02);
+      // headset ear cups + boom mic
+      for (const sx of [-1, 1]) {
+        add(this.headGroup, cylGeo(0.052, 0.052, 0.045, 10), m.vest, sx * 0.158, 0.02, 0.012).rotation.z = Math.PI / 2;
+      }
+      add(this.headGroup, cylGeo(0.008, 0.008, 0.12, 6), m.vest, -0.13, -0.01, -0.105).rotation.set(0.85, 0, 0.25);
+      add(this.headGroup, sphereGeo(0.015, 6, 5), m.vest, -0.105, -0.058, -0.15);
     } else if (boss) {
       // heavy sealed helmet, red visor bar
-      add(this.headGroup, boxGeo(0.31, 0.3, 0.32), m.armor, 0, 0.055, 0.0);
-      add(this.headGroup, boxGeo(0.33, 0.09, 0.34), m.vest, 0, 0.185, 0.0);
+      add(this.headGroup, sphereGeo(0.178, 12, 9), m.armor, 0, 0.055, 0.0).scale.set(0.95, 1.0, 0.98);
+      add(this.headGroup, boxGeo(0.25, 0.055, 0.31), m.vest, 0, 0.19, 0.01);
+      add(this.headGroup, boxGeo(0.3, 0.11, 0.08), m.armor, 0, -0.035, -0.135);
       add(this.headGroup, boxGeo(0.26, 0.1, 0.06), m.vest, 0, -0.05, -0.155);       // rebreather
       add(this.headGroup, cylGeo(0.032, 0.04, 0.07, 7), m.gun, -0.085, -0.07, -0.185);
       add(this.headGroup, cylGeo(0.032, 0.04, 0.07, 7), m.gun, 0.085, -0.07, -0.185);
@@ -462,8 +501,8 @@ export class CharacterModel {
         // hood up + skull mask
         const hood = add(this.headGroup, sphereGeo(0.18, 10, 7), m.hood, 0, 0.045, 0.03);
         hood.scale.set(1.04, 1.06, 1.08);
-        // hood point/drape at back
-        add(this.headGroup, boxGeo(0.24, 0.2, 0.12), m.hood, 0, -0.03, 0.1);
+        // hood drape at the back of the neck
+        add(this.headGroup, sphereGeo(0.128, 10, 7), m.hood, 0, -0.04, 0.085).scale.set(1.02, 1.05, 0.86);
         const mt = maskTexture('skull');
         if (mt) {
           this._mat('maskFace', 0xffffff, { map: mt, emissive: 0x8a867c, emissiveMap: mt, emissiveIntensity: 0.22 });
@@ -483,7 +522,7 @@ export class CharacterModel {
         // pale ghost mask + hood
         const hood = add(this.headGroup, sphereGeo(0.182, 10, 7), m.hood, 0, 0.045, 0.035);
         hood.scale.set(1.03, 1.08, 1.08);
-        add(this.headGroup, boxGeo(0.23, 0.22, 0.1), m.hood, 0, -0.02, 0.1);
+        add(this.headGroup, sphereGeo(0.128, 10, 7), m.hood, 0, -0.03, 0.085).scale.set(1.02, 1.12, 0.86);
         const mt = maskTexture('ghost');
         if (mt) {
           this._mat('maskFace', 0xffffff, { map: mt, emissive: 0x9aa0a2, emissiveMap: mt, emissiveIntensity: 0.28 });
@@ -514,23 +553,34 @@ export class CharacterModel {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * shoulderHalf, chestY + 0.14, 0);
       this.spine.add(shoulder);
+      // rounded deltoid cap
+      add(shoulder, sphereGeo(0.082 * bulkArm, 10, 7), m.uniform, 0, 0.0, 0).scale.set(1.0, 0.95, 1.05);
       // shoulder pad (ally light / boss heavy)
-      if (ally) add(shoulder, boxGeo(0.15, 0.09, 0.17), m.vest, side * 0.015, 0.045, 0);
-      if (boss) {
-        const pad = add(shoulder, boxGeo(0.25, 0.19, 0.28), m.armor, side * 0.04, 0.065, 0);
-        add(shoulder, boxGeo(0.21, 0.05, 0.24), m.vest, side * 0.04, 0.165, 0);
+      if (ally) {
+        add(shoulder, sphereGeo(0.088, 9, 6), m.vest, side * 0.015, 0.05, 0).scale.set(1.06, 0.62, 1.16);
       }
-      add(shoulder, boxGeo(0.13 * bulkArm, 0.3, 0.15 * bulkArm), ally ? m.uniform : m.uniform, 0, -0.15, 0);
-      // ally armband / suspect sleeve stripe
-      if (ally) add(shoulder, boxGeo(0.138 * bulkArm, 0.04, 0.158 * bulkArm), m.vest, 0, -0.2, 0);
+      if (boss) {
+        add(shoulder, sphereGeo(0.148, 10, 7), m.armor, side * 0.04, 0.06, 0).scale.set(1.0, 0.78, 1.16);
+        add(shoulder, boxGeo(0.2, 0.05, 0.24), m.vest, side * 0.04, 0.155, 0);
+      }
+      // rounded upper arm (capsule)
+      const upper = add(shoulder, capsuleGeo(0.066 * bulkArm, 0.2, 10), m.uniform, 0, -0.15, 0);
+      upper.scale.set(1.0, 1.0, 1.04);
+      // ally armband
+      if (ally) add(shoulder, cylGeo(0.071 * bulkArm, 0.07 * bulkArm, 0.045, 10), m.vest, 0, -0.2, 0);
+      // elbow joint
+      add(shoulder, sphereGeo(0.072 * bulkArm, 9, 7), m.uniform, 0, -0.3, 0);
 
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.3, 0);
       shoulder.add(elbow);
-      add(elbow, boxGeo(0.115 * bulkArm, 0.28, 0.13 * bulkArm), ally || boss ? m.uniform : m.uniform, 0, -0.14, 0);
+      const fore = add(elbow, capsuleGeo(0.058 * bulkArm, 0.16, 10), m.uniform, 0, -0.14, 0);
+      fore.scale.set(1.0, 1.0, 1.05);
       if (boss) add(elbow, boxGeo(0.14, 0.22, 0.06), m.armor, 0, -0.13, -0.075);
-      if (ally) add(elbow, boxGeo(0.12, 0.07, 0.135), m.armor, 0, -0.08, 0);
-      add(elbow, boxGeo(0.095 * bulkArm, 0.11, 0.105 * bulkArm), m.gloves, 0, -0.31, 0);
+      if (ally) add(elbow, sphereGeo(0.062, 9, 6), m.armor, 0, -0.05, 0.018).scale.set(1.0, 0.9, 1.0);
+      // glove cuff + rounded hand
+      add(elbow, cylGeo(0.052 * bulkArm, 0.057 * bulkArm, 0.055, 10), m.gloves, 0, -0.25, 0);
+      add(elbow, sphereGeo(0.062 * bulkArm, 10, 7), m.gloves, 0, -0.305, 0).scale.set(0.92, 1.05, 0.98);
       return { shoulder, elbow, side };
     });
     this.armL = this.arms[0];

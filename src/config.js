@@ -407,6 +407,7 @@ export function defaultProfile() {
     missions: {},
     loadout: { primary: 'carbine', vest: 'light', medkit: false, extraFlash: false },
     callsign: 'NIGHTWATCH 1-1',
+    tutorialDone: false,
   };
 }
 

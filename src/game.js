@@ -14,7 +14,7 @@ import { Effects } from './effects.js';
 import { ViewModel } from './viewmodel.js';
 import { Player } from './player.js';
 import { Bot } from './ai.js';
-import { TdmMode, CampaignMode, SiegeMode } from './modes.js';
+import { TdmMode, CampaignMode, SiegeMode, TutorialMode } from './modes.js';
 import { UI } from './ui.js';
 import { Benchmark } from './benchmark.js';
 import { OnlineClient } from './online.js';
@@ -106,6 +106,7 @@ export class Game {
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
     this.debug = {
+      startTutorial: () => this.startTutorial(),
       startCampaign: (i) => this.startCampaign(i), startTdm: (o) => this.startTdm(o), startSiege: (o) => this.startSiege(o),
       giveXp: (n) => { this.profile.xp += n; this.rank = getRankSafe(this.profile.xp); this.saveProfile(); this.ui.showScreen(this.ui.screen); },
       unlockAll: () => { this.profile.xp = 20000; this.rank = getRankSafe(this.profile.xp); this.saveProfile(); },
@@ -435,6 +436,10 @@ export class Game {
   }
 
   // ------------------------------------------------------------------ mode lifecycle
+  startTutorial() {
+    this.lastModeConfig = { type: 'tutorial' };
+    this._startMode(new TutorialMode());
+  }
   startCampaign(index = 0) {
     this.lastModeConfig = { type: 'campaign', index };
     this._startMode(new CampaignMode(index));
@@ -473,6 +478,8 @@ export class Game {
     if (mode.id === 'campaign') {
       const m = mode.mission;
       this.ui.hud.banner(`M-${m.code} // ${m.name}`, m.tagline, 4.0);
+    } else if (mode.id === 'tutorial') {
+      this.ui.hud.banner('FIELD TRAINING', 'Learn the basics — follow the pointers', 3.0);
     } else if (mode.id === 'tdm') {
       this.ui.hud.banner('TEAM DEATHMATCH', `FIRST TO ${mode.scoreTarget} — ALPHA VS BRAVO`, 3.2);
     } else if (mode.id === 'siege') {
@@ -528,7 +535,8 @@ export class Game {
     if (this.mode?.online || this.isGuest) { this.online?.leave?.(); this.abortToMenu('online'); return; }
     const c = this.lastModeConfig;
     if (!c) { this.abortToMenu(); return; }
-    if (c.type === 'campaign') this.startCampaign(c.index);
+    if (c.type === 'tutorial') this.startTutorial();
+    else if (c.type === 'campaign') this.startCampaign(c.index);
     else if (c.type === 'tdm') this.startTdm(c.opts);
     else if (c.type === 'siege') this.startSiege(c.opts);
   }
@@ -573,7 +581,10 @@ export class Game {
     const oldXp = p.xp || 0; const oldRank = this.rank;
     const items = [];
     let modeKind = payload.mode;
-    if (modeKind === 'campaign') {
+    if (modeKind === 'tutorial') {
+      if (!p.tutorialDone) items.push({ label: 'Field training complete — basics certified', amount: 200 });
+      p.tutorialDone = true;
+    } else if (modeKind === 'campaign') {
       const m = CAMPAIGN[payload.missionIndex] || CAMPAIGN[0];
       const prevM = p.missions[m.id];
       const firstClear = payload.result === 'victory' && !prevM?.completed;
@@ -627,17 +638,18 @@ export class Game {
     if (modeKind === 'tdm' || modeKind === 'online_tdm') stats.unshift({ label: 'FINAL SCORE', value: `${payload.score?.alpha ?? 0} — ${payload.score?.bravo ?? 0}`, sub: `TARGET ${payload.target || 45}` });
     if (modeKind === 'siege' || modeKind === 'online_coop') stats.unshift({ label: 'WAVES CLEARED', value: String(payload.wavesCleared || 0), sub: `ELIMINATIONS ${kills}` });
     if (modeKind === 'campaign') stats.unshift({ label: payload.missionIndex !== undefined ? `MISSION ${CAMPAIGN[payload.missionIndex]?.code}` : 'MISSION', value: (payload.result === 'victory' ? 'COMPLETE' : 'FAILED'), sub: CAMPAIGN[payload.missionIndex]?.name || '' });
-    const modeNames = { campaign: payload.modeName, tdm: 'TEAM DEATHMATCH', siege: 'NIGHT SIEGE', online_tdm: 'ONLINE PVP — TEAM DEATHMATCH', online_coop: 'ONLINE CO-OP — NIGHT SIEGE' };
-    const changeScreen = modeKind === 'campaign' ? 'campaign' : (modeKind === 'tdm' || modeKind === 'siege') ? 'freeplay' : 'online';
+    if (modeKind === 'tutorial') stats.unshift({ label: 'FIELD TRAINING', value: 'COMPLETE', sub: 'BASICS CERTIFIED' });
+    const modeNames = { tutorial: 'FIELD TRAINING', campaign: payload.modeName, tdm: 'TEAM DEATHMATCH', siege: 'NIGHT SIEGE', online_tdm: 'ONLINE PVP — TEAM DEATHMATCH', online_coop: 'ONLINE CO-OP — NIGHT SIEGE' };
+    const changeScreen = modeKind === 'campaign' ? 'campaign' : modeKind === 'tutorial' ? 'campaign' : (modeKind === 'tdm' || modeKind === 'siege') ? 'freeplay' : 'online';
     return {
       result: payload.result, modeName: modeNames[modeKind] || payload.modeName || 'SIMULATION', missionCode: payload.missionIndex !== undefined ? CAMPAIGN[payload.missionIndex]?.code : null,
       duration: timePlayed, stats,
       xp: { gained, items, beforeXp: oldXp, afterXp: p.xp, rankBefore: oldRank, rankAfter: newRank, leveledUp: newRank.rank > oldRank.rank },
       unlocks,
       footage: { frames: this.footage.frames.slice(), events: this.footage.events.slice(), duration: timePlayed },
-      canRetry: modeKind === 'campaign' || modeKind === 'tdm' || modeKind === 'siege',
-      retryLabel: modeKind === 'campaign' ? 'RETRY MISSION' : modeKind === 'tdm' ? 'REMATCH' : 'REDEPLOY',
-      changeLabel: modeKind === 'campaign' ? 'MISSION SELECT' : (modeKind === 'tdm' || modeKind === 'siege') ? 'CHANGE MODE' : 'ONLINE LOBBY',
+      canRetry: modeKind === 'tutorial' || modeKind === 'campaign' || modeKind === 'tdm' || modeKind === 'siege',
+      retryLabel: modeKind === 'tutorial' ? 'REPLAY TRAINING' : modeKind === 'campaign' ? 'RETRY MISSION' : modeKind === 'tdm' ? 'REMATCH' : 'REDEPLOY',
+      changeLabel: modeKind === 'tutorial' ? 'START CAMPAIGN' : modeKind === 'campaign' ? 'MISSION SELECT' : (modeKind === 'tdm' || modeKind === 'siege') ? 'CHANGE MODE' : 'ONLINE LOBBY',
       changeScreen,
     };
   }
@@ -810,7 +822,7 @@ export class Game {
     const p = this.player, input = this.input, s = this.settings;
     const hud = (this.mode?.getHud ? this.mode.getHud(this) : {}) || {};
     this._lastModeHud = hud;
-    const hudKey = `${hud.mode}|${hud.objective}|${hud.sub}|${hud.stepIndex ?? ''}|${hud.wave ?? ''}|${hud.surviveTotal ?? ''}`;
+    const hudKey = `${hud.mode}|${hud.objective}|${hud.sub}|${hud.next || ''}|${hud.stepIndex ?? ''}|${hud.wave ?? ''}|${hud.surviveTotal ?? ''}`;
     this._hudWidgetT = (this._hudWidgetT || 0) - dt;
     if (hudKey !== this._lastHudKey) {
       this._lastHudKey = hudKey;
@@ -828,17 +840,45 @@ export class Game {
     const w = window.innerWidth, h = window.innerHeight;
     const pv = this._pv || (this._pv = new THREE.Vector3());
     const markers = [];
+    const portrait = w < 520, short = h < 560;
+    const mTop = portrait ? 132 : (short ? 62 : 104);
+    const mBottom = portrait ? 236 : (short ? 122 : 128);
+    const mSide = portrait ? 34 : 52;
+    const cx = w / 2, cy = h / 2;
     for (const m of rawMarkers) {
       if (!m) continue;
       const dx = m.x - this.camera.position.x, dz = m.z - this.camera.position.z;
+      const dCam = Math.max(0.001, Math.hypot(dx, dz));
       const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
-      const inFront = (dx * fx + dz * fz) > -0.2;
+      const rx = Math.cos(p.yaw), rz = -Math.sin(p.yaw);
+      const frontDot = (dx * fx + dz * fz) / dCam;
+      const rightDot = (dx * rx + dz * rz) / dCam;
+      const dist = m.distance !== undefined ? m.distance : dCam;
+      if (dist <= 1.2) continue;
       pv.set(m.x, m.y ?? 1.5, m.z).project(this.camera);
-      let sx = (pv.x * 0.5 + 0.5) * w, sy = (-pv.y * 0.5 + 0.5) * h;
-      const dist = m.distance !== undefined ? m.distance : Math.hypot(dx, dz);
-      const visible = inFront && pv.z < 1 && dist > 0.8;
-      sx = clamp(sx, 70, w - 70); sy = clamp(sy, 120, h - 150);
-      markers.push({ visible, sx, sy, kind: m.kind, label: m.label, distance: dist, alpha: 1 });
+      const onScreen = frontDot > 0.12 && pv.z < 1 && Math.abs(pv.x) < 0.88 && Math.abs(pv.y) < 0.78;
+      if (onScreen) {
+        const sx = clamp((pv.x * 0.5 + 0.5) * w, mSide + 26, w - mSide - 26);
+        const sy = clamp((-pv.y * 0.5 + 0.5) * h, mTop, h - mBottom);
+        markers.push({ visible: true, edge: false, sx, sy, kind: m.kind, label: m.label, distance: dist, alpha: 1 });
+      } else {
+        // Off-screen: pin an arrow to the edge of the play area, pointing toward the target.
+        let dirX, dirY;
+        if (frontDot > 0.05) { dirX = pv.x; dirY = -pv.y; }
+        else {
+          dirX = rightDot; dirY = clamp((((m.y ?? 1.5) - this.camera.position.y) / dCam) * 0.6, -0.35, 0.35);
+          if (Math.abs(dirX) < 0.35) dirX = (rightDot >= 0 ? 1 : -1) * 0.35;
+        }
+        const len = Math.hypot(dirX, dirY) || 1; dirX /= len; dirY /= len;
+        const halfW = (w - mSide * 2) / 2, halfH = (h - mTop - mBottom) / 2;
+        if (halfH < 40 || halfW < 40) continue;
+        const tx = Math.abs(dirX) > 0.001 ? halfW / Math.abs(dirX) : Infinity;
+        const ty = Math.abs(dirY) > 0.001 ? halfH / Math.abs(dirY) : Infinity;
+        const t = Math.min(tx, ty);
+        const sx = cx + dirX * t, sy = cy + dirY * t;
+        const angle = Math.atan2(dirX, -dirY);
+        markers.push({ visible: true, edge: true, sx, sy, angle, kind: m.kind, label: m.label, distance: dist, alpha: 1 });
+      }
     }
 
     // radar contacts
@@ -883,7 +923,7 @@ export class Game {
 
     // hints
     let hints = '';
-    if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && (this.time - this.modeStartTime) < 16) {
+    if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && hud.mode !== 'tutorial' && (this.time - this.modeStartTime) < 16) {
       const b = s.controls.bindings; const k = (a) => formatKeyName(b[a] || '');
       if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('command')}</kbd> SQUAD ORDER</span>`;
       else hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span><span><kbd>${k('pause')}</kbd> PAUSE</span>`;

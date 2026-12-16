@@ -1,7 +1,23 @@
 // Game modes: Team Deathmatch vs bots, 4-mission campaign, Night Siege survival.
 import { CAMPAIGN } from './config.js';
+import { formatKeyName } from './utils.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
+const keyOf = (game, action, fallback) => {
+  if (game.input?.device === 'touch') return fallback;
+  const code = game.settings?.controls?.bindings?.[action];
+  return code ? formatKeyName(code) : fallback;
+};
+const nearestHostile = (game) => {
+  const p = game.player; let best = null, bestD = Infinity;
+  for (const b of game.bots) {
+    if (!b || b.dead || b.team === p.team) continue;
+    const d = Math.hypot(b.x - p.x, b.z - p.z);
+    if (d < bestD) { bestD = d; best = b; }
+  }
+  return best ? { bot: best, dist: bestD } : null;
+};
 const rand = (a, b) => a + Math.random() * (b - a);
 const snap = (game, p, radius = 0.4, maxDist = 6) => {
   const s = game.map.findSpawnNear(p.x, p.z, radius, maxDist);
@@ -142,9 +158,14 @@ export class TdmMode {
       timeLeft: this.timeLeft,
       respawnT: game.player.dead ? this.playerRespawnT : 0,
       enemiesLeft: game.bots.filter((b) => b.team === 'bravo' && !b.dead).length,
+      next: 'Push with your squad — eliminate the marked hostiles',
     };
   }
-  getMarkers() { return []; }
+  getMarkers(game) {
+    const h = nearestHostile(game);
+    if (!h) return [];
+    return [{ x: h.bot.x, y: 1.55, z: h.bot.z, kind: 'hostiles', label: 'HOSTILE', distance: h.dist }];
+  }
   cleanup() {}
 }
 
@@ -370,14 +391,29 @@ export class CampaignMode {
     const step = this.step, p = game.player;
     if (!step) return {};
     const alive = this.aliveEnemies(game);
-    let sub = '';
-    if (step.type === 'clear') sub = `HOSTILES REMAINING: ${alive.length}`;
-    else if (step.type === 'interact') sub = this.holdT > 0 ? 'HOLDING…' : (this.holdNear ? 'HOLD INTERACT TO PROCEED' : 'REACH THE MARKED OBJECTIVE');
-    else if (step.type === 'reach') { const z = step.zone; const cx = (z.x1 + z.x2) / 2, cz = (z.z1 + z.z2) / 2; sub = `${z.label || 'OBJECTIVE'} — ${Math.round(Math.hypot(p.x - cx, p.z - cz))}m`; }
-    else if (step.type === 'survive') sub = `RELAY BOOT ${Math.round((1 - this.surviveT / step.duration) * 100)}%  //  HOSTILES ${alive.length}`;
+    let sub = '', next = '', guide = '';
+    const useKey = keyOf(game, 'interact', 'USE');
+    if (step.type === 'clear') {
+      sub = `HOSTILES REMAINING: ${alive.length}`;
+      next = alive.length ? `Eliminate the hostiles — follow the red marker (${alive.length} left)` : 'Area clear — hold position';
+    } else if (step.type === 'interact') {
+      const dist = Math.round(Math.hypot(p.x - step.pos.x, p.z - step.pos.z));
+      sub = this.holdT > 0 ? 'HOLDING…' : (this.holdNear ? `HOLD ${useKey.toUpperCase()} TO PROCEED` : `REACH THE MARKED OBJECTIVE — ${dist}m`);
+      if (this.holdT > 0) next = `Keep holding ${useKey}…`;
+      else if (this.holdNear) { next = `Hold ${useKey} to ${step.label.toLowerCase()}`; guide = 'interact'; }
+      else next = `Follow the yellow arrow to the ${step.label.toLowerCase()} (${dist}m)`;
+    } else if (step.type === 'reach') {
+      const z = step.zone; const cx = (z.x1 + z.x2) / 2, cz = (z.z1 + z.z2) / 2;
+      const dist = Math.round(Math.hypot(p.x - cx, p.z - cz));
+      sub = `${z.label || 'OBJECTIVE'} — ${dist}m`;
+      next = `Follow the yellow arrow to ${z.label || 'the objective'} (${dist}m)`;
+    } else if (step.type === 'survive') {
+      sub = `RELAY BOOT ${Math.round((1 - this.surviveT / step.duration) * 100)}%  //  HOSTILES ${alive.length}`;
+      next = `Stay in the archive — relay online in ${Math.ceil(this.surviveT)}s`;
+    }
     return {
       mode: 'campaign', modeName: this.mission.name, missionCode: this.mission.code,
-      objective: step.label, sub,
+      objective: step.label, sub, next, guide,
       stepIndex: this.stepIndex, stepTotal: this.mission.steps.length,
       enemiesLeft: alive.length,
       interact: step.type === 'interact' ? { near: this.holdNear, progress: this.holdT / step.hold, label: step.label } : null,
@@ -584,6 +620,7 @@ export class SiegeMode {
         sub: `NEXT WAVE IN ${Math.max(0, Math.ceil(this.interT))}s  //  KILLS ${this.kills}`,
         wave: this.wave, interT: this.interT, enemiesLeft: 0, kills: this.kills, bossAlive: false,
         respawnT: game.player.dead ? this.playerRespawnT : 0,
+        next: this.wave === 0 ? `Prepare — first wave in ${Math.max(0, Math.ceil(this.interT))}s` : `Reload and resupply — next wave in ${Math.max(0, Math.ceil(this.interT))}s`,
       };
     }
     return {
@@ -591,8 +628,273 @@ export class SiegeMode {
       sub: `HOSTILES REMAINING: ${remaining}  //  KILLS ${this.kills}`,
       wave: this.wave, enemiesLeft: remaining, kills: this.kills, bossAlive: this.bossAlive, interT: 0,
       respawnT: game.player.dead ? this.playerRespawnT : 0,
+      next: this.bossAlive ? 'Aim for The Warden\'s head — follow the red marker' : `Eliminate the hostiles — follow the red marker (${remaining} left)`,
     };
   }
-  getMarkers() { return []; }
+  getMarkers(game) {
+    if (this.state !== 'active') return [];
+    const h = nearestHostile(game);
+    if (!h) return [];
+    return [{ x: h.bot.x, y: 1.55, z: h.bot.z, kind: 'hostiles', label: h.bot.boss ? 'THE WARDEN' : 'HOSTILE', distance: h.dist }];
+  }
+  cleanup() {}
+}
+
+// ===========================================================================
+// FIELD TRAINING (guided tutorial, playable before the campaign)
+// ===========================================================================
+const pickClearAhead = (game, ox, oz, preferYaw, prefDist) => {
+  const map = game.map;
+  const offs = [0];
+  for (let i = 1; i <= 24; i++) offs.push(i, -i);
+  for (const dist of [prefDist, prefDist * 0.82, prefDist * 0.65]) {
+    let best = null, bestScore = -1e9;
+    for (const o of offs) {
+      const a = preferYaw + o * (Math.PI / 24);
+      const tx = ox - Math.sin(a) * dist, tz = oz - Math.cos(a) * dist;
+      const steps = Math.ceil(dist / 0.3);
+      let ok = true, clearance = 0;
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps, px = ox + (tx - ox) * t, pz = oz + (tz - oz) * t;
+        if (map.isBlocked(px, pz, 0.5)) { ok = false; break; }
+        for (const side of [-0.6, 0.6]) {
+          if (!map.isBlocked(px + Math.cos(a) * side, pz - Math.sin(a) * side, 0.3)) clearance++;
+        }
+      }
+      if (!ok) continue;
+      const score = dist * 12 + clearance * 0.4 - Math.abs(o) * 0.55;
+      if (score > bestScore) { bestScore = score; best = { x: tx, z: tz, angle: a }; }
+    }
+    if (best) return best;
+  }
+  return null;
+};
+
+const TUT_STEPS = [
+  { id: 'move', title: 'BASICS 1/8 — MOVE', label: 'Reach the training point', alert: 'Follow the yellow arrow.', guide: 'move' },
+  { id: 'look', title: 'BASICS 2/8 — LOOK', label: 'Look left or right', alert: 'Sweep the plaza to check your surroundings.', guide: 'look' },
+  { id: 'aim', title: 'BASICS 3/8 — AIM', label: 'Aim down the sights', alert: 'Raise your weapon and look down the sight.', guide: 'aim' },
+  { id: 'fire', title: 'BASICS 4/8 — FIRE', label: 'Fire three shots', alert: 'Three controlled shots into the plaza.', guide: 'fire' },
+  { id: 'reload', title: 'BASICS 5/8 — RELOAD', label: 'Reload your weapon', alert: 'Keep your magazine topped up.', guide: 'reload' },
+  { id: 'sprint', title: 'BASICS 6/8 — SPRINT', label: 'Sprint forward', alert: 'Sprinting drains stamina.', guide: 'sprint' },
+  { id: 'crouch', title: 'BASICS 7/8 — CROUCH', label: 'Crouch down', alert: 'Crouching steadies your aim and shrinks your profile.', guide: 'crouch' },
+  { id: 'interact', title: 'BASICS 8/8 — INTERACT', label: 'Hold USE at the training beacon', alert: 'Walk to the yellow beacon and hold USE.', guide: 'interact' },
+  { id: 'finish', title: 'FIELD TRAINING COMPLETE', label: 'Training complete', alert: 'You are ready for Blackout Protocol.', guide: '' },
+];
+
+export class TutorialMode {
+  constructor() {
+    this.id = 'tutorial';
+    this.name = 'FIELD TRAINING';
+    this.steps = TUT_STEPS;
+    this.stepIndex = 0; this.step = null;
+    this.over = false; this.completing = false; this.transitionT = 0;
+    this.holdT = 0; this.holdNear = false; this.progress = 0; this.progressT = 0;
+    this.lookAcc = 0; this.prevYaw = 0; this.startShots = 0; this.wasReloading = false;
+    this.moveTarget = { x: -18.6, z: 16.0 }; this.beacon = { x: 0, z: 0 };
+    this.radioQueue = null;
+  }
+
+  setup(game) {
+    this.over = false; this.completing = false; this.transitionT = 0; this.stepIndex = 0;
+    const base = snap(game, { x: -17.0, z: 19.2, yaw: 0.52 }, 0.42, 6);
+    // Pick a clear 3.8m lane in the plaza so the first pointer leads over open ground.
+    const lane = pickClearAhead(game, base.x, base.z, 0.52, 3.8);
+    const sp = { x: base.x, z: base.z, yaw: lane ? lane.angle : 0.52 };
+    game.player.team = 'alpha';
+    game.player.resetForMode(sp);
+    this.moveTarget = lane ? { x: lane.x, z: lane.z } : { x: sp.x - Math.sin(sp.yaw) * 3.4, z: sp.z - Math.cos(sp.yaw) * 3.4 };
+    this.laneAngle = sp.yaw;
+    this.radioQueue = [{ who: 'SGT. VOSS', text: 'Before we go inside, let us check your basics. Follow the yellow arrow.', delay: 1.2 }];
+    this.beginStep(game);
+  }
+
+  beginStep(game) {
+    this.step = this.steps[this.stepIndex];
+    this.stepStart = game.time;
+    this.progress = 0; this.progressT = 0; this.holdT = 0; this.holdNear = false;
+    this.lookAcc = 0; this.prevYaw = game.player.yaw;
+    this.startShots = game.player.shotsFired; this.wasReloading = game.player.reloading;
+    if (this.step.id === 'interact') {
+      const p = game.player;
+      const lane = pickClearAhead(game, p.x, p.z, p.yaw, 3.8);
+      if (lane) this.beacon = { x: lane.x, z: lane.z };
+      else {
+        const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+        const b = snap(game, { x: p.x + fx * 3.4, z: p.z + fz * 3.4 }, 0.45, 6);
+        this.beacon = { x: b.x, z: b.z };
+      }
+    }
+    game.audio?.playStinger('objective');
+    if (this.step.alert) game.banner?.(this.step.title, this.step.alert, 2.8);
+  }
+
+  update(dt, game) {
+    if (this.over) return;
+    if (this.radioQueue) {
+      for (let i = this.radioQueue.length - 1; i >= 0; i--) {
+        const r = this.radioQueue[i]; r.delay -= dt;
+        if (r.delay <= 0) { game.addRadio(r.who, r.text); this.radioQueue.splice(i, 1); }
+      }
+    }
+    if (this.completing) {
+      this.transitionT -= dt;
+      if (this.transitionT <= 0) {
+        if (this.stepIndex >= this.steps.length - 1) { this.finish(game); return; }
+        this.stepIndex++; this.completing = false; this.beginStep(game);
+      }
+      return;
+    }
+    const step = this.step, p = game.player, input = game.input;
+    if (!step || p.dead) return;
+    let done = false;
+    switch (step.id) {
+      case 'move': {
+        const d = Math.hypot(p.x - this.moveTarget.x, p.z - this.moveTarget.z);
+        this.progress = clamp(1 - d / 6, 0, 1);
+        if (d <= 1.6) done = true;
+        break;
+      }
+      case 'look': {
+        this.lookAcc += Math.abs(angDiff(p.yaw, this.prevYaw));
+        this.prevYaw = p.yaw;
+        this.progress = clamp(this.lookAcc / 1.15, 0, 1);
+        if (this.lookAcc >= 1.15) done = true;
+        break;
+      }
+      case 'aim': {
+        this.progressT = (p.adsBlend > 0.55 || input.isDown('ads')) ? this.progressT + dt : 0;
+        this.progress = clamp(this.progressT / 0.18, 0, 1);
+        if (this.progressT >= 0.18) done = true;
+        break;
+      }
+      case 'fire': {
+        const n = Math.max(0, p.shotsFired - this.startShots);
+        this.progress = Math.min(1, n / 3);
+        if (n >= 3) done = true;
+        break;
+      }
+      case 'reload': {
+        if (p.reloading || input.wasPressed('reload')) { this.progress = 1; done = true; }
+        break;
+      }
+      case 'sprint': {
+        if (p.sprinting && p.speed > 3.0) this.progressT += dt;
+        else this.progressT = Math.max(0, this.progressT - dt * 0.6);
+        this.progress = clamp(this.progressT / 0.45, 0, 1);
+        if (this.progressT >= 0.45) done = true;
+        break;
+      }
+      case 'crouch': {
+        if (p.crouching || p.stance === 'slide') this.progressT += dt;
+        else this.progressT = Math.max(0, this.progressT - dt * 0.8);
+        this.progress = clamp(this.progressT / 0.25, 0, 1);
+        if (this.progressT >= 0.25) done = true;
+        break;
+      }
+      case 'interact': {
+        const d = Math.hypot(p.x - this.beacon.x, p.z - this.beacon.z);
+        this.holdNear = d <= 2.9;
+        if (this.holdNear && input.isDown('interact')) {
+          this.holdT = Math.min(0.8, this.holdT + dt);
+          if (this.holdT >= 0.8) done = true;
+        } else this.holdT = Math.max(0, this.holdT - dt * 1.5);
+        this.progress = this.holdT / 0.8;
+        break;
+      }
+      case 'finish': {
+        this.progressT += dt; this.progress = clamp(this.progressT / 0.8, 0, 1);
+        if (this.progressT >= 0.8) done = true;
+        break;
+      }
+      default: done = true;
+    }
+    if (done) this.completeStep(game);
+  }
+
+  completeStep(game) {
+    if (this.completing || this.over) return;
+    this.completing = true; this.transitionT = 0.7;
+    game.audio?.playStinger('objective');
+    game.notify?.(this.stepIndex >= this.steps.length - 1 ? 'TRAINING COMPLETE' : 'STEP COMPLETE', 'ok');
+  }
+
+  finish(game) {
+    if (this.over) return;
+    this.over = true;
+    game.endMatch({
+      result: 'victory', mode: 'tutorial', modeName: 'FIELD TRAINING', score: null, target: 0,
+      duration: game.time - (game.modeStartTime || 0), wavesCleared: 0, kills: 0,
+    });
+  }
+
+  getMarker(game) {
+    const s = this.step, p = game.player;
+    if (!s) return null;
+    if (s.id === 'move') {
+      return { x: this.moveTarget.x, y: 1.25, z: this.moveTarget.z, kind: 'objective', label: 'TRAINING POINT', distance: Math.hypot(p.x - this.moveTarget.x, p.z - this.moveTarget.z) };
+    }
+    if (s.id === 'interact') {
+      return { x: this.beacon.x, y: 1.25, z: this.beacon.z, kind: 'objective', label: 'TRAINING BEACON', distance: Math.hypot(p.x - this.beacon.x, p.z - this.beacon.z) };
+    }
+    return null;
+  }
+  getMarkers(game) { const m = this.getMarker(game); return m ? [m] : []; }
+
+  getHud(game) {
+    const s = this.step, p = game.player;
+    if (!s) return {};
+    const touch = game.input?.device === 'touch';
+    const K = (a, f) => keyOf(game, a, f);
+    let sub = '', next = '';
+    switch (s.id) {
+      case 'move':
+        sub = touch ? 'PUSH THE LEFT STICK TO WALK' : 'USE W A S D TO WALK';
+        next = 'Follow the yellow arrow to the training point';
+        break;
+      case 'look':
+        sub = touch ? 'DRAG THE SCREEN TO LOOK AROUND' : 'MOVE THE MOUSE TO LOOK AROUND';
+        next = 'Sweep left or right to scan the plaza';
+        break;
+      case 'aim':
+        sub = touch ? 'HOLD THE AIM BUTTON' : 'HOLD THE RIGHT MOUSE BUTTON';
+        next = touch ? 'Hold AIM to raise your weapon' : 'Hold RMB to aim down the sights';
+        break;
+      case 'fire':
+        sub = `${Math.max(0, p.shotsFired - this.startShots)} / 3 SHOTS FIRED`;
+        next = touch ? 'Press FIRE three times' : 'Press LMB to fire three times';
+        break;
+      case 'reload':
+        sub = 'RELOAD YOUR WEAPON';
+        next = touch ? 'Press RELOAD' : `Press ${K('reload', 'R')} to reload`;
+        break;
+      case 'sprint':
+        sub = touch ? 'PUSH THE STICK FORWARD TO RUN' : `HOLD ${K('sprint', 'SHIFT')} AND MOVE FORWARD`;
+        next = touch ? 'Push the left stick fully forward to sprint' : `Hold ${K('sprint', 'SHIFT')} while moving forward`;
+        break;
+      case 'crouch':
+        sub = touch ? 'PRESS CROUCH' : `PRESS ${K('crouch', 'C')}`;
+        next = touch ? 'Press CROUCH to lower your profile' : `Press ${K('crouch', 'C')} to crouch`;
+        break;
+      case 'interact': {
+        const dist = Math.round(Math.hypot(p.x - this.beacon.x, p.z - this.beacon.z));
+        if (this.holdT > 0) { sub = 'HOLDING…'; next = `Keep holding ${K('interact', 'F')}…`; }
+        else if (this.holdNear) { sub = `HOLD ${K('interact', 'F').toUpperCase()} TO CHECK IN`; next = `Hold ${K('interact', 'F')} to check in at the beacon`; }
+        else { sub = `TRAINING BEACON — ${dist}m`; next = `Follow the yellow arrow to the beacon (${dist}m)`; }
+        break;
+      }
+      case 'finish':
+        sub = 'TRAINING COMPLETE'; next = 'You are ready — start Blackout Protocol';
+        break;
+      default: break;
+    }
+    return {
+      mode: 'tutorial', modeName: 'FIELD TRAINING', missionCode: 'TUT',
+      objective: s.label, sub, next, guide: s.guide || '',
+      stepIndex: this.stepIndex, stepTotal: this.steps.length, enemiesLeft: 0, tutorial: true,
+      tutorialProgress: clamp(this.progress || 0, 0, 1),
+      interact: s.id === 'interact' ? { near: this.holdNear, progress: this.holdT / 0.8, label: 'CHECK IN' } : null,
+    };
+  }
   cleanup() {}
 }

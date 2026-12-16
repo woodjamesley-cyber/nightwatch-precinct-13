@@ -67,10 +67,12 @@ export class Effects {
     this.flashLife = 0; this.flashMax = 0.3;
 
     // ---- Dynamic lights ----
+    // Always visible (intensity 0 when idle): toggling light visibility changes the
+    // scene light count and makes Three.js recompile every material shader mid-fight.
     this.lights = [];
     for (let i = 0; i < 4; i++) {
       const l = new THREE.PointLight(0xffc27a, 0, 14, 2);
-      l.visible = false;
+      l.visible = true;
       this.root.add(l);
       this.lights.push({ light: l, life: 0, maxLife: 0.08, peak: 0 });
     }
@@ -170,7 +172,6 @@ export class Effects {
     e.light.position.set(pos.x, pos.y, pos.z);
     e.light.color.set(color);
     e.light.intensity = intensity;
-    e.light.visible = true;
     e.life = e.maxLife = life; e.peak = intensity;
   }
 
@@ -250,7 +251,7 @@ export class Effects {
     for (const s of this.sprites) { s.life = 0; s.sp.visible = false; }
     for (const h of this.holes) h.visible = false;
     for (const d of this.decals) d.visible = false;
-    for (const l of this.lights) { l.life = 0; l.light.visible = false; l.light.intensity = 0; }
+    for (const l of this.lights) { l.life = 0; l.light.intensity = 0; }
     this.flashSprite.visible = false; this.flashLife = 0;
   }
 
@@ -283,7 +284,7 @@ export class Effects {
     for (const e of this.lights) {
       if (e.life > 0) {
         e.life -= dt;
-        if (e.life <= 0) { e.light.visible = false; e.light.intensity = 0; }
+        if (e.life <= 0) { e.life = 0; e.light.intensity = 0; }
         else e.light.intensity = e.peak * (e.life / e.maxLife);
       }
     }

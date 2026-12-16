@@ -1,5 +1,6 @@
 // First-person weapon viewmodels. Rendered in a separate scene/camera after the world.
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => clamp(v, 0, 1);
@@ -68,11 +69,11 @@ function makeFlashTexture() {
 
 // Runtime tuning per weapon
 const TUNING = {
-  carbine: { back: 0.03, rotX: 0.034, roll: 0.014, strength: 0.55, adsFov: 0.93, hip: [0.155, -0.072, -0.46], hipRot: [0.028, 0.06, 0.025], ads: [0, -0.006, -0.38], adsRot: [0, 0, 0] },
-  smg: { back: 0.024, rotX: 0.026, roll: 0.016, strength: 0.44, adsFov: 0.94, hip: [0.15, -0.07, -0.43], hipRot: [0.028, 0.065, 0.03], ads: [0, -0.006, -0.35], adsRot: [0, 0, 0] },
-  shotgun: { back: 0.07, rotX: 0.085, roll: 0.02, strength: 1.05, adsFov: 0.94, hip: [0.16, -0.076, -0.48], hipRot: [0.028, 0.06, 0.03], ads: [0, 0, -0.42], adsRot: [0, 0, 0] },
-  dmr: { back: 0.06, rotX: 0.072, roll: 0.015, strength: 1.0, adsFov: 0.92, hip: [0.155, -0.074, -0.46], hipRot: [0.028, 0.06, 0.02], ads: [0, 0, -0.5], adsRot: [0, 0, 0] },
-  pistol: { back: 0.034, rotX: 0.06, roll: 0.018, strength: 0.72, adsFov: 0.94, hip: [0.14, -0.068, -0.4], hipRot: [0.025, 0.055, 0.02], ads: [0, 0.003, -0.35], adsRot: [0, 0, 0] },
+  carbine: { back: 0.03, rotX: 0.034, roll: 0.014, strength: 0.55, adsFov: 0.93, hip: [0.172, -0.086, -0.485], hipRot: [0.026, 0.065, 0.022], ads: [0, -0.006, -0.38], adsRot: [0, 0, 0] },
+  smg: { back: 0.024, rotX: 0.026, roll: 0.016, strength: 0.44, adsFov: 0.94, hip: [0.166, -0.082, -0.455], hipRot: [0.026, 0.07, 0.026], ads: [0, -0.006, -0.35], adsRot: [0, 0, 0] },
+  shotgun: { back: 0.07, rotX: 0.085, roll: 0.02, strength: 1.05, adsFov: 0.94, hip: [0.176, -0.09, -0.5], hipRot: [0.026, 0.065, 0.026], ads: [0, 0, -0.42], adsRot: [0, 0, 0] },
+  dmr: { back: 0.06, rotX: 0.072, roll: 0.015, strength: 1.0, adsFov: 0.92, hip: [0.17, -0.088, -0.485], hipRot: [0.026, 0.065, 0.018], ads: [0, 0, -0.5], adsRot: [0, 0, 0] },
+  pistol: { back: 0.034, rotX: 0.06, roll: 0.018, strength: 0.72, adsFov: 0.94, hip: [0.156, -0.08, -0.425], hipRot: [0.024, 0.06, 0.018], ads: [0, 0.003, -0.35], adsRot: [0, 0, 0] },
 };
 
 export class ViewModel {
@@ -99,6 +100,15 @@ export class ViewModel {
     this.flashlight = false;
     this._muzzle = new THREE.Vector3();
 
+    // Soft studio reflections so the gun metal reads as metal instead of flat grey.
+    try {
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      this.envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this.envRT.texture;
+      if ('environmentIntensity' in this.scene) this.scene.environmentIntensity = 0.55;
+      pmrem.dispose();
+    } catch (e) { /* environment map is optional */ }
+
     this._createMaterials();
     this._createLights();
     this._createSharedEffects();
@@ -124,22 +134,23 @@ export class ViewModel {
   }
 
   _createMaterials() {
-    const S = (o) => new THREE.MeshStandardMaterial(o);
+    const S = (o) => new THREE.MeshStandardMaterial({ envMapIntensity: 0.7, ...o });
     this.mats = {
-      metal: S({ color: 0x343a42, metalness: 0.78, roughness: 0.4 }),
-      metalDark: S({ color: 0x1a1d21, metalness: 0.76, roughness: 0.38 }),
-      metalMid: S({ color: 0x282d33, metalness: 0.72, roughness: 0.36 }),
-      metalLight: S({ color: 0x4a5058, metalness: 0.85, roughness: 0.26 }),
-      polymer: S({ color: 0x17191c, metalness: 0.08, roughness: 0.82 }),
-      polymerLight: S({ color: 0x22262b, metalness: 0.1, roughness: 0.78 }),
-      rubber: S({ color: 0x24262a, metalness: 0.0, roughness: 0.96 }),
-      wood: S({ color: 0x6b4a31, metalness: 0.04, roughness: 0.62 }),
-      woodDark: S({ color: 0x4a3322, metalness: 0.04, roughness: 0.7 }),
-      olive: S({ color: 0x454c3a, metalness: 0.1, roughness: 0.78 }),
-      glove: S({ color: 0x3a3d44, metalness: 0.02, roughness: 0.9 }),
-      glovePad: S({ color: 0x464d57, metalness: 0.12, roughness: 0.74 }),
-      sleeve: S({ color: 0x2b4160, metalness: 0.02, roughness: 0.88 }),
-      sleeveDark: S({ color: 0x1d2c42, metalness: 0.02, roughness: 0.9 }),
+      metal: S({ color: 0x454d57, metalness: 0.84, roughness: 0.34 }),
+      metalDark: S({ color: 0x20242a, metalness: 0.82, roughness: 0.36 }),
+      metalMid: S({ color: 0x323941, metalness: 0.8, roughness: 0.31 }),
+      metalLight: S({ color: 0x606a75, metalness: 0.9, roughness: 0.22 }),
+      polymer: S({ color: 0x16181b, metalness: 0.08, roughness: 0.76 }),
+      polymerLight: S({ color: 0x272c32, metalness: 0.12, roughness: 0.7 }),
+      rubber: S({ color: 0x1c1e22, metalness: 0.0, roughness: 0.95 }),
+      wood: S({ color: 0x7a5436, metalness: 0.04, roughness: 0.56, envMapIntensity: 0.45 }),
+      woodDark: S({ color: 0x523823, metalness: 0.04, roughness: 0.66, envMapIntensity: 0.4 }),
+      olive: S({ color: 0x4a5240, metalness: 0.1, roughness: 0.78 }),
+      glove: S({ color: 0x24282e, metalness: 0.04, roughness: 0.86, envMapIntensity: 0.45 }),
+      glovePad: S({ color: 0x3a4048, metalness: 0.18, roughness: 0.66, envMapIntensity: 0.55 }),
+      knuckle: S({ color: 0x4b525b, metalness: 0.25, roughness: 0.58, envMapIntensity: 0.6 }),
+      sleeve: S({ color: 0x1b232c, metalness: 0.03, roughness: 0.93, envMapIntensity: 0.3 }),
+      sleeveDark: S({ color: 0x11181f, metalness: 0.03, roughness: 0.95, envMapIntensity: 0.28 }),
       brass: S({ color: 0xc09a48, metalness: 0.85, roughness: 0.3 }),
       shellRed: S({ color: 0x9e241b, metalness: 0.08, roughness: 0.62 }),
       accent: S({ color: 0xff8a2a, metalness: 0.3, roughness: 0.5, emissive: 0xff6a10, emissiveIntensity: 0.25 }),
@@ -151,12 +162,16 @@ export class ViewModel {
   }
 
   _createLights() {
-    this.scene.add(new THREE.HemisphereLight(0xd6e4ff, 0x232830, 0.22));
-    this.scene.add(new THREE.AmbientLight(0x9fb0cc, 0.12));
-    const key = new THREE.DirectionalLight(0xf2f6ff, 0.5); key.position.set(-1.1, 2.0, 1.4); this.scene.add(key);
-    const warm = new THREE.DirectionalLight(0xffb377, 0.3); warm.position.set(1.5, 0.3, 1.0); this.scene.add(warm);
-    const rim = new THREE.DirectionalLight(0x7fa8ff, 0.2); rim.position.set(0.4, 0.9, -1.6); this.scene.add(rim);
-    const fill = new THREE.PointLight(0xffe2c0, 0.25, 2.5, 1.8); fill.position.set(0.25, 0.05, -0.15); this.scene.add(fill);
+    this.scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x1b2028, 0.18));
+    this.scene.add(new THREE.AmbientLight(0x9fb0cc, 0.07));
+    const key = new THREE.DirectionalLight(0xf4f7ff, 0.62); key.position.set(-1.1, 2.0, 1.4); this.scene.add(key);
+    const warm = new THREE.DirectionalLight(0xffb377, 0.38); warm.position.set(1.5, 0.3, 1.0); this.scene.add(warm);
+    const rim = new THREE.DirectionalLight(0xa8bdd8, 0.36); rim.position.set(0.5, 1.0, -1.7); this.scene.add(rim);
+    const fill = new THREE.PointLight(0xffe2c0, 0.3, 2.5, 1.8); fill.position.set(0.25, 0.05, -0.15); this.scene.add(fill);
+    // Single shared muzzle light: always in the scene, only its intensity changes, so
+    // firing never changes the light count or triggers shader recompiles.
+    this.flashLight = new THREE.PointLight(0xffc27a, 0, 2.4, 2);
+    this.scene.add(this.flashLight);
   }
 
   _createSharedEffects() {
@@ -182,8 +197,6 @@ export class ViewModel {
     const p3 = new THREE.Mesh(this.flashGeo, this.flashMat); p3.rotation.z = -Math.PI / 4; fg.add(p3);
     fg.visible = false; fg.renderOrder = 40;
     w.pivot.add(fg); w.flashGroup = fg;
-    // Muzzle light
-    const fl = new THREE.PointLight(0xffc27a, 0, 2.2, 2); fl.position.copy(w.muzzle); w.pivot.add(fl); w.flashLight = fl;
     // Weapon light beam hint
     if (w.lightLens) {
       const beam = new THREE.Mesh(this.beamGeo, this.beamMat);
@@ -215,23 +228,36 @@ export class ViewModel {
     const gripRx = opts.gripRx !== undefined ? opts.gripRx : -0.28;
     const supportY = opts.supportY !== undefined ? opts.supportY : b - 0.028;
     // --- right hand on pistol grip ---
+    addSphere(g, m.glove, 0.039, 0.014, b - 0.083, gripZ + 0.012, 12, 9).scale.set(0.78, 1.12, 0.92);
     addBox(g, m.glove, 0.05, 0.076, 0.062, 0.014, b - 0.083, gripZ + 0.012, gripRx, 0, -0.06);
     addBox(g, m.glove, 0.056, 0.022, 0.032, 0.008, b - 0.064, gripZ - 0.036, 0.15, 0, 0);
     addBox(g, m.glove, 0.05, 0.022, 0.06, 0.004, b - 0.112, gripZ - 0.024, gripRx * 0.5, 0, 0);
     addBox(g, m.glovePad, 0.042, 0.034, 0.048, 0.042, b - 0.09, gripZ + 0.014, gripRx, 0, -0.12);
     addBox(g, m.glove, 0.024, 0.026, 0.058, -0.03, b - 0.066, gripZ - 0.004, 0.1, 0.15, 0.2);
+    // curled fingers wrapping the front of the grip + armored knuckle pad
+    for (let i = 0; i < 4; i++) addSphere(g, m.glove, 0.0135, 0.016 + i * 0.0008, b - 0.058 - i * 0.0155, gripZ - 0.041, 9, 7);
+    for (let i = 0; i < 3; i++) addSphere(g, m.knuckle, 0.0095, 0.044, b - 0.07 - i * 0.014, gripZ + 0.002 + i * 0.004, 8, 6);
+    addSphere(g, m.glove, 0.031, 0.024, b - 0.104, gripZ + 0.032, 10, 8).scale.set(0.95, 0.7, 0.95);
     addLimb(g, m.glovePad, 0.038, 0.034, V3(0.036, b - 0.118, gripZ + 0.052), V3(0.03, b - 0.09, gripZ + 0.018), 10);
-    addLimb(g, m.sleeve, 0.036, 0.058, V3(0.026, b - 0.106, gripZ + 0.036), V3(0.24, -0.58, 0.34), 10);
-    addLimb(g, m.sleeveDark, 0.05, 0.058, V3(0.1, -0.26, 0.19), V3(0.24, -0.58, 0.34), 10);
+    // glove cuff between hand and sleeve
+    addLimb(g, m.glovePad, 0.041, 0.044, V3(0.034, b - 0.114, gripZ + 0.045), V3(0.05, b - 0.13, gripZ + 0.064), 12);
+    addLimb(g, m.sleeve, 0.038, 0.06, V3(0.034, b - 0.112, gripZ + 0.042), V3(0.24, -0.58, 0.34), 12);
+    addLimb(g, m.sleeveDark, 0.052, 0.06, V3(0.1, -0.26, 0.19), V3(0.24, -0.58, 0.34), 12);
     // --- left support hand ---
     const L = supportGroup || g;
+    addSphere(L, m.glove, 0.044, -0.02, supportY + 0.004, supportZ, 12, 9).scale.set(0.82, 0.62, 1.15);
     addBox(L, m.glove, 0.06, 0.042, 0.085, -0.026, supportY + 0.004, supportZ, 0, 0.18, 0.32);
     addBox(L, m.glove, 0.024, 0.052, 0.07, 0.028, supportY + 0.018, supportZ, 0, 0, 0.22);
     addBox(L, m.glove, 0.05, 0.022, 0.072, 0.004, supportY - 0.026, supportZ, 0, 0, -0.25);
     addBox(L, m.glove, 0.022, 0.024, 0.064, -0.042, supportY + 0.03, supportZ - 0.028, 0.2, 0.15, 0.15);
     addBox(L, m.glovePad, 0.04, 0.03, 0.045, -0.052, supportY - 0.005, supportZ, 0.1, 0.2, 0.4);
+    // fingers curling over the handguard + knuckle row
+    for (let i = 0; i < 4; i++) addSphere(L, m.glove, 0.0125, 0.01 - i * 0.007, supportY + 0.022 + i * 0.0015, supportZ - 0.03 + i * 0.022, 9, 7);
+    for (let i = 0; i < 3; i++) addSphere(L, m.knuckle, 0.009, -0.052, supportY + 0.012, supportZ - 0.018 + i * 0.019, 8, 6);
+    addSphere(L, m.glove, 0.029, -0.03, supportY - 0.018, supportZ + 0.042, 10, 8).scale.set(0.95, 0.75, 0.95);
     addLimb(L, m.glovePad, 0.035, 0.032, V3(-0.03, supportY - 0.035, supportZ + 0.055), V3(-0.026, supportY - 0.02, supportZ + 0.02), 10);
-    addLimb(L, m.sleeve, 0.034, 0.056, V3(-0.03, supportY - 0.03, supportZ + 0.045), V3(-0.26, -0.59, supportZ + 0.32), 10);
+    addLimb(L, m.glovePad, 0.039, 0.042, V3(-0.032, supportY - 0.034, supportZ + 0.052), V3(-0.046, supportY - 0.05, supportZ + 0.072), 12);
+    addLimb(L, m.sleeve, 0.036, 0.058, V3(-0.036, supportY - 0.038, supportZ + 0.056), V3(-0.26, -0.59, supportZ + 0.32), 12);
   }
 
   // ------------------------------------------------------------------ weapons
@@ -578,7 +604,8 @@ export class ViewModel {
     next.pivot.visible = this.visible;
     this.kick = 0; this.kickRot = 0; this.kickRoll = 0; this.flashT = 0;
     if (next.flashGroup) next.flashGroup.visible = false;
-    if (next.flashLight) next.flashLight.intensity = 0;
+    if (this.flashLight) this.flashLight.intensity = 0;
+    this.flashT = 0;
     this.actionActive = false; this.actionT = 0;
     this.reloading = false; this.reloadT = 0; this.reloadBlend = 0;
     this.meleeActive = false; this.meleeT = 0; this.switchT = 0;
@@ -722,10 +749,8 @@ export class ViewModel {
         if (fg.userData.baseScale) fg.scale.setScalar(fg.userData.baseScale * (0.72 + 0.38 * f));
         fg.rotation.z += dt * 9;
       }
-      if (w.flashLight) w.flashLight.intensity = f * 7.5;
     } else if (w.flashGroup && w.flashGroup.visible) {
       w.flashGroup.visible = false;
-      if (w.flashLight) w.flashLight.intensity = 0;
     }
 
     // Bolt / slide / pump action
@@ -864,9 +889,19 @@ export class ViewModel {
     pz -= (narrow ? 0.12 : 0.05) * (1 - ads);
     w.pivot.position.set(px, py, pz);
     w.pivot.rotation.set(rx, ry, rz);
-    const hipScale = this.viewScale * (narrow ? 0.55 : 0.74);
+    const ultra = this.camera.aspect > 1.95;
+    const hipScale = this.viewScale * (narrow ? 0.46 : (ultra ? 0.6 : 0.7));
     w.pivot.scale.setScalar(hipScale + (1 - hipScale) * ads);
     w.pivot.visible = this.visible;
+    // Shared muzzle light follows the flash timer (never adds/removes a light from the scene).
+    if (this.flashLight) {
+      const fl = this.flashT > 0 ? (this.flashT / this.flashDur) : 0;
+      this.flashLight.intensity = fl * 3.0;
+      if (fl > 0) {
+        w.pivot.updateMatrixWorld(true);
+        this.flashLight.position.copy(w.muzzle).applyMatrix4(w.pivot.matrixWorld);
+      }
+    }
     if (w.stock) w.stock.visible = ads < 0.55;
 
     // Lens fade while aiming

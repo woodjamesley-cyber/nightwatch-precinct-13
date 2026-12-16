@@ -62,7 +62,9 @@ export class Player {
     const spot = new THREE.SpotLight(0xfff0d2, 0, 34, 0.46, 0.6, 1.5);
     spot.position.set(0, 0, 0);
     spot.target.position.set(0, 0, -1);
-    spot.visible = false;
+    // Keep the spotlight visible at all times and switch it with intensity only so the
+    // scene light count never changes (avoids mid-game shader recompiles).
+    spot.visible = true;
     this.game.scene.add(spot);
     this.game.scene.add(spot.target);
     this.flashlight = spot;
@@ -115,7 +117,7 @@ export class Player {
 
   setLight(on) {
     this.lightOn = !!on;
-    if (this.flashlight) { this.flashlight.visible = this.lightOn; this.flashlight.intensity = this.lightOn ? 95 : 0; }
+    if (this.flashlight) { this.flashlight.intensity = this.lightOn ? 95 : 0; }
     if (this.game.vm) this.game.vm.setFlashlight(this.lightOn);
   }
 
@@ -804,7 +806,6 @@ export class Player {
     // Flicker slightly on low power/health for horror feel
     const flick = this.health < 30 ? (0.82 + 0.18 * Math.sin(this.game.time * 31) * Math.sin(this.game.time * 7)) : 1;
     this.flashlight.intensity = this.lightOn ? 95 * flick : 0;
-    this.flashlight.visible = this.lightOn;
     this.flashlight.position.set(cam.x + fwd.x * 0.15 + Math.cos(this.yaw) * 0.16, cam.y - 0.12, cam.z + fwd.z * 0.15 - Math.sin(this.yaw) * 0.16);
     this.flashlight.target.position.set(cam.x + fwd.x * 20, cam.y + fwd.y * 20 - 0.6, cam.z + fwd.z * 20);
   }
