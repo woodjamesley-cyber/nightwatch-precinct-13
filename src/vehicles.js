@@ -369,12 +369,23 @@ export class VehicleManager {
   _resolveVehicleCircle(px, pz, r, yaw, map) {
     let x = px, z = pz, pushMag = 0, total = 0, pieceHit = false;
     for (let iter = 0; iter < 2; iter++) {
-      for (const c of map.colliders) {
-        if (!c.active || !c.solid || c.minY > 1.55) continue;
-        if (c.tag === 'ramp' || c.pieceType === 'floor') continue;
+      map.eachColliderNear(x - r, x + r, z - r, z + r, (c) => {
+        if (!c.active) return;
+        const isBuild = !!c.piece;
+        if (isBuild) {
+          // Player builds stop vehicles at ground level: walls, floors and stairs all ram.
+          if (c.minY > 1.55) return;
+        } else {
+          if (!c.solid || c.minY > 1.55) return;
+          if (c.tag === 'ramp' || c.pieceType === 'floor') return;
+        }
         const hit = map.circleVsAABB(x, z, r, c);
-        if (hit) { x += hit.pushX; z += hit.pushZ; const m = Math.hypot(hit.pushX, hit.pushZ); pushMag += m; if (c.piece) pieceHit = true; }
-      }
+        if (hit) {
+          x += hit.pushX; z += hit.pushZ;
+          pushMag += Math.hypot(hit.pushX, hit.pushZ);
+          if (isBuild) pieceHit = true;
+        }
+      });
       for (const d of map.doors) {
         if (!d.collider.active) continue;
         const hit = map.circleVsAABB(x, z, r, d.collider);

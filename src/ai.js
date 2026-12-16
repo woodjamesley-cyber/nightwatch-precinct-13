@@ -574,11 +574,20 @@ export class Bot {
     this.moving = true;
     this.moveDirX = dx; this.moveDirZ = dz;
 
-    // stuck detection: try opening nearby door / repath
+    // stuck detection: break a player build in the way, open a nearby door, or repath
     this.stuckT += dt;
     if (this.stuckT > 0.7) {
       const prog = Math.hypot(this.x - this.stuckX, this.z - this.stuckZ);
       if (prog < 0.18) {
+        if (!this.weapon.rocket) {
+          const bp = this._findBlockingPiece(game, this.x + dx * 3.2, 1.2, this.z + dz * 3.2, 3.4);
+          if (bp) {
+            this._attackPiece(game, bp.piece, bp, bp.dist);
+            this.repathT = 0;
+            this.stuckT = 0; this.stuckX = this.x; this.stuckZ = this.z;
+            return;
+          }
+        }
         const door = map.findDoorNear(this.x, this.z, 2.4);
         if (door && door.target < 0.5 && !door.locked) { map.openDoor(door, { fast: true, breach: Math.random() < 0.35 }); if (game.audio) game.audio.playDoor('breach', { volume: 0.35 }); }
         this.repathT = 0; this.pathIdx = 0;
@@ -587,6 +596,67 @@ export class Bot {
       }
       this.stuckT = 0; this.stuckX = this.x; this.stuckZ = this.z;
     }
+  }
+
+  // First player-built piece between the bot's eye and a point, or null.
+  _findBlockingPiece(game, tx, ty, tz, maxDist) {
+    const eyeY = this.y + this.eyeY - this.crouchBlend * 0.2;
+    const dx = tx - this.x, dy = ty - eyeY, dz = tz - this.z;
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 0.4) return null;
+    const dist = Math.min(len, maxDist);
+    const ix = dx / len, iy = dy / len, iz = dz / len;
+    const hit = game.map.raycast({ x: this.x, y: eyeY, z: this.z }, { x: ix, y: iy, z: iz }, dist, { skipDoors: true, noGround: true });
+    if (!hit.hit || !hit.collider || !hit.collider.piece || hit.collider.piece.dead) return null;
+    return { piece: hit.collider.piece, x: this.x + ix * hit.dist, y: eyeY + iy * hit.dist, z: this.z + iz * hit.dist, dist: hit.dist };
+  }
+
+  // Shoot or swing at a blocking player build. Returns true when an attack landed.
+  _attackPiece(game, piece, point, dist) {
+    if (!piece || piece.dead || !game.building) return false;
+    const w = this.weapon;
+    if (w.rocket) return false;
+    if (this.stunned > 0 || this.reactionT > 0 || this.reloading || this.reloadT > 0 || this.burstPause > 0 || this.shootT > 0) return false;
+    const eyeY = this.y + this.eyeY - this.crouchBlend * 0.2;
+    if (w.melee) {
+      if (dist > w.range + 0.7 || this.meleeCd > 0) return false;
+      this.meleeCd = 0.85; this.attackT = 0.3;
+      game.building.damagePiece(piece, w.dmg * this.dmgMult * 1.4, { from: this, attacker: this.name, team: this.team, weapon: w.name, point });
+      game.effects?.dust(point, 0, 1, 0, 0xb08a5c, 4);
+      game.audio?.playMeleeHit?.({ volume: 0.5 });
+      game.lastCombatT = game.time;
+      return true;
+    }
+    if (dist > w.range * 1.05) return false;
+    const wantYaw = Math.atan2(-(point.x - this.x), -(point.z - this.z));
+    const wantPitch = Math.atan2(point.y - eyeY, Math.max(0.01, dist));
+    if (Math.abs(angDiff(wantYaw, this.yaw)) > 0.3 || Math.abs(wantPitch - this.aimPitch) > 0.34) return false;
+    if (this.burstLeft <= 0) this.burstLeft = Math.round(rand(w.burst[0], w.burst[1]));
+    this.burstLeft--;
+    this.shootT = 60 / w.rpm * (w.key === 'shotgun' ? 1.15 : 1);
+    if (this.burstLeft <= 0) this.burstPause = w.key === 'shotgun' ? rand(1.0, 1.5) : rand(0.55, 0.95);
+    this.model.group.updateMatrixWorld(true);
+    this.model.muzzle.getWorldPosition(tmpV2);
+    const muzzle = { x: tmpV2.x, y: tmpV2.y, z: tmpV2.z };
+    const origin = { x: this.x, y: eyeY, z: this.z };
+    const dx = point.x - origin.x, dy = point.y - origin.y, dz = point.z - origin.z;
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    const dir = { x: dx / dl, y: dy / dl, z: dz / dl };
+    const end = { x: origin.x + dir.x * dist, y: origin.y + dir.y * dist, z: origin.z + dir.z * dist };
+    game.effects?.tracer(muzzle, end, 0xffb060, 0.9);
+    game.effects?.muzzleFlash(muzzle, 0xffb25a, 0.85);
+    game.building.damagePiece(piece, w.dmg * (w.pellets || 1) * 0.85 * this.dmgMult, { from: this, attacker: this.name, team: this.team, weapon: w.name, point: end });
+    game.effects?.dust(end, -dir.x, 0.3, -dir.z, 0x9aa2ad, 3);
+    const pl = game.player;
+    if (pl && game.audio) {
+      const ddx = this.x - pl.x, ddz = this.z - pl.z, d = Math.hypot(ddx, ddz);
+      const vol = clamp(1.05 - d / 55, 0.12, 1) * 0.75;
+      const rx = Math.cos(pl.yaw), rz = -Math.sin(pl.yaw);
+      const pan = clamp(((ddx * rx + ddz * rz) / Math.max(1, d)) * 0.85, -0.85, 0.85);
+      game.audio.playGunshot(w.sound, { volume: vol, pan, muffled: d > 26 });
+    }
+    game.lastCombatT = game.time;
+    return true;
   }
 
   _tryFire(game, target, dist) {
@@ -605,8 +675,12 @@ export class Bot {
     const pitchErr = Math.abs(wantPitch - this.aimPitch);
     const tol = this.boss ? 0.22 : 0.19;
     if (yawErr > tol || pitchErr > tol + 0.08) return;
-    // LOS double-check
-    if (game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y, tp.z)) return;
+    // LOS double-check: if a player build is in the way, shoot through it
+    if (game.map.rayBlocked(this.x, eyeY, this.z, tp.x, tp.y, tp.z)) {
+      const bp = this._findBlockingPiece(game, tp.x, tp.y, tp.z, w.range);
+      if (bp) this._attackPiece(game, bp.piece, bp, bp.dist);
+      return;
+    }
 
     if (this.burstLeft <= 0) {
       this.burstLeft = Math.round(rand(w.burst[0], w.burst[1]));

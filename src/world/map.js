@@ -38,6 +38,8 @@ export const DOORWAY_DEFS = [
 
 const GROUND_Y = 0;
 const EYE_LIMIT = 1.6;
+const NAV_RADIUS = 0.34;
+const NAV_BUILD_PAD = 0.16;
 
 function makeWorldBoxGeo(w, h, d, tile = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -115,6 +117,15 @@ export class GameMap {
     this.doorById = {};
     this.bounds = MAP.bounds;
     this.play = MAP.play;
+    // Spatial hash for collider queries (16 m cells). Keeps collision, vision and
+    // ray tests fast now that every outer-city collider stays active in this.colliders.
+    this._colCell = 16;
+    this._colCols = Math.ceil((this.bounds.maxX - this.bounds.minX) / this._colCell);
+    this._colRows = Math.ceil((this.bounds.maxZ - this.bounds.minZ) / this._colCell);
+    this._colMinX = this.bounds.minX; this._colMinZ = this.bounds.minZ;
+    this._colGrid = new Map();
+    this._colDirty = true;
+    this._colQ = 0;
     this.geoCache = new Map();
     this.fixtures = {};
     this.flickers = [];
@@ -383,6 +394,7 @@ export class GameMap {
       tag: opts.tag || 'prop', blocksNav: opts.blocksNav !== false, active: true, solid: opts.solid !== false,
     };
     this.colliders.push(c);
+    this._colDirty = true;
     return c;
   }
   addAABB(minX, maxX, minZ, maxZ, h, opts = {}) {
@@ -690,19 +702,69 @@ export class GameMap {
     return { pushX: 0, pushZ: df + r };
   }
 
+  // -------------------------------------------------------------------------
+  // Collider spatial hash
+  // -------------------------------------------------------------------------
+  markCollidersDirty() { this._colDirty = true; }
+
+  _ensureColliderGrid() {
+    if (!this._colDirty) return;
+    this._colDirty = false;
+    const grid = this._colGrid; grid.clear();
+    const cell = this._colCell, minX = this._colMinX, minZ = this._colMinZ, cols = this._colCols, rows = this._colRows;
+    for (const c of this.colliders) {
+      if (!c || c.maxX < c.minX || c.maxZ < c.minZ) continue;
+      const x0 = clamp(Math.floor((c.minX - minX) / cell), 0, cols - 1);
+      const x1 = clamp(Math.floor((c.maxX - minX) / cell), 0, cols - 1);
+      const z0 = clamp(Math.floor((c.minZ - minZ) / cell), 0, rows - 1);
+      const z1 = clamp(Math.floor((c.maxZ - minZ) / cell), 0, rows - 1);
+      for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+        const k = cz * cols + cx;
+        let arr = grid.get(k);
+        if (!arr) { arr = []; grid.set(k, arr); }
+        arr.push(c);
+      }
+    }
+  }
+
+  // Calls fn for each collider whose AABB overlaps the query box. Stops early if fn returns true.
+  eachColliderNear(minX, maxX, minZ, maxZ, fn) {
+    if (minX > maxX) { const t = minX; minX = maxX; maxX = t; }
+    if (minZ > maxZ) { const t = minZ; minZ = maxZ; maxZ = t; }
+    this._ensureColliderGrid();
+    const cell = this._colCell, cols = this._colCols, rows = this._colRows;
+    const x0 = clamp(Math.floor((minX - this._colMinX) / cell), 0, cols - 1);
+    const x1 = clamp(Math.floor((maxX - this._colMinX) / cell), 0, cols - 1);
+    const z0 = clamp(Math.floor((minZ - this._colMinZ) / cell), 0, rows - 1);
+    const z1 = clamp(Math.floor((maxZ - this._colMinZ) / cell), 0, rows - 1);
+    const q = ++this._colQ;
+    for (let cz = z0; cz <= z1; cz++) for (let cx = x0; cx <= x1; cx++) {
+      const arr = this._colGrid.get(cz * cols + cx);
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const c = arr[i];
+        if (c._q === q) continue;
+        c._q = q;
+        if (c.maxX < minX || c.minX > maxX || c.maxZ < minZ || c.minZ > maxZ) continue;
+        if (fn(c) === true) return true;
+      }
+    }
+    return false;
+  }
+
   // feetY-aware horizontal collision: floors and ramps are walked on, not walked into;
   // upper-storey walls are ignored while you are on the ground below them.
   resolveCircle(pos, radius, feetY = 0) {
     const fy = feetY || 0;
     for (let iter = 0; iter < 2; iter++) {
-      for (const c of this.colliders) {
-        if (!c.active || !c.solid) continue;
-        if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') continue;
-        if (c.minY > fy + 1.25) continue;
-        if (c.maxY <= fy + 0.35) continue;
+      this.eachColliderNear(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => {
+        if (!c.active || !c.solid) return;
+        if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') return;
+        if (c.minY > fy + 1.25) return;
+        if (c.maxY <= fy + 0.35) return;
         const res = this.circleVsAABB(pos.x, pos.z, radius, c);
         if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
-      }
+      });
       for (const d of this.doors) {
         if (!d.collider.active) continue;
         if (d.collider.minY > fy + 1.25) continue;
@@ -717,13 +779,14 @@ export class GameMap {
 
   isBlocked(x, z, radius = 0.35, feetY = 0) {
     const fy = feetY || 0;
-    for (const c of this.colliders) {
-      if (!c.active || !c.solid) continue;
-      if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') continue;
-      if (c.minY > fy + 1.25) continue;
-      if (c.maxY <= fy + 0.35) continue;
+    const hit = this.eachColliderNear(x - radius, x + radius, z - radius, z + radius, (c) => {
+      if (!c.active || !c.solid) return;
+      if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') return;
+      if (c.minY > fy + 1.25) return;
+      if (c.maxY <= fy + 0.35) return;
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
-    }
+    });
+    if (hit) return true;
     for (const d of this.doors) {
       if (!d.collider.active) continue;
       const c = d.collider;
@@ -737,8 +800,8 @@ export class GameMap {
   floorHeightAt(x, z, feetY = 0, stepUp = 0.55) {
     let best = 0;
     const limit = feetY + stepUp;
-    for (const c of this.colliders) {
-      if (!c.active || !c.walkable) continue;
+    this.eachColliderNear(x - 2.2, x + 2.2, z - 2.2, z + 2.2, (c) => {
+      if (!c.active || !c.walkable) return;
       let top = -Infinity;
       if (c.ramp) {
         const r = c.ramp;
@@ -750,22 +813,23 @@ export class GameMap {
           top = r.y + k * 3.0;
         }
       } else {
-        if (x < c.minX - 0.22 || x > c.maxX + 0.22 || z < c.minZ - 0.22 || z > c.maxZ + 0.22) continue;
+        if (x < c.minX - 0.22 || x > c.maxX + 0.22 || z < c.minZ - 0.22 || z > c.maxZ + 0.22) return;
         top = c.maxY;
       }
       if (top <= limit && top > best) best = top;
-    }
+    });
     return best;
   }
   // True if any solid building piece or prop sits inside the box (used for build validation).
   boxBlocked(minX, maxX, minZ, maxZ, minY, maxY) {
-    for (const c of this.colliders) {
-      if (!c.active || !c.solid) continue;
-      if (c.tag === 'ramp' || c.pieceType === 'floor') continue;
-      if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) continue;
-      if (c.maxY <= minY + 0.05 || c.minY >= maxY - 0.05) continue;
+    const hit = this.eachColliderNear(minX, maxX, minZ, maxZ, (c) => {
+      if (!c.active || !c.solid) return;
+      if (c.tag === 'ramp' || c.pieceType === 'floor') return;
+      if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) return;
+      if (c.maxY <= minY + 0.05 || c.minY >= maxY - 0.05) return;
       return true;
-    }
+    });
+    if (hit) return true;
     for (const d of this.doors) {
       const c = d.collider; if (!c.active) continue;
       if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) continue;
@@ -792,7 +856,8 @@ export class GameMap {
         bestT = r.t; hit = true; nx = r.nx; ny = r.ny; nz = r.nz; tag = c.tag; collider = c;
       }
     };
-    for (const c of this.colliders) check(c);
+    const ex = ox + dx * maxDist, ez = oz + dz * maxDist;
+    this.eachColliderNear(Math.min(ox, ex) - 0.05, Math.max(ox, ex) + 0.05, Math.min(oz, ez) - 0.05, Math.max(oz, ez) + 0.05, check);
     if (!skipDoors) for (const d of this.doors) check(d.collider);
     return { hit, dist: bestT, nx, ny, nz, tag, collider };
   }
@@ -803,11 +868,12 @@ export class GameMap {
     const len = Math.hypot(dx, dy, dz);
     if (len < 1e-5) return false;
     const ix = dx / len, iy = dy / len, iz = dz / len;
-    for (const c of this.colliders) {
-      if (!c.active || !c.solid) continue;
+    const hit = this.eachColliderNear(Math.min(ax, bx) - 0.05, Math.max(ax, bx) + 0.05, Math.min(az, bz) - 0.05, Math.max(az, bz) + 0.05, (c) => {
+      if (!c.active || !c.solid) return;
       const r = rayAABB(ax, ay, az, ix, iy, iz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, len - 0.08);
       if (r && r.t > 0.02 && r.t < len - 0.08) return true;
-    }
+    });
+    if (hit) return true;
     for (const d of this.doors) {
       if (!d.collider.active) continue;
       const c = d.collider;
@@ -828,7 +894,7 @@ export class GameMap {
     const cols = Math.round((this.bounds.maxX - this.bounds.minX) / cell);
     const rows = Math.round((this.bounds.maxZ - this.bounds.minZ) / cell);
     const blocked = new Uint8Array(cols * rows);
-    const R = 0.34;
+    const R = NAV_RADIUS;
     const inX = (x) => Math.floor((x - minX) / cell), inZ = (z) => Math.floor((z - minZ) / cell);
     // Mark out-of-bounds cells.
     for (let cz = 0; cz < rows; cz++) {
@@ -840,26 +906,62 @@ export class GameMap {
     }
     const raster = (c) => {
       if (!c.blocksNav || !c.active || c.solid === false || c.minY > EYE_LIMIT) return;
-      const x0 = Math.max(0, inX(c.minX - R - 0.02)), x1 = Math.min(cols - 1, inX(c.maxX + R + 0.02));
-      const z0 = Math.max(0, inZ(c.minZ - R - 0.02)), z1 = Math.min(rows - 1, inZ(c.maxZ + R + 0.02));
+      // Thin player walls sit on grid lines between nav cells; pad them so their cells block.
+      const ex = c.piece ? NAV_BUILD_PAD : 0;
+      const x0 = Math.max(0, inX(c.minX - R - ex - 0.02)), x1 = Math.min(cols - 1, inX(c.maxX + R + ex + 0.02));
+      const z0 = Math.max(0, inZ(c.minZ - R - ex - 0.02)), z1 = Math.min(rows - 1, inZ(c.maxZ + R + ex + 0.02));
       for (let cz = z0; cz <= z1; cz++) {
         const z = minZ + (cz + 0.5) * cell;
         for (let cx = x0; cx <= x1; cx++) {
           if (blocked[cz * cols + cx]) continue;
           const x = minX + (cx + 0.5) * cell;
-          const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+          const px = clamp(x, c.minX - ex, c.maxX + ex), pz = clamp(z, c.minZ - ex, c.maxZ + ex);
           const ddx = x - px, ddz = z - pz;
           if (ddx * ddx + ddz * ddz < R * R) blocked[cz * cols + cx] = 1;
         }
       }
     };
     for (const c of this.colliders) raster(c);
-    if (this.chunkManager) for (const c of this.chunkManager.navColliders()) raster(c);
     this.nav = {
       cell, minX, minZ, cols, rows, blocked,
       g: new Float32Array(cols * rows), f: new Float32Array(cols * rows), parent: new Int32Array(cols * rows),
       stamp: new Uint32Array(cols * rows), closed: new Uint32Array(cols * rows), openStamp: new Uint32Array(cols * rows), searchId: 0,
     };
+  }
+
+  // Recompute the blocked state of the nav cells touched by a small world box.
+  // Called when a build piece is placed, edited or destroyed, or a harvest node changes state.
+  updateNavRegion(minX, maxX, minZ, maxZ) {
+    const n = this.nav;
+    if (!n) return;
+    const R = NAV_RADIUS, cell = n.cell, cols = n.cols, rows = n.rows, pad = R + NAV_BUILD_PAD + 0.02;
+    const x0 = Math.max(0, Math.floor((minX - pad - n.minX) / cell));
+    const x1 = Math.min(cols - 1, Math.floor((maxX + pad - n.minX) / cell));
+    const z0 = Math.max(0, Math.floor((minZ - pad - n.minZ) / cell));
+    const z1 = Math.min(rows - 1, Math.floor((maxZ + pad - n.minZ) / cell));
+    if (x0 > x1 || z0 > z1) return;
+    const cands = [];
+    this.eachColliderNear(minX - pad, maxX + pad, minZ - pad, maxZ + pad, (c) => {
+      if (c.blocksNav && c.active && c.solid !== false && (c.minY || 0) <= EYE_LIMIT) cands.push(c);
+    });
+    for (let cz = z0; cz <= z1; cz++) {
+      const z = n.minZ + (cz + 0.5) * cell;
+      for (let cx = x0; cx <= x1; cx++) {
+        const x = n.minX + (cx + 0.5) * cell;
+        let blocked = 0;
+        if (x < this.play.minX + 0.25 || x > this.play.maxX - 0.25 || z < this.play.minZ + 0.25 || z > this.play.maxZ - 0.25) blocked = 1;
+        else {
+          for (let i = 0; i < cands.length; i++) {
+            const c = cands[i];
+            const ex = c.piece ? NAV_BUILD_PAD : 0;
+            const px = clamp(x, c.minX - ex, c.maxX + ex), pz = clamp(z, c.minZ - ex, c.maxZ + ex);
+            const dx = x - px, dz = z - pz;
+            if (dx * dx + dz * dz < R * R) { blocked = 1; break; }
+          }
+        }
+        n.blocked[cz * cols + cx] = blocked;
+      }
+    }
   }
 
   navIndex(cx, cz) { return cz * this.nav.cols + cx; }
@@ -1015,12 +1117,11 @@ export class GameMap {
   }
   isBlockedForSpawn(x, z, radius) {
     if (x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius) return true;
-    for (const c of this.colliders) {
-      if (!c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+    return this.eachColliderNear(x - radius, x + radius, z - radius, z + radius, (c) => {
+      if (!c.active || !c.solid || c.minY > EYE_LIMIT) return;
       const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
       if ((x - px) ** 2 + (z - pz) ** 2 < radius * radius) return true;
-    }
-    return false;
+    });
   }
 
   randomPointNear(x, z, radius) {

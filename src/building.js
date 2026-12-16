@@ -203,12 +203,15 @@ export class BuildSystem {
   clearPieces() {
     if (this.pieces.size) {
       const cols = new Set();
+      const all = [];
       for (const p of this.pieces.values()) {
-        for (const c of p.colliders) cols.add(c);
+        for (const c of p.colliders) { cols.add(c); all.push(c); }
         if (p.mesh && p.mesh.parent) p.mesh.parent.remove(p.mesh);
       }
       this.map.colliders = this.map.colliders.filter((c) => !cols.has(c));
       this.pieces.clear();
+      this.map.markCollidersDirty?.();
+      this._navUpdate(all);
     }
     this._hideGhost();
   }
@@ -283,9 +286,19 @@ export class BuildSystem {
     return first;
   }
 
+  _navUpdate(cols) {
+    if (!cols || !cols.length || !this.map.updateNavRegion) return;
+    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const c of cols) {
+      if (c.minX < minX) minX = c.minX; if (c.maxX > maxX) maxX = c.maxX;
+      if (c.minZ < minZ) minZ = c.minZ; if (c.maxZ > maxZ) maxZ = c.maxZ;
+    }
+    if (minX <= maxX && minZ <= maxZ) this.map.updateNavRegion(minX, maxX, minZ, maxZ);
+  }
+
   _collidersForSpec(s) {
     const y = s.y, T = 0.1;
-    const base = { active: true, solid: true, blocksNav: false, tag: 'build' };
+    const base = { active: true, solid: true, blocksNav: true, tag: 'build' };
     if (s.type === 'wall') {
       const x = s.cx, z = s.cz;
       const rect = (a0, a1, b0, b1, y0, y1) => {
@@ -297,11 +310,11 @@ export class BuildSystem {
       return [rect(-1.95, -0.65, 0, 0, 0, 3.0), rect(0.65, 1.95, 0, 0, 0, 3.0), rect(-0.65, 0.65, 0, 0, 2.35, 3.0)];
     }
     if (s.type === 'floor') {
-      return [{ ...base, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y - 0.02, maxY: y + 0.12, pieceType: 'floor', walkable: true }];
+      return [{ ...base, blocksNav: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y - 0.02, maxY: y + 0.12, pieceType: 'floor', walkable: true }];
     }
     if (s.type === 'stairs') {
       const dx = Math.sin(s.rotY), dz = Math.cos(s.rotY);
-      return [{ ...base, solid: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y, maxY: y + 3.0, tag: 'ramp', pieceType: 'stairs', walkable: true, ramp: { cx: s.cx, cz: s.cz, dx, dz, halfW: 1.75, len: 3.8, y } }];
+      return [{ ...base, solid: false, blocksNav: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y, maxY: y + 3.0, tag: 'ramp', pieceType: 'stairs', walkable: true, ramp: { cx: s.cx, cz: s.cz, dx, dz, halfW: 1.75, len: 3.8, y } }];
     }
     return [{ ...base, minX: s.cx - 1.9, maxX: s.cx + 1.9, minZ: s.cz - 1.9, maxZ: s.cz + 1.9, minY: s.y, maxY: s.y + 1.3, pieceType: 'roof' }];
   }
@@ -388,12 +401,14 @@ export class BuildSystem {
       material: this.material, hp: matDef.hp, maxHp: matDef.hp, mesh, colliders: [], collider: null, dead: false, hitT: 0,
     };
     for (const c of this._collidersForSpec(s)) {
-      const col = { ...c, active: true, solid: c.solid !== false, blocksNav: false, piece, __owner: 'build' };
+      const col = { ...c, active: true, solid: c.solid !== false, blocksNav: c.blocksNav !== false, piece, __owner: 'build' };
       piece.colliders.push(col);
       this.map.colliders.push(col);
     }
     piece.collider = piece.colliders[0];
     this.pieces.set(piece.key, piece);
+    this.map.markCollidersDirty?.();
+    this._navUpdate(piece.colliders);
     this.counts[matDef.id] -= BUILD_COST;
     this.game.audio?.playMeleeSwing?.({ volume: 0.22 });
     return true;
@@ -411,14 +426,17 @@ export class BuildSystem {
 
   _setWallState(piece, state) {
     if (!piece || piece.dead || piece.type !== 'wall') return;
-    const old = new Set(piece.colliders);
+    const oldCols = piece.colliders.slice();
+    const old = new Set(oldCols);
     this.map.colliders = this.map.colliders.filter((c) => !old.has(c));
     piece.state = state;
     piece.mesh.geometry = this._pieceGeo('wall', piece.axis, state);
     const defs = this._collidersForSpec({ type: 'wall', state, axis: piece.axis, cx: piece.cx, cz: piece.cz, y: piece.y });
-    piece.colliders = defs.map((c) => ({ ...c, active: true, solid: true, blocksNav: false, piece }));
+    piece.colliders = defs.map((c) => ({ ...c, active: true, solid: true, blocksNav: c.blocksNav !== false, piece }));
     for (const c of piece.colliders) this.map.colliders.push(c);
     piece.collider = piece.colliders[0];
+    this.map.markCollidersDirty?.();
+    this._navUpdate(oldCols.concat(piece.colliders));
   }
 
   _editAimed(cycle, resetOnly = false) {
@@ -465,10 +483,13 @@ export class BuildSystem {
   destroyPiece(piece, info = {}) {
     if (!piece || piece.dead) return;
     piece.dead = true;
-    const old = new Set(piece.colliders);
+    const oldCols = piece.colliders;
+    const old = new Set(oldCols);
     this.map.colliders = this.map.colliders.filter((c) => !old.has(c));
     if (piece.mesh && piece.mesh.parent) piece.mesh.parent.remove(piece.mesh);
     this.pieces.delete(piece.key);
+    this.map.markCollidersDirty?.();
+    this._navUpdate(oldCols);
     const pt = info.point || { x: piece.cx, y: piece.y + 1.3, z: piece.cz };
     const col = piece.material === 0 ? 0xb08a5c : piece.material === 1 ? 0xb07a68 : 0x9aa6b2;
     this.game.effects?.dust(pt, 0, 1, 0, col, 10);

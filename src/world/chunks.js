@@ -120,6 +120,9 @@ export class ChunkManager {
     this.coreVisible = true;
     // Harvestable resources inside the core precinct so building can start near spawn.
     this._addCoreHarvestables();
+    // Every outer static collider and harvest-node collider stays active for the whole
+    // match, so bots, vehicles and bullets respect outer buildings even when unloaded.
+    this._addOuterColliders();
   }
 
   _addCoreHarvestables() {
@@ -177,6 +180,29 @@ export class ChunkManager {
       map.colliders.push(col);
       this.coreNodes.push(node);
     }
+    this.map.markCollidersDirty?.();
+  }
+
+  _addOuterColliders() {
+    for (const [id, plan] of this.plans) {
+      const list = [];
+      for (const pc of plan.colliders) {
+        const c = { ...pc, active: true, solid: pc.solid !== false, blocksNav: pc.blocksNav !== false, __owner: id, __outer: true };
+        list.push(c);
+        this.map.colliders.push(c);
+      }
+      for (const h of plan.harvestables) {
+        const col = {
+          minX: h.x - h.hx, maxX: h.x + h.hx, minZ: h.z - h.hz, maxZ: h.z + h.hz, minY: 0, maxY: h.h,
+          tag: 'resource', active: true, solid: true, blocksNav: true, __owner: id, __outer: true,
+        };
+        h._col = col;
+        list.push(col);
+        this.map.colliders.push(col);
+      }
+      plan.runtimeColliders = list;
+    }
+    this.map.markCollidersDirty?.();
   }
 
   _initMaterials() {
@@ -326,26 +352,6 @@ export class ChunkManager {
     }
   }
 
-  // Colliders used by the navigation grid so bots can path across the full city
-  // without the outer chunks being loaded.
-  navColliders() {
-    if (this._navColliders) return this._navColliders;
-    const out = [];
-    for (const plan of this.plans.values()) {
-      for (const c of plan.colliders) {
-        if (c.solid === false || c.blocksNav === false) continue;
-        if ((c.minY || 0) > 1.6) continue;
-        if (c.maxX < c.minX || c.maxZ < c.minZ) continue;
-        out.push(c);
-      }
-      for (const h of plan.harvestables) {
-        out.push({ minX: h.x - h.hx, maxX: h.x + h.hx, minZ: h.z - h.hz, maxZ: h.z + h.hz, minY: 0, maxY: h.h, tag: 'resource' });
-      }
-    }
-    this._navColliders = out;
-    return out;
-  }
-
   _viewCells(px, pz) {
     const p = this.cellOf(px, pz);
     const out = [];
@@ -476,36 +482,29 @@ export class ChunkManager {
       group.add(sp); beacons.push({ sp, sm, base: g.o || 0.4, phase: (g.x + g.z) * 0.13 });
     }
     this.root.add(group);
-    // Runtime colliders for static plan geometry.
-    const colliders = [];
-    for (const pc of plan.colliders) {
-      const c = { ...pc, active: true, solid: pc.solid !== false, blocksNav: pc.blocksNav !== false, __owner: id };
-      colliders.push(c);
-      this.map.colliders.push(c);
-    }
+    // Static colliders and harvest-node colliders are permanent in map.colliders
+    // (built once in _addOuterColliders), so bots and vehicles collide with outer
+    // buildings even while this chunk's meshes are unloaded.
+    const colliders = plan.runtimeColliders || [];
     // Harvestable resource nodes.
     const nodes = [];
     for (const h of plan.harvestables) {
       const def = HARVEST_TYPES[h.type];
       const geo = this.harvestGeo[h.type];
       if (!def || !geo) continue;
+      const col = h._col;
+      if (col) col.active = true;
       const mesh = new THREE.Mesh(geo, this.harvestMats[h.type]);
       mesh.position.set(h.x, 0.04, h.z); mesh.rotation.y = h.ry || 0; mesh.scale.setScalar(h.s || 1);
       mesh.matrixAutoUpdate = true;
       group.add(mesh);
-      const col = {
-        minX: h.x - h.hx, maxX: h.x + h.hx, minZ: h.z - h.hz, maxZ: h.z + h.hz, minY: 0, maxY: h.h,
-        tag: 'resource', active: true, solid: true, blocksNav: true, __owner: id,
-      };
       const node = {
         type: h.type, def, name: def.name, resource: def.resource, hp: def.hp, maxHp: def.hp,
         gain: def.gain, bonus: def.bonus, x: h.x, z: h.z, y: 0, h: h.h,
         mesh, collider: col, chunkId: id, dead: false, hitT: 0, baseScale: h.s || 1, baseRy: h.ry || 0,
       };
-      col.node = node;
+      if (col) col.node = node;
       nodes.push(node);
-      colliders.push(col);
-      this.map.colliders.push(col);
     }
     const chunk = { ix, iz, id, plan, group, colliders, nodes, beacons };
     this.loaded.set(id, chunk);
@@ -523,33 +522,35 @@ export class ChunkManager {
     const chunk = this.loaded.get(id);
     if (!chunk) return;
     const t0 = performance.now();
-    const set = new Set(chunk.colliders);
-    this.map.colliders = this.map.colliders.filter((c) => !set.has(c));
     this.root.remove(chunk.group);
     chunk.group.traverse((o) => {
       if (o.isMesh && o.geometry && o.userData.disposeGeo) o.geometry.dispose();
       else if (o.isMesh && o.geometry && o.name.startsWith('c-')) o.geometry.dispose();
     });
     for (const b of chunk.beacons) { b.sm.dispose(); }
-    for (const n of chunk.nodes) { n.dead = true; n.mesh = null; }
-    chunk.colliders.length = 0; chunk.nodes.length = 0;
+    for (const n of chunk.nodes) {
+      // Harvested nodes come back when their chunk reloads; re-block their nav cells.
+      if (n.collider && !n.collider.active) {
+        n.collider.active = true;
+        this.map.updateNavRegion?.(n.collider.minX, n.collider.maxX, n.collider.minZ, n.collider.maxZ);
+      }
+      n.dead = true; n.mesh = null;
+    }
+    chunk.colliders = []; chunk.nodes.length = 0;
     this.loaded.delete(id);
     this.stats.unloads++;
     this.stats.draws = Math.max(0, this.stats.draws - chunk.group.children.length);
     this.stats.lastUnloadMs = performance.now() - t0;
   }
 
-  // Remove a destroyed harvestable node's collider and mesh (chunk stays loaded).
+  // Remove a destroyed harvestable node's mesh and disable its collider (chunk stays loaded).
   destroyNode(node) {
     if (!node || node.dead) return;
     node.dead = true;
-    const chunk = this.loaded.get(node.chunkId);
     if (node.mesh && node.mesh.parent) node.mesh.parent.remove(node.mesh);
     if (node.collider) {
       node.collider.active = false;
-      const set = new Set([node.collider]);
-      this.map.colliders = this.map.colliders.filter((c) => !set.has(c));
-      if (chunk) chunk.colliders = chunk.colliders.filter((c) => c !== node.collider);
+      this.map.updateNavRegion?.(node.collider.minX, node.collider.maxX, node.collider.minZ, node.collider.maxZ);
     }
     node.mesh = null;
   }
