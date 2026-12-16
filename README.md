@@ -31,6 +31,7 @@ On touch: the left stick drives, dragging the right side of the screen aims, **F
 - Android 7.0+ with WebGL 3.0. Portrait and landscape both work.
 - Single-player modes work offline. Online rooms need a relay: run `node server.js` on a PC and enter `ws://<PC-IP>:3001/ws` under **Online → Relay Server** in the app.
 - The hardware Back button pauses/resumes during play and steps back through menus.
+- APKs from this build onward use one stable signing key and a rising version code, so new builds install over the old app as updates without uninstalling. An older APK signed with the previous per-build key needs one uninstall.
 
 ## Web development
 ```bash
@@ -41,4 +42,6 @@ node server.js     # production web server + WebSocket relay on /ws
 ```
 
 ## APK build
-The workflow in `.github/workflows/android.yml` runs on `ubuntu-latest`: it builds the web app, creates the Capacitor Android project, applies `android-overrides/`, generates icons and splash screens with `tools/gen_icons.py`, builds a release APK, signs it, uploads an artifact and updates the `v1.0.0` GitHub Release.
+The workflow in `.github/workflows/android.yml` runs on `ubuntu-latest`: it builds the web app, creates the Capacitor Android project, applies `android-overrides/`, generates icons and splash screens with `tools/gen_icons.py`, sets a rising Android version code from the workflow run number, builds a release APK, signs it with the stable release key, uploads an artifact and updates the `v1.0.0` GitHub Release.
+
+The signing key is stored in the GitHub Actions repository secrets `ANDROID_KEYSTORE_BASE64` (Base64 PKCS#12 keystore, alias `nightwatch`) and `ANDROID_KEYSTORE_PASSWORD`. Keep those secrets unchanged so installed copies can update in place. The workflow checks the signing certificate fingerprint against the expected release certificate and fails if the key changes.
