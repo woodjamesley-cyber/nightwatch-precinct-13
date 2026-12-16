@@ -2,7 +2,8 @@
 import { buildFacade, buildPlaza } from './props_facade.js';
 import { buildInteriorsSouth } from './props_inside.js';
 import { buildInteriorsNorth } from './props_north.js';
-import { buildRearAlley, buildWestAlley, buildEastAlley, buildPerimeter, buildBackdrop } from './props_streets.js';
+import { buildRearAlley, buildWestAlley, buildEastAlley } from './props_streets.js';
+import { buildCity } from './city.js';
 import { setupLighting } from './lighting.js';
 
 export { setupLighting };
@@ -15,8 +16,8 @@ export function populateMap(m) {
   buildRearAlley(m);
   buildWestAlley(m);
   buildEastAlley(m);
-  buildPerimeter(m);
-  buildBackdrop(m);
+  // The old perimeter fence and backdrop skyline are replaced by the full city build.
+  buildCity(m);
   // Extra pickup spots inside the precinct
   m.pickupSpawns.push(
     { x: -5.8, z: 4.4, y: 0.9, type: 'med' },      // lobby, near bulletin board

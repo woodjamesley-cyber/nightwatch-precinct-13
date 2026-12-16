@@ -14,7 +14,8 @@ import { Effects } from './effects.js';
 import { ViewModel } from './viewmodel.js';
 import { Player } from './player.js';
 import { Bot } from './ai.js';
-import { TdmMode, CampaignMode, SiegeMode, TutorialMode } from './modes.js';
+import { TdmMode, CampaignMode, SiegeMode, TutorialMode, FullAssaultMode } from './modes.js';
+import { VehicleManager } from './vehicles.js';
 import { UI } from './ui.js';
 import { Benchmark } from './benchmark.js';
 import { OnlineClient } from './online.js';
@@ -44,8 +45,8 @@ export class Game {
     this.renderer.shadowMap.enabled = false;
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0a1018);
-    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.013);
-    this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 180);
+    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.0072);
+    this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 270);
     this.camera.rotation.order = 'YXZ';
     this.textures = createWorldTextures(this.renderer);
     this.map = new GameMap(this.scene, this.textures);
@@ -55,6 +56,7 @@ export class Game {
     this.audio = new AudioEngine(this.settings.audio);
     this.input = new Input(canvas, this.settings);
     this.player = new Player(this);
+    this.vehicles = new VehicleManager(this);
     this.rank = this._rankObj || this.rank;
     this.pickups = this._buildPickups();
 
@@ -107,7 +109,8 @@ export class Game {
     requestAnimationFrame(this._loop);
     this.debug = {
       startTutorial: () => this.startTutorial(),
-      startCampaign: (i) => this.startCampaign(i), startTdm: (o) => this.startTdm(o), startSiege: (o) => this.startSiege(o),
+      startCampaign: (i) => this.startCampaign(i), startTdm: (o) => this.startTdm(o), startSiege: (o) => this.startSiege(o), startAssault: (o) => this.startAssault(o),
+      killEnemyTeam: () => { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) { b.spawnProtect = 0; b.takeDamage(9999, { attacker: 'player', team: 'alpha', from: this.player, weapon: 'DEBUG' }); } },
       giveXp: (n) => { this.profile.xp += n; this.rank = getRankSafe(this.profile.xp); this.saveProfile(); this.ui.showScreen(this.ui.screen); },
       unlockAll: () => { this.profile.xp = 20000; this.rank = getRankSafe(this.profile.xp); this.saveProfile(); },
       winWave: () => { if (this.mode?.id === 'siege') { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) b.takeDamage(9999, { attacker: 'debug', team: 'alpha' }); } },
@@ -467,6 +470,10 @@ export class Game {
     this.lastModeConfig = { type: 'siege', opts };
     this._startMode(new SiegeMode(opts));
   }
+  startAssault(opts = {}) {
+    this.lastModeConfig = { type: 'assault', opts };
+    this._startMode(new FullAssaultMode(opts));
+  }
   _startMode(mode) {
     if (this.mode) this.cleanupMode();
     if (this.audio.ctx && this.audio.ctx.state === 'suspended') this.audio.unlock();
@@ -499,6 +506,8 @@ export class Game {
       this.ui.hud.banner('TEAM DEATHMATCH', `FIRST TO ${mode.scoreTarget} — ALPHA VS BRAVO`, 3.2);
     } else if (mode.id === 'siege') {
       this.ui.hud.banner('NIGHT SIEGE', 'Hold the precinct. They are coming from every alley.', 3.4);
+    } else if (mode.id === 'assault') {
+      this.ui.hud.banner('FULL ASSAULT', `CAPTURE THE CITY — FIRST TO ${mode.scoreTarget} // ${mode.allyCount + 1} V ${mode.enemyCount}`, 3.6);
     }
     mode.setup(this);
     this.footage.duration = 0;
@@ -508,6 +517,7 @@ export class Game {
     this._pauseGuard = performance.now() + 350;
   }
   cleanupMode() {
+    this.vehicles?.reset();
     this.clearBots();
     this.effects.clear();
     this.player._clearNades?.();
@@ -554,6 +564,7 @@ export class Game {
     else if (c.type === 'campaign') this.startCampaign(c.index);
     else if (c.type === 'tdm') this.startTdm(c.opts);
     else if (c.type === 'siege') this.startSiege(c.opts);
+    else if (c.type === 'assault') this.startAssault(c.opts);
   }
   abortToMenu(screen = 'home') {
     if (this.state === 'menu' && this.ui.screen === screen) return;
@@ -622,6 +633,12 @@ export class Game {
       if (cleared > 0) items.push({ label: `Waves cleared ×${cleared}`, amount: Math.round(cleared * 45 * mult) });
       if (kills > 0) items.push({ label: `Hostiles put down ×${kills}`, amount: Math.round(kills * 10 * mult) });
       p.stats.siegeBestWave = Math.max(p.stats.siegeBestWave || 0, cleared);
+    } else if (modeKind === 'assault') {
+      const mult = diff.xpMult;
+      if (kills > 0) items.push({ label: `Eliminations ×${kills}`, amount: Math.round(kills * 12 * mult) });
+      if (headshots > 0) items.push({ label: `Headshots ×${headshots}`, amount: Math.round(headshots * 4 * mult) });
+      if ((payload.captures || 0) > 0) items.push({ label: `Flags captured ×${payload.captures}`, amount: Math.round(payload.captures * 25 * mult) });
+      items.push({ label: payload.result === 'victory' ? 'Full Assault victory bonus' : payload.result === 'draw' ? 'Full Assault draw bonus' : 'Full Assault deployment', amount: Math.round((payload.result === 'victory' ? 300 : payload.result === 'draw' ? 150 : 90) * mult) });
     } else {
       // online variants
       const mult = diff.xpMult;
@@ -651,20 +668,21 @@ export class Game {
       { label: 'TIME IN ACTION', value: fmtT(timePlayed), sub: `DIFFICULTY ${diff.name}` },
     ];
     if (modeKind === 'tdm' || modeKind === 'online_tdm') stats.unshift({ label: 'FINAL SCORE', value: `${payload.score?.alpha ?? 0} — ${payload.score?.bravo ?? 0}`, sub: `TARGET ${payload.target || 45}` });
+    if (modeKind === 'assault') stats.unshift({ label: 'FINAL SCORE', value: `${payload.score?.alpha ?? 0} — ${payload.score?.bravo ?? 0}`, sub: `TARGET ${payload.target || 450} · FLAGS CAPTURED ${payload.captures || 0}` });
     if (modeKind === 'siege' || modeKind === 'online_coop') stats.unshift({ label: 'WAVES CLEARED', value: String(payload.wavesCleared || 0), sub: `ELIMINATIONS ${kills}` });
     if (modeKind === 'campaign') stats.unshift({ label: payload.missionIndex !== undefined ? `MISSION ${CAMPAIGN[payload.missionIndex]?.code}` : 'MISSION', value: (payload.result === 'victory' ? 'COMPLETE' : 'FAILED'), sub: CAMPAIGN[payload.missionIndex]?.name || '' });
     if (modeKind === 'tutorial') stats.unshift({ label: 'FIELD TRAINING', value: 'COMPLETE', sub: 'BASICS CERTIFIED' });
-    const modeNames = { tutorial: 'FIELD TRAINING', campaign: payload.modeName, tdm: 'TEAM DEATHMATCH', siege: 'NIGHT SIEGE', online_tdm: 'ONLINE PVP — TEAM DEATHMATCH', online_coop: 'ONLINE CO-OP — NIGHT SIEGE' };
-    const changeScreen = modeKind === 'campaign' ? 'campaign' : modeKind === 'tutorial' ? 'campaign' : (modeKind === 'tdm' || modeKind === 'siege') ? 'freeplay' : 'online';
+    const modeNames = { tutorial: 'FIELD TRAINING', campaign: payload.modeName, tdm: 'TEAM DEATHMATCH', siege: 'NIGHT SIEGE', assault: 'FULL ASSAULT', online_tdm: 'ONLINE PVP — TEAM DEATHMATCH', online_coop: 'ONLINE CO-OP — NIGHT SIEGE' };
+    const changeScreen = modeKind === 'campaign' ? 'campaign' : modeKind === 'tutorial' ? 'campaign' : (modeKind === 'tdm' || modeKind === 'siege' || modeKind === 'assault') ? 'freeplay' : 'online';
     return {
       result: payload.result, modeName: modeNames[modeKind] || payload.modeName || 'SIMULATION', missionCode: payload.missionIndex !== undefined ? CAMPAIGN[payload.missionIndex]?.code : null,
       duration: timePlayed, stats,
       xp: { gained, items, beforeXp: oldXp, afterXp: p.xp, rankBefore: oldRank, rankAfter: newRank, leveledUp: newRank.rank > oldRank.rank },
       unlocks,
       footage: { frames: this.footage.frames.slice(), events: this.footage.events.slice(), duration: timePlayed },
-      canRetry: modeKind === 'tutorial' || modeKind === 'campaign' || modeKind === 'tdm' || modeKind === 'siege',
-      retryLabel: modeKind === 'tutorial' ? 'REPLAY TRAINING' : modeKind === 'campaign' ? 'RETRY MISSION' : modeKind === 'tdm' ? 'REMATCH' : 'REDEPLOY',
-      changeLabel: modeKind === 'tutorial' ? 'START CAMPAIGN' : modeKind === 'campaign' ? 'MISSION SELECT' : (modeKind === 'tdm' || modeKind === 'siege') ? 'CHANGE MODE' : 'ONLINE LOBBY',
+      canRetry: modeKind === 'tutorial' || modeKind === 'campaign' || modeKind === 'tdm' || modeKind === 'siege' || modeKind === 'assault',
+      retryLabel: modeKind === 'tutorial' ? 'REPLAY TRAINING' : modeKind === 'campaign' ? 'RETRY MISSION' : (modeKind === 'tdm' || modeKind === 'assault') ? 'REMATCH' : 'REDEPLOY',
+      changeLabel: modeKind === 'tutorial' ? 'START CAMPAIGN' : modeKind === 'campaign' ? 'MISSION SELECT' : (modeKind === 'tdm' || modeKind === 'siege' || modeKind === 'assault') ? 'CHANGE MODE' : 'ONLINE LOBBY',
       changeScreen,
     };
   }
@@ -707,6 +725,7 @@ export class Game {
       this._handlePauseKeys(now);
       if (this.state !== 'playing') { this._renderFrozen(); this.input.endFrame(); return; }
       this.map.update(dt, this.time);
+      this.vehicles.update(dt);
       const p = this.player;
       p.update(dt);
       if (this.mode) this.mode.update(dt, this);
@@ -727,7 +746,8 @@ export class Game {
       const speedNorm = clamp01(p.speed / 5.5);
       u.uMotionBlur.value = bc.motionBlur * (0.12 + speedNorm * 0.55 + p.sprintBlend * 0.35 + p.shake * 0.3) * (p.adsBlend > 0.5 ? 0.35 : 1);
       u.uExposure.value = 1.5;
-      this.pipeline.render(this.scene, this.camera, this.vm.scene, this.vm.camera, this.time);
+      const driving = !!this.vehicles.current;
+      this.pipeline.render(this.scene, this.camera, driving ? null : this.vm.scene, driving ? null : this.vm.camera, this.time);
       if (this.state === 'playing') {
         this.captureT -= dt;
         if (this._pendingCapture !== null || this.captureT <= 0) {
@@ -810,7 +830,8 @@ export class Game {
     const p = this.player;
     const fx = p.screenFx ? p.screenFx() : { nv: 0, flash: 0, desat: 0, fade: 1 };
     u.uNV.value = withWeapon ? fx.nv : 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = withWeapon ? 0.35 : 0.15; u.uFade.value = 1; u.uExposure.value = 1.5; u.uMotionBlur.value = 0;
-    this.pipeline.render(this.scene, this.camera, withWeapon ? this.vm.scene : null, withWeapon ? this.vm.camera : null, this.time);
+    const showVm = withWeapon && !this.vehicles.current;
+    this.pipeline.render(this.scene, this.camera, showVm ? this.vm.scene : null, showVm ? this.vm.camera : null, this.time);
   }
   _applyBenchUniforms() {
     const u = this.pipeline.uniforms;
@@ -864,9 +885,11 @@ export class Game {
     const pv = this._pv || (this._pv = new THREE.Vector3());
     const markers = [];
     const portrait = w < 520, short = h < 560;
+    // On narrow screens show the nearest markers first and drop far ones that would stack on top of each other.
+    if (portrait) rawMarkers.sort((a, b) => Math.hypot((a?.x || 0) - this.camera.position.x, (a?.z || 0) - this.camera.position.z) - Math.hypot((b?.x || 0) - this.camera.position.x, (b?.z || 0) - this.camera.position.z));
     const mTop = portrait ? 132 : (short ? 62 : 104);
     const mBottom = portrait ? 236 : (short ? 122 : 128);
-    const mSide = portrait ? 34 : 52;
+    const mSide = portrait ? 80 : 52;
     const cx = w / 2, cy = h / 2;
     for (const m of rawMarkers) {
       if (!m) continue;
@@ -900,37 +923,72 @@ export class Game {
         const t = Math.min(tx, ty);
         const sx = cx + dirX * t, sy = cy + dirY * t;
         const angle = Math.atan2(dirX, -dirY);
+        if (portrait) {
+          const estW = Math.min(142, 18 + String(m.label || '').length * 4.8);
+          let clash = false;
+          for (const ex of markers) {
+            if (Math.abs(sy - ex.sy) >= 40) continue;
+            const ew = ex.edge ? Math.min(142, 18 + String(ex.label || '').length * 4.8) : 36;
+            if (Math.abs(sx - ex.sx) < (estW + ew) * 0.5) { clash = true; break; }
+          }
+          if (clash) continue;
+        }
         markers.push({ visible: true, edge: true, sx, sy, angle, kind: m.kind, label: m.label, distance: dist, alpha: 1 });
       }
     }
 
+    // portrait: drop edge markers whose labels would overlap an on-screen marker
+    if (portrait) {
+      for (let i = markers.length - 1; i >= 0; i--) {
+        const e = markers[i]; if (!e.edge) continue;
+        const ew = Math.min(142, 18 + String(e.label || '').length * 4.8);
+        for (const o of markers) {
+          if (!o || o === e || o.edge) continue;
+          if (Math.abs(e.sy - o.sy) >= 40) continue;
+          const ow = Math.min(142, 18 + String(o.label || '').length * 4.8);
+          if (Math.abs(e.sx - o.sx) < (ew + ow) * 0.5) { markers.splice(i, 1); break; }
+        }
+      }
+    }
+
     // radar contacts
-    const radar = { allies: [], enemies: [], pickups: [], objective: null };
+    const drivingVeh = this.vehicles.current;
+    const radar = { allies: [], enemies: [], pickups: [], objective: null, flags: [], vehicles: [], range: drivingVeh ? 46 : 32 };
     const readerTeam = p.team || 'alpha';
+    const scanRange = radar.range;
     for (const b of this.bots) {
       if (!b || b.dead) continue;
       const d = Math.hypot(b.x - p.x, b.z - p.z);
-      if (b.team === readerTeam) { if (d < 24) radar.allies.push({ x: b.x, z: b.z }); }
-      else if (d < 20 && (b.alerted || b.target === p)) radar.enemies.push({ x: b.x, z: b.z, boss: b.boss });
+      if (b.team === readerTeam) { if (d < Math.max(30, scanRange)) radar.allies.push({ x: b.x, z: b.z }); }
+      else if (d < 28 && (b.alerted || b.target === p)) radar.enemies.push({ x: b.x, z: b.z, boss: b.boss });
     }
-    if (!this.isGuest) for (const it of this.pickups) if (it.active && Math.hypot(it.x - p.x, it.z - p.z) < 24) radar.pickups.push({ x: it.x, z: it.z });
+    if (!this.isGuest) for (const it of this.pickups) if (it.active && Math.hypot(it.x - p.x, it.z - p.z) < 26) radar.pickups.push({ x: it.x, z: it.z });
+    if (hud.flags) for (const f of hud.flags) radar.flags.push({ x: f.x, z: f.z, owner: f.owner, contested: f.contested, progress: f.progress, playerInside: f.playerInside, id: f.id, capturingTeam: f.capturingTeam });
+    if (this.vehicles?.vehicles) for (const v of this.vehicles.vehicles) { if (v.alive && Math.hypot(v.x - p.x, v.z - p.z) < scanRange + 8) radar.vehicles.push({ x: v.x, z: v.z, current: v === drivingVeh, type: v.type }); }
     for (const m of rawMarkers) if (m && ['objective', 'defend'].includes(m.kind)) { radar.objective = { x: m.x, z: m.z }; break; }
 
     // crosshair
     const style = s.gameplay.crosshair || 'dynamic';
-    let gap = 7;
-    if (style === 'dynamic') {
-      const def = p.def;
-      const baseSpread = p.adsBlend > 0.55 ? def.spreadAds : def.spreadHip;
-      gap = 4 + baseSpread * 3.0 + p.bloom * 2.6 + clamp01(p.speed / 5.5) * 4.5 + (!p.grounded ? 4 : 0) + (p.crouching ? -1.2 : 0);
-      gap = clamp(gap, 3, 26);
+    let gap = 7, scope = 0, crosshairHide = false;
+    if (drivingVeh) {
+      gap = this.vehicles.aimBlend > 0.5 ? 5 : 11;
+      crosshairHide = false;
+    } else {
+      if (style === 'dynamic') {
+        const def = p.def;
+        const baseSpread = p.adsBlend > 0.55 ? def.spreadAds : def.spreadHip;
+        gap = 4 + baseSpread * 3.0 + p.bloom * 2.6 + clamp01(p.speed / 5.5) * 4.5 + (!p.grounded ? 4 : 0) + (p.crouching ? -1.2 : 0);
+        gap = clamp(gap, 3, 26);
+      }
+      scope = p.def.sight === 'scope' ? p.adsBlend : 0;
+      crosshairHide = style === 'off' || p.sprinting || (scope > 0.55) || (p.reloading && p.adsBlend > 0.5);
     }
-    const scope = p.def.sight === 'scope' ? p.adsBlend : 0;
-    const crosshairHide = style === 'off' || p.sprinting || (scope > 0.55) || (p.reloading && p.adsBlend > 0.5);
 
-    // interact prompt
+    // interact prompt: vehicle boarding beats objective prompts; objectives beat online hints
     let interact = null;
-    if (hud.interact) interact = { near: hud.interact.near, progress: hud.interact.progress, label: hud.interact.label };
+    const vPrompt = this.vehicles.getPrompt();
+    if (vPrompt) interact = vPrompt;
+    else if (hud.interact) interact = { near: hud.interact.near, progress: hud.interact.progress, label: hud.interact.label };
     else if (this._onlineInteract) interact = this._onlineInteract;
 
     // dead overlay
@@ -940,20 +998,24 @@ export class Game {
       else if (hud.mode === 'tdm') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: `EMERGENCY REDEPLOY IN ${rt.toFixed(1)}s`, progress: 1 - rt / 3.0 }; }
       else if (hud.mode === 'siege') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: 'SIGNAL LOST — AWAITING RECOVERY', progress: 1 - rt / 1.4 }; }
       else if (hud.mode === 'campaign') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: 'RECOVERY TEAM EN ROUTE', progress: 1 - rt / 1.6 }; }
+      else if (hud.mode === 'assault') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: `REDEPLOYING AT SAFEST FLAG IN ${rt.toFixed(1)}s`, progress: 1 - rt / 4.0 }; }
       else dead = { title: 'OFFICER DOWN', sub: 'SIGNAL LOST', progress: clamp01(p.deadT / 2.2) };
     }
     if (this._onlineDeadInfo) dead = this._onlineDeadInfo;
 
     // hints
     let hints = '';
-    if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && hud.mode !== 'tutorial' && (this.time - this.modeStartTime) < 16) {
+    const driving = !!drivingVeh;
+    if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && hud.mode !== 'tutorial' && ((this.time - this.modeStartTime) < 16 || driving)) {
       const b = s.controls.bindings; const k = (a) => formatKeyName(b[a] || '');
-      if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('command')}</kbd> SQUAD ORDER</span>`;
+      if (driving) hints = `<span><kbd>${k('forward')}</kbd><kbd>${k('back')}</kbd> DRIVE · <kbd>${k('left')}</kbd><kbd>${k('right')}</kbd> STEER</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`;
+      else if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('command')}</kbd> SQUAD ORDER</span>`;
+      else if (hud.mode === 'assault') hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span><span><kbd>${k('pause')}</kbd> PAUSE</span>`;
       else hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span><span><kbd>${k('flashlight')}</kbd> LIGHT · <kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span><span><kbd>${k('pause')}</kbd> PAUSE</span>`;
     }
 
     // scoreboard
-    const showScoreboard = !this.isGuest && input.device === 'kbm' && input.isDown('scoreboard') && (hud.mode === 'tdm' || hud.mode === 'campaign' || hud.mode === 'siege');
+    const showScoreboard = !this.isGuest && input.device === 'kbm' && input.isDown('scoreboard') && (hud.mode === 'tdm' || hud.mode === 'campaign' || hud.mode === 'siege' || hud.mode === 'assault');
     if (showScoreboard) {
       this._sbT = (this._sbT || 0) - dt;
       if (this._sbT <= 0 || !this._sbHtml) { this._sbT = 0.3; this._sbHtml = this._buildScoreboardHtml(hud); }
@@ -971,7 +1033,7 @@ export class Game {
       showScoreboard, scoreboardHtml: this._sbHtml, dead,
     };
     this.ui.hud.update(dt, state);
-    const touchState = { interactNear: !!(interact && interact.near) || !!(this._pickupNear), adsOn: p.adsBlend > 0.5 };
+    const touchState = { interactNear: !!(interact && interact.near) || !!(this._pickupNear), adsOn: p.adsBlend > 0.5, driving: !!drivingVeh };
     this._pickupNear = false;
     this.ui.touch.update(touchState);
   }
@@ -987,8 +1049,9 @@ export class Game {
     }
     alpha.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths); bravo.sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const rowHtml = (r, cls) => `<tr class="${r.me ? 'me' : ''} ${r.alive ? '' : 'down'}"><td>${escapeShort(r.name)}</td><td>${r.kills}</td><td>${r.deaths}</td><td>${r.alive ? 'ACTIVE' : 'DOWN'}</td></tr>`;
-    const title = hud.mode === 'tdm' ? `TEAM DEATHMATCH — FIRST TO ${hud.scoreTarget || 45}` : hud.mode === 'campaign' ? `SQUAD ROSTER — ${hud.modeName || ''}` : `NIGHT SIEGE — WAVE ${hud.wave || 0}`;
-    return `<div class="sb-box"><div class="sb-title">SERVICE STATUS // ${escapeShort(title)}</div><div class="sb-cols"><div class="sb-team alpha"><div class="sb-head">ALPHA SQUAD${hud.mode === 'tdm' ? ` — ${hud.scoreAlpha ?? 0}` : ''}</div><table><tr><th>OPERATOR</th><th>K</th><th>D</th><th>STATUS</th></tr>${alpha.map((r) => rowHtml(r)).join('')}</table></div>${hud.mode !== 'campaign' || bravo.length ? `<div class="sb-team bravo"><div class="sb-head">HOSTILES${hud.mode === 'tdm' ? ` — ${hud.scoreBravo ?? 0}` : ''}</div><table><tr><th>OPERATOR</th><th>K</th><th>D</th><th>STATUS</th></tr>${bravo.map((r) => rowHtml(r)).join('') || '<tr><td colspan="4">—</td></tr>'}</table></div>` : ''}</div></div>`;
+    const title = hud.mode === 'tdm' ? `TEAM DEATHMATCH — FIRST TO ${hud.scoreTarget || 45}` : hud.mode === 'assault' ? `FULL ASSAULT — FIRST TO ${hud.scoreTarget || 450}` : hud.mode === 'campaign' ? `SQUAD ROSTER — ${hud.modeName || ''}` : `NIGHT SIEGE — WAVE ${hud.wave || 0}`;
+    const sbScored = hud.mode === 'tdm' || hud.mode === 'assault';
+    return `<div class="sb-box"><div class="sb-title">SERVICE STATUS // ${escapeShort(title)}</div><div class="sb-cols"><div class="sb-team alpha"><div class="sb-head">ALPHA SQUAD${sbScored ? ` — ${hud.scoreAlpha ?? 0}` : ''}</div><table><tr><th>OPERATOR</th><th>K</th><th>D</th><th>STATUS</th></tr>${alpha.map((r) => rowHtml(r)).join('')}</table></div>${hud.mode !== 'campaign' || bravo.length ? `<div class="sb-team bravo"><div class="sb-head">HOSTILES${sbScored ? ` — ${hud.scoreBravo ?? 0}` : ''}</div><table><tr><th>OPERATOR</th><th>K</th><th>D</th><th>STATUS</th></tr>${bravo.map((r) => rowHtml(r)).join('') || '<tr><td colspan="4">—</td></tr>'}</table></div>` : ''}</div></div>`;
   }
 
   _autoTune(rawDt) {

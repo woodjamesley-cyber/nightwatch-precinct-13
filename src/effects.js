@@ -237,6 +237,43 @@ export class Effects {
     m.visible = true;
   }
 
+  cannonBlast(pos, scale = 1) {
+    const n = Math.min(1.4, this.particlesScale || 1);
+    // fireball
+    this._spawnSprite(pos.x, pos.y, pos.z, { map: this.tex.U.flash, color: 0xffd18a, life: 0.14, s0: 0.9 * scale, s1: 2.6 * scale, opacity: 0.95, grav: 0, drag: 0 });
+    this._spawnSprite(pos.x, pos.y + 0.15, pos.z, { map: this.tex.U.glow, color: 0xff8a3c, life: 0.22, s0: 1.1 * scale, s1: 3.2 * scale, opacity: 0.85, grav: -0.4, drag: 0.4 });
+    // rolling smoke column
+    const smokes = Math.round(8 * n);
+    for (let i = 0; i < smokes; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.random() * 1.5 * scale;
+      this._spawnSprite(pos.x + Math.cos(a) * r * 0.5, pos.y + 0.2 + Math.random() * 0.8 * scale, pos.z + Math.sin(a) * r * 0.5, {
+        map: this.tex.U.smoke, additive: false, color: i % 3 === 0 ? 0x2b2a2a : 0x4d4a47, opacity: 0.46,
+        life: 0.85 + Math.random() * 0.7, vx: Math.cos(a) * (0.6 + Math.random()) * scale * 0.9, vy: 0.9 + Math.random() * 1.6 * scale, vz: Math.sin(a) * (0.6 + Math.random()) * scale * 0.9,
+        grav: -0.35, drag: 1.3, s0: 0.35 * scale, s1: (1.5 + Math.random() * 0.9) * scale, peak: 0.35,
+      });
+    }
+    // sparks + dirt
+    const sp = Math.round(20 * n * Math.min(1.6, scale));
+    for (let i = 0; i < sp; i++) {
+      const a = Math.random() * Math.PI * 2, sp2 = (3 + Math.random() * 7) * scale;
+      this._spawnSprite(pos.x, pos.y + 0.1, pos.z, {
+        color: Math.random() < 0.5 ? 0xffd27a : 0xff9b45, life: 0.22 + Math.random() * 0.3,
+        vx: Math.cos(a) * sp2, vy: 1.6 + Math.random() * 4.2 * scale, vz: Math.sin(a) * sp2,
+        grav: 9, drag: 1.1, s0: 0.16, s1: 0.04, opacity: 0.95, peak: 0.25,
+      });
+    }
+    const dn = Math.round(5 * n);
+    for (let i = 0; i < dn; i++) {
+      const a = (i / dn) * Math.PI * 2 + Math.random() * 0.6, sp3 = (2.2 + Math.random() * 2) * scale;
+      this._spawnSprite(pos.x, pos.y + 0.1, pos.z, {
+        map: this.tex.U.smoke, additive: false, color: 0x77706a, opacity: 0.3, life: 0.6 + Math.random() * 0.4,
+        vx: Math.cos(a) * sp3, vy: 0.3 + Math.random() * 0.5, vz: Math.sin(a) * sp3, grav: 0.4, drag: 2.4,
+        s0: 0.3 * scale, s1: 1.1 * scale, peak: 0.4,
+      });
+    }
+    this.light({ x: pos.x, y: pos.y + 0.7, z: pos.z }, 150 * scale, 0xffb055, 0.24);
+  }
+
   flashbang(pos, scale = 1) {
     this.flashSprite.position.set(pos.x, pos.y, pos.z);
     this.flashSprite.material.opacity = 1;

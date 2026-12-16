@@ -22,7 +22,7 @@ const rand = (a, b) => a + Math.random() * (b - a);
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 
 const SUSPECT_NAMES = ['HOOD', 'RABBIT', 'GHOST', 'SPARROW', 'MACE', 'ASH', 'DEX', 'HOUND', 'WREN', 'CINDER', 'ROOK', 'SAINT'];
-const ALLY_NAMES = ['OFR. KANE', 'OFR. REYES', 'SGT. VOSS', 'OFR. HALE'];
+const ALLY_NAMES = ['OFR. KANE', 'OFR. REYES', 'SGT. VOSS', 'OFR. HALE', 'OFR. PARK', 'OFR. SHAW', 'OFR. DIAZ', 'OFR. COLE'];
 
 export class Bot {
   constructor(game, opts = {}) {
@@ -174,6 +174,7 @@ export class Bot {
   die(info = {}) {
     if (this.dead) return;
     this.dead = true; this.deadT = 0;
+    if (this.autoRespawn) this.respawnT = this.respawnDelay;
     this.target = null; this.moving = false; this.vx = 0; this.vz = 0; this.speedNow = 0;
     this.burstLeft = 0; this.reloading = false; this.reloadT = 0; this.stunned = 0;
     this.model.setChemLight(false);
@@ -550,6 +551,7 @@ export class Bot {
     this.vx = damp(this.vx, tvx, 7.5, dt); this.vz = damp(this.vz, tvz, 7.5, dt);
     const pos = tmpV.set(this.x + this.vx * dt, 0, this.z + this.vz * dt);
     map.resolveCircle(pos, this.boss ? 0.4 : 0.3);
+    game.vehicles?.resolveOnFoot?.(pos, this.boss ? 0.4 : 0.3);
     const moved = Math.hypot(pos.x - this.x, pos.z - this.z);
     this.x = pos.x; this.z = pos.z;
     this.moving = true;

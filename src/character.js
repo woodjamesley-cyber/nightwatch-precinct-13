@@ -2,6 +2,7 @@
 // Orientation: model local forward is -Z. Set group.rotation.y = yaw where world
 // forward = (-sin(yaw), 0, -cos(yaw)). Root `group` origin sits at the feet on the ground.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const CHARACTER_HEIGHT = 1.78;
 export const BOSS_HEIGHT = 2.05;
@@ -46,6 +47,32 @@ function add(parent, geo, mat, x = 0, y = 0, z = 0) {
   parent.add(m);
   return m;
 }
+// Merge a rigid rig segment's direct child meshes into one mesh per material.
+// Keeps animation groups and the per-character material references intact.
+function compactRigid(group) {
+  if (!group) return;
+  const byMat = new Map();
+  for (const ch of [...group.children]) {
+    if (!ch.isMesh) continue;
+    let list = byMat.get(ch.material);
+    if (!list) { list = []; byMat.set(ch.material, list); }
+    list.push(ch);
+  }
+  for (const [mat, meshes] of byMat) {
+    if (meshes.length < 2) continue;
+    const geos = meshes.map((m) => { m.updateMatrix(); const cg = m.geometry.clone(); cg.applyMatrix4(m.matrix); return cg; });
+    let merged = null;
+    try { merged = mergeGeometries(geos, false); } catch (err) { merged = null; }
+    for (const g of geos) g.dispose();
+    if (!merged) continue;
+    merged.computeBoundingSphere();
+    const mesh = new THREE.Mesh(merged, mat);
+    mesh.name = 'merged';
+    group.add(mesh);
+    for (const m of meshes) group.remove(m);
+  }
+}
+
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 function lerp(a, b, t) { return a + (b - a) * t; }
 function smooth(t) { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); }
@@ -621,6 +648,13 @@ export class CharacterModel {
         this.visorGlow = vs;
       }
     }
+
+    // Fold each rigid segment into a few meshes (big draw-call saving with 12+ actors).
+    for (const l of this.legs) { compactRigid(l.hip); compactRigid(l.knee); }
+    compactRigid(this.spine);
+    compactRigid(this.headGroup);
+    for (const a of this.arms) { compactRigid(a.shoulder); compactRigid(a.elbow); }
+    compactRigid(this.weaponGroup);
 
     // Store rest transforms
     this._resetPose();

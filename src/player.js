@@ -88,6 +88,7 @@ export class Player {
   }
 
   resetForMode(spawn) {
+    this.game.vehicles?.forceExitSilent?.();
     this.applyLoadout();
     const s = spawn || { x: 0, z: 18, yaw: 0 };
     this.x = s.x; this.z = s.z; this.y = 0; this.vx = 0; this.vz = 0; this.vy = 0;
@@ -215,6 +216,8 @@ export class Player {
       if (g.vm) g.vm.update(dt, { time: g.time, dead: 1, ads: 0 });
       return;
     }
+    // driving a vehicle: the vehicle manager owns movement, aiming, weapons and the chase camera
+    if (g.vehicles?.current) { g.vehicles.updateDriving(dt); return; }
     // timers
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.meleeCd = Math.max(0, this.meleeCd - dt);
@@ -359,6 +362,7 @@ export class Player {
     const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     _pos.set(nx, 0, nz);
     map.resolveCircle(_pos, 0.34);
+    g.vehicles?.resolveOnFoot?.(_pos, 0.34);
     const moved = Math.hypot(_pos.x - nx, _pos.z - nz);
     if (moved > 0.02) { // bump slows velocity into walls
       this.vx = (_pos.x - this.x) / Math.max(dt, 0.001) * 0.6;
@@ -753,6 +757,16 @@ export class Player {
   takeDamage(amount, opts = {}) {
     if (this.dead || this.invulnT > 0) return 0;
     if (this.game.godMode) return 0;
+    const veh = this.game.vehicles?.current;
+    if (veh && veh.alive && !opts.ignoreVehicle) {
+      this.game.vehicles.damageVehicle(veh, amount, opts);
+      if (this.dead || this.game.vehicles.current !== veh) return 0; // destroyed: blast damage was handled on ejection
+      amount *= veh.spec.playerDamage ?? 0.25; // armor absorbs most incoming damage
+      if (amount < 0.6) {
+        this.dmgPulse = Math.min(1.2, this.dmgPulse + 0.06);
+        return 0;
+      }
+    }
     let dmg = amount;
     if (this.armor > 0) {
       const absorbed = Math.min(this.armor, dmg * 0.55);
@@ -788,6 +802,7 @@ export class Player {
 
   die(opts = {}) {
     if (this.dead) return;
+    this.game.vehicles?.handlePlayerDeath?.();
     this.dead = true; this.deadT = 0; this.deathInfo = opts;
     this.sprinting = false; this.cancelReload(); this.reloading = false;
     this.setLight(false);
@@ -798,6 +813,7 @@ export class Player {
   }
 
   respawn(spawn) {
+    this.game.vehicles?.forceExitSilent?.();
     const s = spawn || { x: 0, z: 18, yaw: 0 };
     this.x = s.x; this.z = s.z; this.y = 0; this.yaw = s.yaw || 0; this.pitch = 0;
     this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = true;

@@ -1,15 +1,30 @@
 # NIGHTWATCH: PRECINCT 13
 
-A bodycam tactical FPS set in Calders Police Precinct 13. Built with Three.js and packaged for Android with Capacitor. Every push to `main` builds a signed APK in GitHub Actions.
+A bodycam tactical FPS set in Calder City and its 13th Precinct. Built with Three.js and packaged for Android with Capacitor. Every push to `main` builds a signed APK in GitHub Actions.
 
 **Download the APK:** [Releases](https://github.com/woodjamesley-cyber/nightwatch-precinct-13/releases/latest) → `NIGHTWATCH-PRECINCT13.apk`
 
 ## What is in the game
+- **Full Assault** — large-scale capture-and-hold combat across Calder City. Six flags (Crash Site, Container Yard, Construction, Old Town, Train Depot, North Square) split between Alpha and Bravo bots in 4v4, 6v6 or 8v8. Captures pay +15, eliminations +2 and every held flag pays +1 per second; first team to 300 / 450 / 650 wins, or the leader when the 15-minute clock runs out.
+- **Drivable armed vehicles** — Humvee (.50 cal), Technical (DShK), APC (autocannon with splash) and an M1 Warden tank (120 mm cannon, pivots in place). Seven spawn around the city. Board with `F` / **USE**, drive with WASD or the touch stick, aim and fire the mounted gun, reload, soak damage on the hull, and get ejected when the vehicle explodes. Wrecked vehicles return to the motor pool after about 42 seconds. Vehicles also run over hostiles.
+- **Calder City** — the precinct interior and plaza are kept, and the streets around them are now a full battlefield: Crash Site, Container Yard, Construction, Old Town, Train Depot, North Square, Fuel Depot and two faction HQs, with enterable buildings, rooftops and interiors.
 - Campaign **Blackout Protocol** (4 missions), **Team Deathmatch**, **Night Siege** survival and online rooms for PvP and 10-wave co-op.
 - Bodycam rendering with adjustable grain, blur, bloom, colour and exposure.
 - Squad orders, doors, breach tools, flashbangs, flashlight, night vision, lean, crouch, slide, sprint, stamina, heartbeat and injury.
 - Ranks, unlocks, loadout, after-action review with footage frames, and an on-request benchmark that tunes quality toward 30 FPS.
-- Touch controls, controller support with aim assist, and an input method setting.
+- Touch controls, controller support with aim assist, and an input method setting. The in-game **Field Manual** covers Full Assault, vehicles and all controls.
+
+### Full Assault & vehicle controls (keyboard / mouse)
+| Action | Input |
+| --- | --- |
+| Enter / exit vehicle | `F` (hold-style prompt is not shown while driving; the hint bar lists it) |
+| Throttle / brake / steer | `W` `S` / `A` `D` (tanks pivot on the spot with `A` / `D`) |
+| Aim turret | Mouse (chase camera follows the turret) |
+| Fire mounted gun | Left mouse button |
+| Zoom | Right mouse button |
+| Reload | `R` (empty magazines reload automatically) |
+
+On touch: the left stick drives, dragging the right side of the screen aims, **FIRE** / **AIM** work as normal, and **USE** switches to **EXIT** while you are in a vehicle. Weapon-only buttons hide while driving.
 
 ## Android notes
 - Android 7.0+ with WebGL 3.0. Portrait and landscape both work.

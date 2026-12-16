@@ -534,6 +534,72 @@ export class AudioEngine {
     }
   }
 
+  // -------------------------------------------------------------------------
+  // Vehicles
+  // -------------------------------------------------------------------------
+  setEngine(on, norm = 0, load = 0) {
+    if (!this.ready || !this.ctx || !this.buses) return;
+    const ctx = this.ctx, t = ctx.currentTime;
+    if (!this.engine) {
+      const out = ctx.createGain(); out.gain.value = 0; out.connect(this.buses.sfx);
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420; lp.Q.value = 0.7; lp.connect(out);
+      const mk = (type, f, gv) => { const o = ctx.createOscillator(); o.type = type; o.frequency.value = f; const g = ctx.createGain(); g.gain.value = gv; o.connect(g); g.connect(lp); o.start(); return o; };
+      const o1 = mk('sawtooth', 48, 0.5), o2 = mk('square', 24, 0.34), o3 = mk('triangle', 120, 0.18);
+      this.engine = { out, lp, o1, o2, o3 };
+    }
+    const e = this.engine;
+    const targetGain = on ? clamp(0.045 + num(norm, 0) * 0.07 + num(load, 0) * 0.03, 0, 0.19) : 0;
+    e.out.gain.setTargetAtTime(targetGain, t, 0.09);
+    if (on) {
+      const f = 40 + num(norm, 0) * 62 + num(load, 0) * 16;
+      e.o1.frequency.setTargetAtTime(f, t, 0.08);
+      e.o2.frequency.setTargetAtTime(f * 0.5, t, 0.08);
+      e.o3.frequency.setTargetAtTime(f * 2.5 + num(load, 0) * 22, t, 0.08);
+      e.lp.frequency.setTargetAtTime(300 + num(norm, 0) * 520 + num(load, 0) * 140, t, 0.09);
+    }
+  }
+
+  playVehicleGun(kind = 'mg', opts = {}) {
+    if (!this._ok()) return;
+    const sp = this._spatial(opts);
+    const v = sp.vol, pan = sp.pan, r = 0.94 + Math.random() * 0.12;
+    if (kind === 'mg') {
+      this._noise({ dur: 0.075, gain: 0.4, type: 'bandpass', f0: 1550 * r, f1: 520 * r, Q: 0.65, vol: v, pan, wet: 0.34 });
+      this._noise({ dur: 0.028, gain: 0.2, type: 'highpass', f0: 3100, vol: v, pan, wet: 0.1 });
+      this._osc({ type: 'sine', f0: 135 * r, f1: 46, dur: 0.09, gain: 0.52, vol: v, pan, filter: { type: 'lowpass', f0: 380 }, wet: 0.15 });
+      return;
+    }
+    if (kind === 'autocannon') {
+      this._noise({ dur: 0.2, gain: 0.74, type: 'bandpass', f0: 1000 * r, f1: 220, Q: 0.6, vol: v, pan, wet: 0.5 });
+      this._noise({ dur: 0.05, gain: 0.34, type: 'highpass', f0: 2600, vol: v, pan, wet: 0.15 });
+      this._osc({ type: 'sine', f0: 108 * r, f1: 32, dur: 0.24, gain: 0.9, vol: v, pan, filter: { type: 'lowpass', f0: 300 }, wet: 0.18 });
+      this._noise({ when: 0.03, dur: 0.55, gain: 0.2, type: 'lowpass', f0: 900, f1: 160, Q: 0.5, vol: v, pan, wet: 0.65 });
+      return;
+    }
+    if (kind === 'cannon') {
+      this._noise({ dur: 0.85, gain: 0.98, type: 'lowpass', f0: 3200, f1: 140, Q: 0.7, vol: v, pan, wet: 0.7 });
+      this._noise({ dur: 0.16, gain: 0.5, type: 'highpass', f0: 1800, vol: v, pan, wet: 0.3, when: 0.002 });
+      this._osc({ type: 'sine', f0: 88 * r, f1: 24, dur: 0.65, gain: 0.95, vol: v, pan, filter: { type: 'lowpass', f0: 260 }, wet: 0.2 });
+      this._noise({ when: 0.06, dur: 1.5, gain: 0.32, type: 'lowpass', f0: 620, f1: 90, Q: 0.5, vol: v, pan, wet: 0.8 });
+      return;
+    }
+    if (kind === 'cannonBlast' || kind === 'explosion') {
+      const big = kind === 'cannonBlast';
+      const dur = big ? 1.5 : 0.9;
+      this._noise({ dur, gain: big ? 0.85 : 0.65, type: 'lowpass', f0: big ? 950 : 1300, f1: 65, Q: 0.6, vol: v, pan, wet: 0.75, brown: true });
+      this._noise({ dur: dur * 0.45, gain: 0.5, type: 'bandpass', f0: 620, f1: 130, Q: 0.7, vol: v, pan, wet: 0.5 });
+      this._osc({ type: 'sine', f0: 74 * r, f1: 21, dur: dur * 0.8, gain: big ? 0.9 : 0.65, vol: v, pan, filter: { type: 'lowpass', f0: 200 }, wet: 0.3 });
+      if (big) this._noise({ when: 0.1, dur: 1.8, gain: 0.2, type: 'lowpass', f0: 420, f1: 70, Q: 0.5, vol: v, pan, wet: 0.85 });
+      return;
+    }
+    if (kind === 'impact') {
+      this._noise({ dur: 0.13, gain: 0.48, type: 'bandpass', f0: 1700 * r, f1: 420, Q: 1.6, vol: v, pan, wet: 0.3 });
+      this._osc({ type: 'triangle', f0: 430 * r, f1: 170, dur: 0.13, gain: 0.16, vol: v, pan, wet: 0.2 });
+      this._osc({ type: 'sine', f0: 112, f1: 48, dur: 0.2, gain: 0.5, vol: v, pan, filter: { type: 'lowpass', f0: 260 }, wet: 0.1 });
+      this._click(0.01, 0.12 * v, pan, 'sfx', 2400, 0.12);
+    }
+  }
+
   playFootstep(surface = 'concrete', opts = {}) {
     if (!this._ok()) return;
     const sp = this._spatial(opts);

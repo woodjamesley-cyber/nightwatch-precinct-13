@@ -1124,3 +1124,157 @@ select:focus { border-color: var(--amber); }
   .hud-objective { width: 200px; }
   .obj-next { font-size: 7.5px; line-height: 1.35; margin-top: 3px; padding-top: 3px; }
 }
+
+/* ================= FULL ASSAULT: FREE PLAY 3-UP ================= */
+.fp-grid.fp-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.fp-grid-3 .fp-card { padding: 14px 16px; }
+.fp-grid-3 .fp-card h3 { font-size: clamp(26px, 4.2vh, 36px); }
+.fp-grid-3 .fp-card p { font-size: 14.5px; line-height: 1.38; margin-bottom: 9px; }
+.fp-grid-3 .fp-opts { gap: 8px 10px; margin-bottom: 8px; }
+.fp-grid-3 .fp-opts label { min-width: 0; flex: 1 1 140px; }
+.fp-grid-3 .fp-opts select { max-width: 100%; width: 100%; }
+.fp-grid-3 .fp-bullets { font-size: 8.5px; gap: 3px; margin-bottom: 10px; }
+.fp-grid-3 .fp-card .btn.big { font-size: 15px; padding-left: 16px; padding-right: 16px; }
+.fp-card-assault { border-top-color: var(--amber); background: linear-gradient(180deg, rgba(34, 27, 8, .55), rgba(9, 14, 18, .9) 42%); }
+@media (max-width: 1180px) {
+  .fp-grid.fp-grid-3 { grid-template-columns: 1fr 1fr; }
+  .fp-card-assault { grid-column: 1 / -1; }
+  .fp-grid-3 .fp-card p { font-size: 16px; }
+}
+
+/* ================= FULL ASSAULT HUD ================= */
+.hud-flags { position: absolute; top: max(160px, calc(env(safe-area-inset-top) + 154px)); left: 50%; transform: translateX(-50%); display: none; gap: 5px; z-index: 4; }
+.hud-flags.show { display: flex; }
+.flag-chip { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px; width: 72px; padding: 4px 5px 5px; background: rgba(5, 9, 12, .78); border: 1px solid var(--line); border-top: 2px solid var(--dim2); }
+.flag-chip b { font-family: var(--font); font-weight: 800; font-size: 18px; line-height: 1; }
+.flag-chip .fc-own { font-family: var(--mono); font-size: 6.5px; letter-spacing: .1em; color: var(--dim); }
+.flag-chip .fc-bar { display: block; width: 100%; height: 2px; margin-top: 2px; background: rgba(233, 239, 243, .14); overflow: hidden; }
+.flag-chip .fc-bar em { display: block; height: 100%; width: 0; background: var(--amber); transition: width .1s linear; }
+.flag-chip.o-alpha { border-top-color: var(--cyan); } .flag-chip.o-alpha b { color: var(--cyan); }
+.flag-chip.o-bravo { border-top-color: #ff5a4f; } .flag-chip.o-bravo b { color: #ff6e62; }
+.flag-chip.o-n { border-top-color: var(--amber); } .flag-chip.o-n b { color: var(--amber2); }
+.flag-chip.cap-alpha .fc-bar em { background: var(--cyan); } .flag-chip.cap-bravo .fc-bar em { background: #ff5a4f; }
+.flag-chip.inside { box-shadow: 0 0 0 1px #fff inset, 0 0 14px rgba(255, 255, 255, .25); }
+.flag-chip.contested { animation: flagShake .45s linear infinite; border-color: #fff; }
+@keyframes flagShake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-1px); } 75% { transform: translateX(1px); } }
+.flag-mini { display: inline-grid; place-items: center; width: 18px; height: 14px; font-family: var(--mono); font-size: 8px; font-weight: 600; color: #081017; background: var(--amber); }
+.flag-mini.alpha { background: var(--cyan); } .flag-mini.bravo { background: #ff5a4f; color: #fff; } .flag-mini.neutral { background: var(--dim2); color: #0b0e11; }
+.flag-mini.contested { outline: 1px solid #fff; animation: pulseDot .6s ease-in-out infinite; }
+.flag-mini.inside { outline: 2px solid #fff; }
+
+.hud-vehicle { display: none; position: absolute; right: max(24px, env(safe-area-inset-right)); bottom: max(22px, env(safe-area-inset-bottom)); width: min(330px, 35vw); text-align: right; padding: 9px 13px 10px; background: linear-gradient(270deg, rgba(5, 9, 12, .35), rgba(5, 9, 12, .76)); border-right: 2px solid var(--amber); }
+.hud-vehicle.show { display: block; }
+.hud.driving .hud-weapon { display: none; }
+.veh-tag { font-family: var(--mono); font-size: 8px; letter-spacing: .16em; color: var(--amber); }
+.veh-name { font-family: var(--font); font-weight: 800; font-size: 24px; line-height: 1.05; letter-spacing: .05em; color: #f2f6f8; }
+.veh-row { display: flex; align-items: flex-end; justify-content: flex-end; gap: 16px; margin-top: 5px; }
+.veh-hp { flex: 1; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.veh-hp span, .veh-speed span { font-family: var(--mono); font-size: 7.5px; letter-spacing: .14em; color: var(--dim); }
+.veh-hpbar { width: 100%; height: 7px; background: rgba(233, 239, 243, .16); overflow: hidden; }
+.veh-hpbar i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #d29e00, var(--amber2)); transition: width .12s linear; }
+.veh-hpbar i.low { background: linear-gradient(90deg, #ff3b30, #ff8a6a); }
+.veh-hp b { font-family: var(--mono); font-size: 8.5px; font-weight: 500; color: #cfdae1; }
+.veh-speed { display: flex; align-items: baseline; gap: 4px; }
+.veh-speed b { font-family: var(--font); font-weight: 800; font-size: 34px; line-height: .9; }
+.veh-speed i { font-family: var(--mono); font-style: normal; font-size: 7.5px; color: var(--dim); }
+.veh-gun { display: flex; align-items: baseline; justify-content: flex-end; gap: 9px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); font-family: var(--mono); }
+.veh-gun span { font-size: 8.5px; letter-spacing: .1em; color: var(--amber2); margin-right: auto; }
+.veh-gun b { font-family: var(--font); font-weight: 800; font-size: 25px; line-height: 1; }
+.veh-gun b.low { color: #ff6e62; }
+.veh-gun i { font-style: normal; font-size: 7.5px; letter-spacing: .1em; color: var(--dim); }
+.veh-reload { height: 3px; margin-top: 3px; opacity: 0; transition: opacity .15s; background: rgba(233, 239, 243, .16); overflow: hidden; }
+.veh-reload i { display: block; height: 100%; width: 0; background: var(--amber2); }
+.hud-interact.press .int-bar { display: none; }
+.hud-interact.press .int-label { font-size: 24px; text-shadow: 0 2px 10px rgba(0, 0, 0, .8); }
+
+/* Driving touch layout: USE becomes EXIT beside AIM; weapon utility buttons hide */
+body.driving .touch-util { display: none; }
+body.driving .touch-actions .tbtn.lean, body.driving .touch-actions .tbtn.swap, body.driving .touch-actions .tbtn.reload,
+body.driving .touch-actions .tbtn.jump, body.driving .touch-actions .tbtn.crouch { opacity: 0; pointer-events: none; visibility: hidden; }
+body.driving .touch-actions .tbtn.interact { grid-area: 3 / 2; height: 46px !important; border-color: var(--amber); color: var(--amber2); align-self: center; justify-self: stretch; }
+body.driving .hud-hints { opacity: .9; }
+
+@media (max-width: 760px) {
+  .fp-grid.fp-grid-3 { grid-template-columns: 1fr; }
+  .fp-card-assault { grid-column: auto; }
+  .hud-flags { top: max(154px, calc(env(safe-area-inset-top) + 148px)); gap: 3px; }
+  .flag-chip { width: 47px; padding: 2px 3px 3px; }
+  .flag-chip b { font-size: 14px; }
+  .flag-chip .fc-own { font-size: 5.5px; letter-spacing: .04em; }
+  .hud-vehicle { right: max(10px, env(safe-area-inset-right)); bottom: 190px; width: 172px; padding: 5px 7px 6px; }
+  .veh-tag { font-size: 6.5px; } .veh-name { font-size: 16px; } .veh-speed b { font-size: 24px; } .veh-gun b { font-size: 18px; } .veh-hp b { font-size: 7px; }
+  .veh-hp span, .veh-speed span { font-size: 6.5px; } .veh-gun span { font-size: 7px; }
+}
+@media (max-height: 560px) and (min-width: 521px) {
+  .hud-flags { top: max(86px, calc(env(safe-area-inset-top) + 82px)); gap: 3px; }
+  .flag-chip { width: 46px; padding: 1px 3px 2px; }
+  .flag-chip b { font-size: 13px; } .flag-chip .fc-own { font-size: 5.5px; }
+  .hud-vehicle { top: max(40px, calc(env(safe-area-inset-top) + 36px)); right: max(10px, env(safe-area-inset-right)); bottom: auto; width: 148px; padding: 3px 6px 4px; }
+  .veh-tag { font-size: 6px; } .veh-name { font-size: 13px; } .veh-speed b { font-size: 20px; } .veh-gun b { font-size: 16px; } .veh-hp b { display: none; }
+  .veh-hp span, .veh-speed span { font-size: 6px; } .veh-gun span { font-size: 6.5px; } .veh-row { gap: 8px; margin-top: 2px; }
+  body.driving .hud-killfeed { display: none; }
+  body.driving .touch-actions .tbtn.interact { height: 36px !important; }
+}
+@media (max-width: 520px) {
+  .hud-flags { top: max(152px, calc(env(safe-area-inset-top) + 146px)); }
+  .flag-chip { width: 42px; }
+  .flag-chip .fc-own { display: none; }
+  .hud-vehicle { top: auto; bottom: 190px; right: max(10px, env(safe-area-inset-right)); width: 160px; padding: 4px 6px 5px; }
+  .veh-name { font-size: 15px; }
+  .hud-interact.press .int-label { font-size: 18px; }
+}
+
+/* Full Assault: keep the mode banner clear of the flag strip */
+.hud.assault .hud-banner { top: calc(max(160px, calc(env(safe-area-inset-top) + 154px)) + 60px); }
+@media (max-width: 760px) {
+  .hud.assault .hud-banner { top: calc(max(154px, calc(env(safe-area-inset-top) + 148px)) + 52px); }
+}
+@media (max-height: 560px) and (min-width: 521px) {
+  .hud.assault .hud-banner { top: calc(max(86px, calc(env(safe-area-inset-top) + 82px)) + 42px); }
+}
+@media (max-width: 520px) {
+  .hud.assault .hud-banner { top: calc(max(152px, calc(env(safe-area-inset-top) + 146px)) + 44px); }
+}
+
+/* Toasts drop below the mode banner while it is showing; in Full Assault they also clear the flag strip */
+.hud.banner-up .hud-toasts { top: 35%; }
+.hud.assault .hud-toasts { top: calc(max(160px, calc(env(safe-area-inset-top) + 154px)) + 64px); }
+.hud.assault.banner-up .hud-toasts { top: calc(max(160px, calc(env(safe-area-inset-top) + 154px)) + 132px); }
+@media (max-width: 900px), (max-height: 560px) {
+  .hud.banner-up .hud-toasts { top: 37%; }
+}
+@media (max-width: 760px) {
+  .hud.assault .hud-toasts { top: calc(max(154px, calc(env(safe-area-inset-top) + 148px)) + 56px); }
+  .hud.assault.banner-up .hud-toasts { top: calc(max(154px, calc(env(safe-area-inset-top) + 148px)) + 114px); }
+}
+@media (max-height: 560px) and (min-width: 521px) {
+  .hud.banner-up .hud-toasts { top: 52%; }
+  .hud.assault .hud-toasts { top: calc(max(86px, calc(env(safe-area-inset-top) + 82px)) + 44px); }
+  .hud.assault.banner-up .hud-toasts { top: calc(max(86px, calc(env(safe-area-inset-top) + 82px)) + 94px); }
+}
+@media (max-width: 520px) {
+  .hud.banner-up .hud-toasts { top: 45%; }
+  .hud.assault .hud-toasts { top: calc(max(152px, calc(env(safe-area-inset-top) + 146px)) + 50px); }
+  .hud.assault.banner-up .hud-toasts { top: calc(max(152px, calc(env(safe-area-inset-top) + 146px)) + 102px); }
+}
+
+/* Short landscape phones: drop the utility row below the taller Full Assault objective card */
+@media (max-height: 560px) and (min-width: 521px) {
+  .touch-util { top: 150px; }
+}
+/* Portrait phones: in Full Assault the flag strip sits below the objective card; driving radio clears the vehicle panel */
+@media (max-width: 520px) {
+  .hud.assault .hud-flags { top: max(212px, calc(env(safe-area-inset-top) + 206px)); }
+  .hud.assault .hud-banner { top: calc(max(212px, calc(env(safe-area-inset-top) + 206px)) + 96px); }
+  .hud.assault .hud-toasts { top: calc(max(212px, calc(env(safe-area-inset-top) + 206px)) + 90px); }
+  .hud.assault.banner-up .hud-toasts { top: calc(max(212px, calc(env(safe-area-inset-top) + 206px)) + 142px); }
+  body.driving .hud-radio { bottom: 300px; }
+}
+
+/* Desktop: lift mode banners just below the score bar */
+@media (min-width: 901px) and (min-height: 561px) {
+  .hud-banner { top: 21.5%; }
+}
+@media (max-width: 520px) {
+  .marker.edge .marker-label { max-width: 142px; }
+}

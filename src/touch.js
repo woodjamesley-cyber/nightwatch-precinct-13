@@ -144,7 +144,11 @@ export class TouchControls {
   update(state) {
     if (!this.visible || !state) return;
     const interact = this.el.querySelector('#t-interact');
-    if (interact) interact.classList.toggle('ready', !!state.interactNear);
+    if (interact) {
+      interact.classList.toggle('ready', !!state.interactNear);
+      const label = state.driving ? 'EXIT' : 'USE';
+      if (interact.textContent !== label) interact.textContent = label;
+    }
     const ads = this.el.querySelector('#t-ads');
     if (ads) ads.classList.toggle('on', !!state.adsOn);
   }

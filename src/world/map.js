@@ -1,11 +1,14 @@
 // World geometry, collision, doors, navigation grid and raycasting for Precinct 13.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { populateMap, setupLighting } from './content.js';
 import { clamp } from '../utils.js';
+import { CITY_BOUNDS, ASSAULT_BASES } from './citydata.js';
 
 export const MAP = {
-  bounds: { minX: -28, maxX: 28, minZ: -23, maxZ: 23 },
-  play: { minX: -27.55, maxX: 27.55, minZ: -22.55, maxZ: 22.55 },
+  bounds: { ...CITY_BOUNDS },
+  play: { minX: CITY_BOUNDS.minX + 0.45, maxX: CITY_BOUNDS.maxX - 0.45, minZ: CITY_BOUNDS.minZ + 0.45, maxZ: CITY_BOUNDS.maxZ - 0.45 },
+  city: true,
   building: { minX: -19, maxX: 19, minZ: -12, maxZ: 10 },
   interiorH: 4.0,
   exteriorH: 6.6,
@@ -105,6 +108,8 @@ export class GameMap {
     this.signRoot = new THREE.Group(); this.root.add(this.signRoot);
 
     this.colliders = [];
+    this.indoorZones = [];
+    this.vehicleSpawns = [];
     this.doors = [];
     this.doorById = {};
     this.bounds = MAP.bounds;
@@ -128,8 +133,160 @@ export class GameMap {
     this.buildDoors();
     populateMap(this);
     setupLighting(this);
+    this.optimizeStatics();
     this.buildNav();
     this.buildSpawns();
+  }
+
+  // Fold the thousands of static world meshes into a few merged meshes per
+  // material, LOD layer and city sector. This cuts draw calls by roughly 8x,
+  // which matters a lot on phones. Doors and transparent surfaces stay as-is.
+  optimizeStatics() {
+    const doors = new Set();
+    for (const d of this.doors) if (d.group) d.group.traverse((o) => doors.add(o));
+    this.root.updateMatrixWorld(true);
+    const cats = new Map([[this.structRoot, 'struct'], [this.propsRoot, 'props'], [this.detailRoot, 'detail'], [this.fineRoot, 'fine'], [this.signRoot, 'sign']]);
+    const catOf = (o) => { let p = o.parent; while (p && p !== this.root) { if (cats.has(p)) return cats.get(p); p = p.parent; } return 'props'; };
+    const buckets = new Map();
+    const bad = [];
+    const pos = new THREE.Vector3();
+    let skipped = 0;
+    const finiteArr = (arr) => { for (let i = 0; i < arr.length; i++) if (!Number.isFinite(arr[i])) return false; return true; };
+    this.root.traverse((o) => {
+      if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh) return;
+      if (doors.has(o) || o.children.length) { skipped++; return; }
+      const mat = o.material;
+      if (!mat || Array.isArray(mat) || mat.isShaderMaterial) { skipped++; return; }
+      const geo = o.geometry;
+      if (!geo || !geo.attributes || !geo.attributes.position) { skipped++; return; }
+      if (o.matrixWorld.determinant() < 0 || !finiteArr(o.matrixWorld.elements) || !finiteArr(geo.attributes.position.array)) {
+        skipped++;
+        if (bad.length < 16) { o.getWorldPosition(pos); bad.push({ mat: mat.type, color: mat.color ? mat.color.getHexString() : '', at: [+pos.x.toFixed(1), +pos.y.toFixed(1), +pos.z.toFixed(1)], scale: o.scale.toArray(), rot: [o.rotation.x, o.rotation.y, o.rotation.z], geoPos: finiteArr(geo.attributes.position.array), parent: o.parent?.name || o.parent?.type }); }
+        return;
+      }
+      o.getWorldPosition(pos);
+      const sig = Object.keys(geo.attributes).sort().join(',') + '|' + (geo.index ? 'i' : 'n');
+      const cat = catOf(o);
+      const key = [cat, mat.uuid, sig, o.renderOrder || 0, o.castShadow ? 1 : 0, o.receiveShadow ? 1 : 0].join('|');
+      let b = buckets.get(key);
+      if (!b) { b = { mat, cat, ro: o.renderOrder || 0, cast: !!o.castShadow, rec: !!o.receiveShadow, meshes: [] }; buckets.set(key, b); }
+      b.meshes.push(o);
+    });
+    let made = 0, folded = 0;
+    for (const b of buckets.values()) {
+      if (b.meshes.length < 2) { skipped += b.meshes.length; continue; }
+      const geos = [];
+      let badGeo = false;
+      for (const o of b.meshes) { const cg = o.geometry.clone(); cg.applyMatrix4(o.matrixWorld); if (!finiteArr(cg.attributes.position.array)) badGeo = true; geos.push(cg); }
+      if (badGeo) { for (const g of geos) g.dispose(); skipped += b.meshes.length; continue; }
+      let merged = null;
+      try { merged = mergeGeometries(geos, false); } catch (err) { merged = null; }
+      for (const g of geos) g.dispose();
+      if (!merged) { skipped += b.meshes.length; continue; }
+      merged.computeBoundingSphere(); merged.computeBoundingBox();
+      const mesh = new THREE.Mesh(merged, b.mat);
+      mesh.castShadow = b.cast; mesh.receiveShadow = b.rec; mesh.renderOrder = b.ro; mesh.name = 'merged';
+      mesh.matrixAutoUpdate = false;
+      const parent = b.cat === 'struct' ? this.structRoot : b.cat === 'detail' ? this.detailRoot : b.cat === 'fine' ? this.fineRoot : b.cat === 'sign' ? this.signRoot : this.propsRoot;
+      parent.add(mesh);
+      for (const o of b.meshes) o.parent.remove(o);
+      made++; folded += b.meshes.length;
+    }
+    for (const d of this.doors) if (d.group) this._compactGroup(d.group);
+    this.mergeStats = { mergedMeshes: made, folded, left: skipped, bad };
+    this.optimizeGlows();
+  }
+
+  // Merge direct mesh children of one rigid group (door leaves) by material.
+  _compactGroup(group) {
+    const byMat = new Map();
+    for (const ch of [...group.children]) {
+      if (!ch.isMesh || ch.isInstancedMesh || Array.isArray(ch.material) || ch.children.length) continue;
+      const geo = ch.geometry; if (!geo || !geo.attributes || !geo.attributes.position) continue;
+      const sig = Object.keys(geo.attributes).sort().join(',') + '|' + (geo.index ? 'i' : 'n') + '|' + (ch.renderOrder || 0) + '|' + (ch.castShadow ? 1 : 0) + (ch.receiveShadow ? 1 : 0);
+      const key = ch.material.uuid + '|' + sig;
+      let list = byMat.get(key); if (!list) { list = { mat: ch.material, meshes: [] }; byMat.set(key, list); }
+      list.meshes.push(ch);
+    }
+    for (const { mat, meshes } of byMat.values()) {
+      if (meshes.length < 2) continue;
+      const geos = meshes.map((m) => { m.updateMatrix(); const cg = m.geometry.clone(); cg.applyMatrix4(m.matrix); return cg; });
+      let merged = null;
+      try { merged = mergeGeometries(geos, false); } catch (err) { merged = null; }
+      for (const g of geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, mat);
+      mesh.renderOrder = meshes[0].renderOrder || 0; mesh.castShadow = meshes[0].castShadow; mesh.receiveShadow = meshes[0].receiveShadow;
+      mesh.name = 'merged'; group.add(mesh);
+      for (const m of meshes) group.remove(m);
+    }
+  }
+
+  // Batch static glow halos into one point cloud. Keeps the original sprites'
+  // materials alive so flicker/beacon opacity animation still drives the batch.
+  optimizeGlows() {
+    const U = this.texPack.U;
+    const list = [];
+    this.root.traverse((o) => { if (o.isSprite && o.material && o.material.map === U.glow) list.push(o); });
+    if (list.length < 8) return;
+    this.root.updateMatrixWorld(true);
+    const n = list.length;
+    const pos = new Float32Array(n * 3), col = new Float32Array(n * 3), size = new Float32Array(n), ops = new Float32Array(n);
+    const v = new THREE.Vector3(), c = new THREE.Color(), entries = [];
+    for (let i = 0; i < n; i++) {
+      const s = list[i], m = s.material;
+      s.getWorldPosition(v);
+      pos[i * 3] = v.x; pos[i * 3 + 1] = v.y; pos[i * 3 + 2] = v.z;
+      c.copy(m.color); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+      size[i] = Math.max(s.scale.x, s.scale.y) * 0.92;
+      ops[i] = m.opacity;
+      entries.push(s);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aColor', new THREE.BufferAttribute(col, 3));
+    geo.setAttribute('aSize', new THREE.BufferAttribute(size, 1));
+    const opAttr = new THREE.BufferAttribute(ops, 1); opAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aOpacity', opAttr);
+    geo.computeBoundingSphere(); geo.computeBoundingBox();
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { uMap: { value: U.glow }, uViewportH: { value: 810 } },
+      vertexShader: [
+        'attribute vec3 aColor;', 'attribute float aSize;', 'attribute float aOpacity;', 'uniform float uViewportH;',
+        'varying vec3 vColor;', 'varying float vOpacity;',
+        'void main() {',
+        '  vColor = aColor; vOpacity = aOpacity;',
+        '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+        '  gl_Position = projectionMatrix * mv;',
+        '  float d = max(0.35, -mv.z);',
+        '  gl_PointSize = clamp(aSize * projectionMatrix[1][1] * uViewportH * 0.5 / d, 1.0, 1400.0);',
+        '}',
+      ].join('\n'),
+      fragmentShader: [
+        'uniform sampler2D uMap;', 'varying vec3 vColor;', 'varying float vOpacity;',
+        'void main() {',
+        '  float a = texture2D(uMap, gl_PointCoord).a * vOpacity;',
+        '  if (a < 0.003) discard;',
+        '  gl_FragColor = vec4(vColor, a);',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}',
+      ].join('\n'),
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false,
+    });
+    const points = new THREE.Points(geo, mat);
+    points.name = 'glow-batch'; points.frustumCulled = true; points.renderOrder = 3;
+    const buf = new THREE.Vector2();
+    points.onBeforeRender = (renderer) => {
+      const rt = renderer.getRenderTarget();
+      if (rt) mat.uniforms.uViewportH.value = rt.height;
+      else { renderer.getDrawingBufferSize(buf); mat.uniforms.uViewportH.value = buf.y; }
+    };
+    this.propsRoot.add(points);
+    for (const s of list) if (s.parent) s.parent.remove(s);
+    this._glowBatch = { entries, attr: opAttr, ops };
+    this.glowStats = { batched: n - 1 };
   }
 
   // -------------------------------------------------------------------------
@@ -290,8 +447,8 @@ export class GameMap {
 
   buildStructure() {
     const M = this.M, B = MAP.building, IH = MAP.interiorH, EH = MAP.exteriorH, T = MAP.wallT, ET = MAP.extT;
-    // Ground
-    this.box(130, 0.1, 120, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
+    // Ground (large city base plate)
+    this.box(230, 0.1, 190, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
 
     // Interior floors
     this.floorPad(-7, 7, 1, 10, M.lobbyFloor, 0.02, 1.9);         // lobby
@@ -605,22 +762,35 @@ export class GameMap {
   // Navigation grid + A*
   // -------------------------------------------------------------------------
   buildNav() {
-    const cell = 0.5, minX = -28, minZ = -23, cols = 112, rows = 92;
+    const cell = 0.5;
+    const minX = this.bounds.minX, minZ = this.bounds.minZ;
+    const cols = Math.ceil((this.bounds.maxX - this.bounds.minX) / cell);
+    const rows = Math.ceil((this.bounds.maxZ - this.bounds.minZ) / cell);
     const blocked = new Uint8Array(cols * rows);
     const R = 0.34;
+    const inX = (x) => Math.floor((x - minX) / cell), inZ = (z) => Math.floor((z - minZ) / cell);
+    // Mark out-of-bounds cells.
     for (let cz = 0; cz < rows; cz++) {
+      const z = minZ + (cz + 0.5) * cell;
       for (let cx = 0; cx < cols; cx++) {
-        const x = minX + (cx + 0.5) * cell, z = minZ + (cz + 0.5) * cell;
-        let b = x < this.play.minX + 0.25 || x > this.play.maxX - 0.25 || z < this.play.minZ + 0.25 || z > this.play.maxZ - 0.25;
-        if (!b) {
-          for (const c of this.colliders) {
-            if (!c.blocksNav || !c.active || !c.solid || c.minY > EYE_LIMIT) continue;
-            const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
-            const ddx = x - px, ddz = z - pz;
-            if (ddx * ddx + ddz * ddz < R * R) { b = true; break; }
-          }
+        const x = minX + (cx + 0.5) * cell;
+        if (x < this.play.minX + 0.25 || x > this.play.maxX - 0.25 || z < this.play.minZ + 0.25 || z > this.play.maxZ - 0.25) blocked[cz * cols + cx] = 1;
+      }
+    }
+    // Rasterize only the cells touched by each collider (fast even with hundreds of props).
+    for (const c of this.colliders) {
+      if (!c.blocksNav || !c.active || !c.solid || c.minY > EYE_LIMIT) continue;
+      const x0 = Math.max(0, inX(c.minX - R - 0.02)), x1 = Math.min(cols - 1, inX(c.maxX + R + 0.02));
+      const z0 = Math.max(0, inZ(c.minZ - R - 0.02)), z1 = Math.min(rows - 1, inZ(c.maxZ + R + 0.02));
+      for (let cz = z0; cz <= z1; cz++) {
+        const z = minZ + (cz + 0.5) * cell;
+        for (let cx = x0; cx <= x1; cx++) {
+          if (blocked[cz * cols + cx]) continue;
+          const x = minX + (cx + 0.5) * cell;
+          const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+          const ddx = x - px, ddz = z - pz;
+          if (ddx * ddx + ddz * ddz < R * R) blocked[cz * cols + cx] = 1;
         }
-        blocked[cz * cols + cx] = b ? 1 : 0;
       }
     }
     this.nav = {
@@ -675,11 +845,13 @@ export class GameMap {
     return true;
   }
 
-  findPath(sx, sz, tx, tz, maxIter = 12000) {
+  findPath(sx, sz, tx, tz, maxIter = 30000) {
     const n = this.nav;
     const s = this.nearestWalkable(sx, sz, 8), g = this.nearestWalkable(tx, tz, 16);
     if (!s || !g) return [];
     if (s.cx === g.cx && s.cz === g.cz) return [{ x: g.x, z: g.z }];
+    // Open-line fast path: most city routes across open ground/roads need no A* at all.
+    if (this.lineNavClear(s.x, s.z, g.x, g.z)) return [{ x: g.x, z: g.z }];
     n.searchId++;
     const id = n.searchId;
     const cols = n.cols, rows = n.rows, blocked = n.blocked;
@@ -714,7 +886,7 @@ export class GameMap {
     };
     const h = (cx, cz) => {
       const dx = Math.abs(cx - g.cx), dz = Math.abs(cz - g.cz);
-      return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz)) * 1.0001;
+      return (Math.max(dx, dz) + 0.4142 * Math.min(dx, dz)) * 1.06;
     };
     n.stamp[startIdx] = id; n.g[startIdx] = 0; n.parent[startIdx] = -1;
     n.openStamp[startIdx] = id;
@@ -749,11 +921,11 @@ export class GameMap {
     while (cur !== -1 && guard++ < 5000) { cells.push(cur); cur = n.parent[cur]; }
     cells.reverse();
     const raw = cells.map((idx) => this.navToWorld(idx % cols, (idx / cols) | 0));
-    // Smooth path with walkability line of sight
+    // Smooth path with walkability line of sight. Limit look-ahead to keep long city paths cheap.
     const out = [];
     let i = 0;
     while (i < raw.length - 1) {
-      let j = raw.length - 1;
+      let j = Math.min(raw.length - 1, i + 120);
       while (j > i + 1 && !this.lineNavClear(raw[i].x, raw[i].z, raw[j].x, raw[j].z)) j--;
       out.push(raw[j]);
       i = j;
@@ -809,42 +981,66 @@ export class GameMap {
       ['morgue', -9, 1, -12, -2], ['armory', 1, 10, -12, -2], ['archive', 10, 19, -12, -2],
     ];
     for (const [name, x1, x2, z1, z2] of zones) if (x >= x1 && x <= x2 && z >= z1 && z <= z2) return name;
-    if (z > 10) return 'plaza';
-    if (z < -12) return 'rear';
-    if (x < -19) return 'westAlley';
-    if (x > 19) return 'eastAlley';
-    return 'outside';
+    for (const zn of this.indoorZones) if (x >= zn.x1 && x <= zn.x2 && z >= zn.z1 && z <= zn.z2) return zn.name;
+    if (z > 10 && z <= 23 && Math.abs(x) <= 28) return 'plaza';
+    if (z < -12 && z >= -23 && Math.abs(x) <= 28) return 'rear';
+    if (x < -19 && x >= -28 && z > -12 && z < 10) return 'westAlley';
+    if (x > 19 && x <= 28 && z > -12 && z < 10) return 'eastAlley';
+    if (Math.abs(x) <= 28 && Math.abs(z) <= 23) return 'outside';
+    if (z >= 32 && z <= 70) {
+      if (x >= -28 && x <= 28) return 'crash';
+      if (x < -28) return 'containerYard';
+      return 'construction';
+    }
+    if (z <= -32 && z >= -70) {
+      if (x >= -28 && x <= 28) return 'northSquare';
+      if (x < -28) return z > -51 ? 'oldTown' : 'factory';
+      return z > -51 ? 'trainDepot' : 'fuelDepot';
+    }
+    if (z > 70) return 'southRoad';
+    if (z < -70) return 'northRoad';
+    if (x < -81) return 'westRoad';
+    if (x > 81) return 'eastRoad';
+    return 'street';
   }
   isIndoors(x, z) {
     const b = MAP.building;
-    return x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3;
+    if (x > b.minX + 0.3 && x < b.maxX - 0.3 && z > b.minZ + 0.3 && z < b.maxZ - 0.3) return true;
+    for (const zn of this.indoorZones) if (x > zn.x1 + 0.2 && x < zn.x2 - 0.2 && z > zn.z1 + 0.2 && z < zn.z2 - 0.2) return true;
+    return false;
   }
   surfaceAt(x, z) {
     const zone = this.zoneAt(x, z);
     if (!this.isIndoors(x, z)) return 'wet';
     if (['lobby', 'corridor', 'morgue', 'evidence'].includes(zone)) return 'tile';
-    if (['bullpen', 'briefing', 'archive'].includes(zone)) return 'carpet';
+    if (['bullpen', 'briefing', 'archive', 'hotelLobby'].includes(zone)) return 'carpet';
     return 'concrete';
   }
 
   buildSpawns() {
+    // Full Assault team bases, plus extra fallback anchors so larger squads have room.
     this.spawnAnchors = {
-      alpha: [
-        { x: -23.0, z: 18.6, yaw: 0.65 }, { x: -21.4, z: 12.9, yaw: 0.35 }, { x: -10.2, z: 20.6, yaw: 2.65 },
-        { x: -8.2, z: 15.6, yaw: 3.25 }, { x: -25.2, z: 11.2, yaw: 0.9 }, { x: -6.3, z: 19.2, yaw: 2.9 },
-      ],
-      bravo: [
-        { x: 17.6, z: -19.4, yaw: 3.25 }, { x: 21.8, z: -17.4, yaw: 3.5 }, { x: 12.4, z: -20.4, yaw: 3.1 },
-        { x: 24.3, z: -20.1, yaw: 2.85 }, { x: 15.2, z: -15.8, yaw: 3.4 }, { x: 9.0, z: -20.6, yaw: 3.0 },
-      ],
+      alpha: ASSAULT_BASES.alpha.anchors.map((a) => ({ ...a })),
+      bravo: ASSAULT_BASES.bravo.anchors.map((a) => ({ ...a })),
     };
+    // Team Deathmatch spans the whole city: precinct rooms, plaza, alleys and all six districts.
     this.tdmPOIs = [
-      { x: 0, z: 6.0, w: 10 }, { x: -13, z: 5.4, w: 8 }, { x: 0, z: 0.0, w: 12 }, { x: -14.2, z: -5.4, w: 7 },
-      { x: -4.0, z: -6.8, w: 7 }, { x: 5.6, z: -6.4, w: 8 }, { x: 15.0, z: -6.8, w: 8 }, { x: 15.0, z: 3.2, w: 6 },
-      { x: 12.6, z: 7.8, w: 6 }, { x: 0.0, z: 16.8, w: 13 }, { x: 16.0, z: -17.5, w: 12 }, { x: -23.2, z: 1.0, w: 7 },
-      { x: 23.4, z: 1.5, w: 7 }, { x: -14.0, z: 17.0, w: 8 }, { x: 11.0, z: 13.0, w: 6 },
+      { x: 0, z: 6.0 }, { x: -13, z: 5.4 }, { x: 0, z: 0.0 }, { x: -14.2, z: -5.4 },
+      { x: -4.0, z: -6.8 }, { x: 5.6, z: -6.4 }, { x: 15.0, z: -6.8 }, { x: 15.0, z: 3.2 },
+      { x: 12.6, z: 7.8 }, { x: 0.0, z: 16.8 }, { x: 16.0, z: -17.5 }, { x: -23.2, z: 1.0 },
+      { x: 23.4, z: 1.5 }, { x: -14.0, z: 17.0 }, { x: 11.0, z: 13.0 },
+      { x: 0, z: 50 }, { x: -59, z: 51 }, { x: 57, z: 51 }, { x: -59, z: -41 }, { x: 58.5, z: -38.2 }, { x: 0, z: -51 },
+      { x: -68, z: -61 }, { x: 67, z: -62 }, { x: 47, z: 38 }, { x: -59, z: 62 }, { x: -26, z: 27.5 }, { x: 26, z: -27.5 },
+      { x: -32.5, z: -10 }, { x: 32.5, z: 12 }, { x: -85.5, z: 0 }, { x: 85.5, z: 20 },
     ];
-    this.tdmPOIs.forEach((p) => { const s = this.findSpawnNear(p.x, p.z, 0.36, 3); p.x = s.x; p.z = s.z; });
+    const snapped = [];
+    for (const raw of this.tdmPOIs) {
+      const s = this.findSpawnNear(raw.x, raw.z, 0.36, 3);
+      if (Math.hypot(s.x - raw.x, s.z - raw.z) > 6) continue;
+      if (snapped.some((p) => Math.hypot(p.x - s.x, p.z - s.z) < 2.5)) continue;
+      snapped.push({ x: s.x, z: s.z });
+    }
+    this.tdmPOIs = snapped;
   }
 
   // -------------------------------------------------------------------------
@@ -864,6 +1060,21 @@ export class GameMap {
 
   update(dt, time) {
     this.time = time;
+    // City smoke columns drift and fade on a slow loop.
+    if (this.citySmoke) {
+      for (const s of this.citySmoke) {
+        const k = ((time * 0.085 + s.phase) % 1 + 1) % 1;
+        const vis = Math.min(1, k * 7) * (1 - k);
+        s.sprite.position.set(
+          s.x + Math.sin(time * 0.3 + s.phase * 9) * s.spread * k + s.drift * k,
+          s.y0 + k * s.rise,
+          s.z + Math.cos(time * 0.23 + s.phase * 7) * s.spread * 0.7 * k
+        );
+        const sc = s.scale * (0.55 + k * 1.8);
+        s.sprite.scale.set(sc, sc, 1);
+        s.sprite.material.opacity = s.opacity * vis;
+      }
+    }
     // Doors
     for (const d of this.doors) {
       if (d.openT !== d.target) {
@@ -921,6 +1132,17 @@ export class GameMap {
         b.mat.color.setRGB(c[0] * (active ? 0.7 + k : 0.08), c[1] * (active ? 0.7 + k : 0.08), c[2] * (active ? 0.7 + k : 0.08));
         if (b.glow) b.glow.material.opacity = b.baseOpacity * (active ? 0.3 + k : 0.04);
       }
+    }
+    // Sync flicker / beacon opacity into the batched glow point cloud.
+    if (this._glowBatch) {
+      const { entries, attr, ops } = this._glowBatch;
+      let dirty = false;
+      for (let i = 0; i < entries.length; i++) {
+        const s = entries[i];
+        const o = s.visible ? s.material.opacity : 0;
+        if (ops[i] !== o) { ops[i] = o; attr.array[i] = o; dirty = true; }
+      }
+      if (dirty) attr.needsUpdate = true;
     }
   }
 }

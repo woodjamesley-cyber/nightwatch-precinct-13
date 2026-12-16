@@ -1,4 +1,5 @@
 // In-game HUD: bodycam stamp, compass, crosshair, vitals, weapon, radar, killfeed, radio, markers.
+import { CITY_ROADS } from './world/citydata.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class HUD {
@@ -70,9 +71,20 @@ export class HUD {
           <div class="wpn-reload" id="wpn-reload"><i id="wpn-reload-fill"></i></div>
           <div class="wpn-flags"><span id="flag-light" class="wflag">LIGHT</span><span id="flag-nv" class="wflag">NVG</span><span id="flag-nade" class="wflag">FLASH ×2</span><span id="flag-med" class="wflag">MEDKIT</span></div>
         </div>
+        <div class="hud-vehicle" id="vehicle">
+          <div class="veh-tag" id="veh-class">LIGHT ARMOR</div>
+          <div class="veh-name" id="veh-name">M1025 HUMVEE</div>
+          <div class="veh-row">
+            <div class="veh-hp"><span>ARMOR</span><div class="veh-hpbar"><i id="veh-hp-fill"></i></div><b id="veh-hp-txt">380 / 380</b></div>
+            <div class="veh-speed"><span>SPEED</span><b id="veh-speed">0</b><i>KM/H</i></div>
+          </div>
+          <div class="veh-gun"><span id="veh-gun">M2 .50 CAL</span><b id="veh-mag">160</b><i id="veh-state">READY</i></div>
+          <div class="veh-reload" id="veh-reload"><i id="veh-reload-fill"></i></div>
+        </div>
+        <div class="hud-flags" id="flags"></div>
         <div class="hud-radar">
           <canvas id="radar" width="184" height="184"></canvas>
-          <div class="radar-tag">PRECINCT 13 // SECTOR FEED</div>
+          <div class="radar-tag">CALDER CITY // TACTICAL FEED</div>
         </div>
         <div class="hud-radio" id="radio"><div class="radio-who" id="radio-who">DISPATCH</div><div class="radio-text" id="radio-text"></div></div>
         <div class="hud-banner" id="banner"><div class="banner-title" id="banner-title"></div><div class="banner-sub" id="banner-sub"></div></div>
@@ -126,50 +138,78 @@ export class HUD {
   }
 
   _buildRadarBase() {
-    const S = 8, w = 448, h = 368;
+    const map = this.game.map, b = map.bounds;
+    const S = 4, w = Math.ceil((b.maxX - b.minX) * S), h = Math.ceil((b.maxZ - b.minZ) * S);
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const c = cv.getContext('2d');
-    c.fillStyle = '#081017'; c.fillRect(0, 0, w, h);
-    const map = this.game.map;
-    // building footprint
-    c.fillStyle = '#0e1a24'; c.fillRect((-19 + 28) * S, (-12 + 23) * S, 38 * S, 22 * S);
-    // props first, then walls
-    for (const pass of ['prop', 'wall']) {
+    const rx = (x) => (x - b.minX) * S, rz = (z) => (z - b.minZ) * S;
+    c.fillStyle = '#071018'; c.fillRect(0, 0, w, h);
+    // road grid
+    c.fillStyle = '#0e1e2a';
+    for (const r of Object.values(CITY_ROADS)) c.fillRect(rx(r.x1), rz(r.z1), (r.x2 - r.x1) * S, (r.z2 - r.z1) * S);
+    // props, then tall cover, then walls
+    for (const pass of [0, 1, 2]) {
       for (const col of map.colliders) {
         if (!col.active) continue;
-        const isWall = col.tag === 'wall';
-        if ((pass === 'wall') !== isWall) continue;
-        c.fillStyle = pass === 'wall' ? '#3b4e60' : '#26394a';
-        c.fillRect((col.minX + 28) * S, (col.minZ + 23) * S, Math.max(2, (col.maxX - col.minX) * S), Math.max(2, (col.maxZ - col.minZ) * S));
+        const tall = (col.maxY - col.minY) > 1.9;
+        const cls = col.tag === 'wall' ? 2 : (tall ? 1 : 0);
+        if (cls !== pass) continue;
+        c.fillStyle = cls === 2 ? '#3b4e60' : cls === 1 ? '#24394b' : '#1a2d3c';
+        c.fillRect(rx(col.minX), rz(col.minZ), Math.max(2, (col.maxX - col.minX) * S), Math.max(2, (col.maxZ - col.minZ) * S));
       }
     }
-    this.radarBase = cv; this.radarScale = S;
+    this.radarBase = cv; this.radarScale = S; this.radarBounds = { minX: b.minX, minZ: b.minZ };
   }
 
   _drawRadar(state) {
     const cv = this.refs.radar; if (!cv) return;
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, cx = W / 2, cy = H / 2;
-    const p = this.game.player, map = this.game.map;
-    const range = 19, S = this.radarScale, k = (W / 2 - 6) / (range * S);
+    const p = this.game.player, b = this.radarBounds;
+    const range = state.radar?.range || 32, S = this.radarScale, k = (W / 2 - 6) / (range * S);
     ctx.clearRect(0, 0, W, H);
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, W / 2 - 3, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = 'rgba(5,10,15,0.82)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(5,10,15,0.86)'; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(p.yaw); ctx.scale(k, k);
-    ctx.translate(-(p.x + 28) * S, -(p.z + 23) * S);
+    ctx.translate(-(p.x - b.minX) * S, -(p.z - b.minZ) * S);
     ctx.drawImage(this.radarBase, 0, 0);
+    const wx = (x) => (x - b.minX) * S, wz = (z) => (z - b.minZ) * S;
     const dot = (x, z, r, fill, stroke) => {
-      ctx.beginPath(); ctx.arc((x + 28) * S, (z + 23) * S, r, 0, Math.PI * 2);
+      ctx.beginPath(); ctx.arc(wx(x), wz(z), r, 0, Math.PI * 2);
       ctx.fillStyle = fill; ctx.fill();
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2 / k; ctx.stroke(); }
     };
     if (state.radar) {
       for (const q of state.radar.pickups || []) dot(q.x, q.z, 1.5 / k, '#58e08a');
+      // vehicles: amber squares
+      for (const v of state.radar.vehicles || []) {
+        if (v.current) continue;
+        const vx = wx(v.x), vz = wz(v.z), vs = 3.2 / k;
+        ctx.fillStyle = 'rgba(242,183,5,0.9)'; ctx.strokeStyle = 'rgba(5,9,12,0.9)'; ctx.lineWidth = 1 / k;
+        ctx.fillRect(vx - vs, vz - vs, vs * 2, vs * 2); ctx.strokeRect(vx - vs, vz - vs, vs * 2, vs * 2);
+      }
+      // capture flags: diamonds colored by owner, ring for capture progress
+      for (const f of state.radar.flags || []) {
+        const fx = wx(f.x), fz = wz(f.z), col = f.owner === 'alpha' ? '#43c8ff' : f.owner === 'bravo' ? '#ff5a4f' : '#f2b705';
+        ctx.save(); ctx.translate(fx, fz);
+        const sz = 4.0 / k;
+        if (f.playerInside) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6 / k; ctx.strokeRect(-sz * 1.7, -sz * 1.7, sz * 3.4, sz * 3.4); }
+        ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = col; ctx.fillRect(-sz, -sz, sz * 2, sz * 2);
+        ctx.strokeStyle = f.contested ? '#ffffff' : 'rgba(5,9,12,0.9)'; ctx.lineWidth = (f.contested ? 1.6 : 1) / k;
+        ctx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+        ctx.rotate(-Math.PI / 4);
+        if (f.progress > 0.02 && f.capturingTeam) {
+          ctx.strokeStyle = f.capturingTeam === 'alpha' ? '#43c8ff' : '#ff5a4f'; ctx.lineWidth = 1.8 / k;
+          ctx.beginPath(); ctx.arc(0, 0, sz * 2.4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, f.progress)); ctx.stroke();
+        }
+        ctx.restore();
+      }
       for (const a of state.radar.allies || []) dot(a.x, a.z, 2.2 / k, '#43c8ff', '#06141c');
       for (const e of state.radar.enemies || []) dot(e.x, e.z, 2.4 / k, e.boss ? '#ff7a2a' : '#ff3b30', '#1a0605');
-      if (state.radar.objective) {
-        const o = state.radar.objective; const ox = (o.x + 28) * S, oz = (o.z + 23) * S;
+      if (state.radar.objective && !(state.radar.flags && state.radar.flags.length)) {
+        const o = state.radar.objective, ox = wx(o.x), oz = wz(o.z);
         ctx.save(); ctx.translate(ox, oz); ctx.rotate(Math.PI / 4); ctx.fillStyle = '#ffcc33';
         const sz = 3.2 / k; ctx.fillRect(-sz, -sz, sz * 2, sz * 2); ctx.restore();
       }
@@ -206,9 +246,14 @@ export class HUD {
     this.bannerT = 0; this.toasts = []; this.dmgNums = []; this.hitT = 0;
     this.refs.killfeed.innerHTML = ''; this.refs.toasts.innerHTML = ''; this.refs.dmgnums.innerHTML = '';
     this.refs.radio.classList.remove('show'); this.refs.banner.classList.remove('show');
+    this.el.classList.remove('banner-up');
     this.refs['scoreboard'].classList.remove('show');
     this.refs.dead.classList.remove('show');
     this.refs.toasts.innerHTML = '';
+    const fl = this.refs.flags; if (fl) { fl.classList.remove('show'); fl._h = ''; fl.innerHTML = ''; }
+    this.el.classList.remove('assault');
+    const vp = this.refs.vehicle; if (vp) vp.classList.remove('show');
+    this.el.classList.remove('driving');
   }
 
   // ---- transient messages ----
@@ -223,6 +268,7 @@ export class HUD {
     this.refs.banner.classList.remove('show');
     void this.refs.banner.offsetWidth;
     this.refs.banner.classList.add('show');
+    this.el.classList.add('banner-up');
     this.bannerT = dur;
   }
   radio(who, text) { this.radioQ.push({ who, text, dur: 4.6 }); }
@@ -317,14 +363,17 @@ export class HUD {
       R.dmgdirs.style.opacity = String(clamp(p.hitDirT / 0.6, 0, 1));
     } else if (R.dmgdirs.innerHTML) R.dmgdirs.innerHTML = '';
 
-    // interact prompt
+    // interact prompt (hold-style objectives vs press-style vehicle boarding)
     const inter = s.interact;
-    if (inter && inter.near) {
+    if (inter && inter.near && !g.vehicles?.current) {
       R.interact.classList.add('show');
-      this._txt(R['int-label'], inter.label || 'HOLD TO INTERACT');
+      R.interact.classList.toggle('press', !!inter.press);
+      const lbl = inter.label || 'INTERACT';
+      this._txt(R['int-label'], lbl);
       this._txt(R['int-key'], s.interactKey || 'F');
-      this._txt(R['int-hint'], s.touchMode ? 'HOLD USE' : 'HOLD TO ' + (inter.label || 'INTERACT').toUpperCase());
-      R['int-fill'].style.width = `${Math.round((inter.progress || 0) * 100)}%`;
+      if (!!inter.press) this._txt(R['int-hint'], s.touchMode ? 'TAP USE' : 'PRESS');
+      else this._txt(R['int-hint'], s.touchMode ? 'HOLD USE' : 'HOLD TO ' + lbl.toUpperCase());
+      R['int-fill'].style.width = inter.press ? '0%' : `${Math.round((inter.progress || 0) * 100)}%`;
     } else R.interact.classList.remove('show');
 
     // vitals
@@ -357,6 +406,24 @@ export class HUD {
     this._txt(R['flag-nade'], `FLASH ×${p.flashbangs}`);
     R['flag-med'].classList.toggle('on', p.medkits > 0);
 
+    // vehicle panel (replaces the weapon block while driving)
+    const veh = g.vehicles?.getHudState?.() || null;
+    R.vehicle.classList.toggle('show', !!veh);
+    this.el.classList.toggle('driving', !!veh);
+    if (veh) {
+      this._txt(R['veh-class'], veh.className); this._txt(R['veh-name'], veh.name);
+      R['veh-hp-fill'].style.width = `${Math.round(veh.hpPct * 100)}%`;
+      R['veh-hp-fill'].classList.toggle('low', veh.lowArmor);
+      this._txt(R['veh-hp-txt'], `${veh.hp} / ${veh.maxHp}`);
+      this._txt(R['veh-speed'], String(veh.speed));
+      this._txt(R['veh-gun'], veh.gunName);
+      this._txt(R['veh-mag'], String(veh.mag).padStart(2, '0'));
+      R['veh-mag'].classList.toggle('low', veh.mag <= Math.max(1, Math.ceil(veh.magSize * 0.2)));
+      this._txt(R['veh-state'], veh.reloading ? 'RELOADING' : (veh.reversing ? 'REVERSE' : vecState(veh)));
+      R['veh-reload'].style.opacity = veh.reloading ? '1' : '0';
+      R['veh-reload-fill'].style.width = veh.reloading ? `${Math.round(veh.reloadPct * 100)}%` : '0%';
+    }
+
     // hints
     const hintText = s.hints === undefined ? this._hintCache : s.hints;
     if (hintText !== undefined && hintText !== this._hintCache) {
@@ -379,7 +446,7 @@ export class HUD {
     } else R.dead.classList.remove('show');
 
     // timers
-    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) R.banner.classList.remove('show'); }
+    if (this.bannerT > 0) { this.bannerT -= dt; if (this.bannerT <= 0) { R.banner.classList.remove('show'); this.el.classList.remove('banner-up'); } }
     for (let i = this.killfeed.length - 1; i >= 0; i--) if (t - this.killfeed[i].t > 5.5) this.killfeed.splice(i, 1);
     if (this.killfeed.length !== this._kfCount) { this._kfCount = this.killfeed.length; R.killfeed.innerHTML = this.killfeed.map((k) => `<div class="kf-item">${k.html}</div>`).join(''); }
     if (this.toasts.length) {
@@ -422,7 +489,10 @@ export class HUD {
     // Called from UI/Game with mode.getHud(); handles objective and score blocks.
     const R = this.refs;
     const isTdm = hud.mode === 'tdm';
-    R.score.classList.toggle('show', isTdm);
+    const isAssault = hud.mode === 'assault';
+    R.score.classList.toggle('show', isTdm || isAssault);
+          R.flags.classList.toggle('show', isAssault);
+      this.el.classList.toggle('assault', isAssault);
     R.objective.classList.toggle('dim', false);
     const nextText = hud.next || '';
     this._txt(R['obj-next-text'], nextText || '—');
@@ -440,6 +510,32 @@ export class HUD {
       this._txt(R['obj-code'], code); this._txt(R['obj-title'], 'ELIMINATE HOSTILE SQUAD'); this._txt(R['obj-sub'], `ALPHA ${hud.scoreAlpha} // BRAVO ${hud.scoreBravo} // HOSTILES ${hud.enemiesLeft}`);
       if (R['obj-steps']._h !== 'tdm') { R['obj-steps']._h = 'tdm'; R['obj-steps'].innerHTML = ''; }
       R['obj-bar'].style.display = 'none';
+    } else if (isAssault) {
+      this._txt(R['score-a'], String(hud.scoreAlpha)); this._txt(R['score-b'], String(hud.scoreBravo));
+      this._txt(R['score-target'], `FIRST TO ${hud.scoreTarget}`);
+      const tt = Math.max(0, Math.ceil(hud.timeLeft || 0));
+      this._txt(R['score-timer'], `${String(Math.floor(tt / 60)).padStart(2, '0')}:${String(tt % 60).padStart(2, '0')}`);
+      R['score-bar-a'].style.width = `${clamp(hud.scoreAlpha / hud.scoreTarget, 0, 1) * 100}%`;
+      R['score-bar-b'].style.width = `${clamp(hud.scoreBravo / hud.scoreTarget, 0, 1) * 100}%`;
+      this._txt(R['obj-code'], 'FULL ASSAULT // CALDER CITY');
+      this._txt(R['obj-title'], hud.objective || 'CAPTURE & HOLD THE CITY');
+      this._txt(R['obj-sub'], `ALPHA ${hud.scoreAlpha} · ${hud.alphaFlags} FLAGS  //  BRAVO ${hud.scoreBravo} · ${hud.bravoFlags} FLAGS`);
+      const flags = hud.flags || [];
+      const chipsKey = flags.map((f) => `${f.id}${f.owner || 'n'}${Math.round(f.progress * 20)}${f.contested ? 'c' : ''}${f.playerInside ? 'p' : ''}`).join('|');
+      if (R['obj-steps']._h !== chipsKey) {
+        R['obj-steps']._h = chipsKey;
+        R['obj-steps'].innerHTML = flags.map((f) => `<span class="flag-mini ${f.owner || 'neutral'} ${f.contested ? 'contested' : ''} ${f.playerInside ? 'inside' : ''}">${f.id}</span>`).join('');
+      }
+      R['obj-bar'].style.display = 'none';
+      if (R.flags._h !== chipsKey) {
+        R.flags._h = chipsKey;
+        R.flags.innerHTML = flags.map((f) => {
+          const own = f.owner === 'alpha' ? 'ALPHA' : f.owner === 'bravo' ? 'BRAVO' : 'NEUTRAL';
+          const pct = Math.round((f.progress || 0) * 100);
+          const capCls = f.capturingTeam === 'alpha' ? 'cap-alpha' : f.capturingTeam === 'bravo' ? 'cap-bravo' : '';
+          return `<div class="flag-chip o-${f.owner || 'n'} ${f.contested ? 'contested' : ''} ${f.playerInside ? 'inside' : ''} ${capCls}" title="${f.name}"><b>${f.id}</b><span class="fc-own">${own}</span><i class="fc-bar"><em style="width:${pct}%"></em></i></div>`;
+        }).join('');
+      }
     } else if (hud.mode === 'campaign') {
       this._txt(R['obj-code'], `M-${hud.missionCode || '01'} // ${hud.modeName || 'CAMPAIGN'}`);
       this._txt(R['obj-title'], hud.objective || '—');
@@ -476,6 +572,12 @@ export class HUD {
       R['obj-bar'].style.display = 'none';
     }
   }
+}
+
+function vecState(veh) {
+  if (veh.aiming) return 'ZOOMED';
+  if (veh.mag <= 0) return 'EMPTY';
+  return 'READY';
 }
 
 function WEAPON_LABEL(id) {

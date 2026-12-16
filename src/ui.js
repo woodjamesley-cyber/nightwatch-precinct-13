@@ -229,6 +229,13 @@ export class UI {
         sound('confirm'); g.startSiege({ allies: a });
         break;
       }
+      case 'start-assault': {
+        const score = Number(this.root.querySelector('#fp-assault-score')?.value || 450);
+        const size = this.root.querySelector('#fp-assault-size')?.value || '6v6';
+        sound('confirm');
+        g.startAssault({ scoreTarget: score, allies: size === '4v4' ? 3 : size === '8v8' ? 7 : 5, enemies: size === '4v4' ? 4 : size === '8v8' ? 8 : 6 });
+        break;
+      }
       case 'settings-tab': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this._padFocusEl = null; this._rerenderSettings(); sound('click'); break;
       case 'set-tab-link': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this.screen = 'settings'; this._padFocusEl = null; this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn, this.padCapture); break;
       case 'settings-back': sound('back'); this._settingsBack(); break;
@@ -355,7 +362,7 @@ export class UI {
           <div class="hc-row">
             <button class="tile tile-small" data-nav="freeplay" type="button">
               <span class="tile-top"><span class="tile-idx">03 // SOLO</span><span class="tile-status">VS BOTS</span></span>
-              <span class="tile-body"><b>FREE PLAY</b><small>Team Deathmatch · Night Siege</small></span>
+              <span class="tile-body"><b>FREE PLAY</b><small>Full Assault · TDM · Night Siege</small></span>
             </button>
             <button class="tile tile-small" data-nav="online" type="button">
               <span class="tile-top"><span class="tile-idx">04 // NETWORK</span><span class="tile-status">ROOM CODE</span></span>
@@ -479,14 +486,25 @@ export class UI {
         <header class="screen-head">
           <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
           <div class="head-title"><span class="eyebrow">OFF-DUTY SIMULATIONS // EARN XP & RANK</span><h2>FREE PLAY</h2></div>
-          <div class="head-meta">2 MODES<br><span>ONE DEEP MAP</span></div>
+          <div class="head-meta">3 MODES<br><span>ONE BIG CITY MAP</span></div>
         </header>
         <div class="fp-diff"><div class="fp-diff-row"><span class="list-label">DIFFICULTY</span><div class="diff-row">${diffBtns}</div></div><div class="fp-desc">${esc(diff.desc)}</div></div>
-        <div class="fp-grid">
+        <div class="fp-grid fp-grid-3">
+          <section class="fp-card fp-card-assault">
+            <div class="fp-tag">MODE 01 // COMBINED ARMS · 6v6</div>
+            <h3>FULL ASSAULT</h3>
+            <p>Large-scale capture-and-hold across Calder City. Six flags from the Crash Site to North Square, a full urban warren of streets, interiors and rooftops — and a motor pool of armed vehicles.</p>
+            <div class="fp-opts">
+              <label>SQUAD SIZE<select id="fp-assault-size"><option value="4v4">4 v 4 — SKIRMISH</option><option value="6v6" selected>6 v 6 — STANDARD (YOU + 5 ALLIES)</option><option value="8v8">8 v 8 — FULL ASSAULT</option></select></label>
+              <label>SCORE TARGET<select id="fp-assault-score"><option value="300">300 — QUICK</option><option value="450" selected>450 — STANDARD</option><option value="650">650 — LONG WAR</option></select></label>
+            </div>
+            <div class="fp-bullets"><span>◆ SIX CAPTURE FLAGS · RESPAWN AT SAFEST FLAG</span><span>◆ DRIVE HUMVEES, TECHNICALS, APCS &amp; TANKS</span><span>◆ CAPTURE +15 · KILL +2 · EACH FLAG +1/SEC · 15:00 LIMIT</span></div>
+            <button class="btn amber big" data-act="start-assault" type="button">▶ DEPLOY — FULL ASSAULT</button>
+          </section>
           <section class="fp-card">
-            <div class="fp-tag">MODE 01 // PVP VS BOTS</div>
+            <div class="fp-tag">MODE 02 // PVP VS BOTS</div>
             <h3>TEAM DEATHMATCH</h3>
-            <p>Alpha squad against a hostile crew across the whole precinct: lobby, bullpen, cell block, morgue, armory, archive, alleys and plaza. Both squads respawn. First team to the target score wins.</p>
+            <p>Alpha squad against a hostile crew across Calder City: plaza and precinct, container yard, construction site, old town, train depot, fuel depot and North Square. Both squads respawn. First team to the target score wins.</p>
             <div class="fp-opts">
               <label>SCORE TARGET<select id="fp-tdm-score"><option value="30">30 KILLS — QUICK</option><option value="45" selected>45 KILLS — STANDARD</option><option value="60">60 KILLS — LONG</option><option value="75">75 KILLS — WAR</option></select></label>
               <label>SQUAD SIZE<select id="fp-tdm-size"><option value="3v3">3 v 3 — SKIRMISH</option><option value="4v4" selected>4 v 4 — STANDARD (YOU + 3 ALLIES)</option><option value="5v5">5 v 5 — FULL HOUSE</option></select></label>
@@ -495,7 +513,7 @@ export class UI {
             <button class="btn amber big" data-act="start-tdm" type="button">▶ DEPLOY — TEAM DEATHMATCH</button>
           </section>
           <section class="fp-card">
-            <div class="fp-tag">MODE 02 // CO-OP STYLE SURVIVAL</div>
+            <div class="fp-tag">MODE 03 // CO-OP STYLE SURVIVAL</div>
             <h3>NIGHT SIEGE</h3>
             <p>Endless waves storm the precinct from the plaza and alley mouths. Hold the lobby, scavenge between waves and survive. Every fifth wave, The Warden arrives with heavy armor. Your best wave is saved to your service record.</p>
             <div class="fp-opts">
@@ -587,7 +605,8 @@ export class UI {
           <div class="head-meta">READ BEFORE DEPLOYMENT<br><span>IT MIGHT KEEP YOU ALIVE</span></div>
         </header>
         <div class="manual-grid">
-          <section class="man-card man-wide"><h3>THE JOB</h3><p>At 02:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7: four short missions in <b>Blackout Protocol</b>, then free-play <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. You always keep XP, rank unlocks and loadout across modes.</p></section>
+          <section class="man-card man-wide"><h3>THE JOB</h3><p>At 02:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7: four short missions in <b>Blackout Protocol</b>, then free-play <b>Full Assault</b> across Calder City, <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. The city outside is now a full battlefield: six capture flags, enterable buildings, streets and armed vehicles. You always keep XP, rank unlocks and loadout across modes.</p></section>
+          <section class="man-card"><h3>FULL ASSAULT &amp; VEHICLES</h3><ul class="man-list"><li><b>Full Assault:</b> 6v6 (or 4v4 / 8v8) capture-and-hold across Calder City. Six flags: <b>A</b> Crash Site, <b>B</b> Container Yard, <b>C</b> Construction, <b>D</b> Old Town, <b>E</b> Train Depot, <b>F</b> North Square. Alpha starts with A, Bravo starts with F.</li><li><b>Scoring:</b> capturing a flag pays <b>+15</b>. Each held flag pays <b>+1 every second</b>. An elimination pays <b>+2</b>. First team to 450 wins (300 / 650 optional); otherwise the leader at 15:00 takes it.</li><li><b>Capturing:</b> stand inside a flag zone. One operator takes 5 seconds; more teammates speed it up. Both teams inside = contested, and the capture freezes. Downed operators redeploy at the safest owned flag or HQ after 4 seconds.</li><li><b>Vehicles:</b> Humvee (fast .50 cal), Technical (fastest, light gun), APC (autocannon with splash), Tank (120mm cannon, pivots in place, heavy armor). Walk close and press <kbd>${k('interact')}</kbd> / <b>USE</b> to board; press again to exit.</li><li><b>Driving:</b> WASD / left stick throttle and steer (tanks pivot when stopped). Mouse / right stick aims the turret, LMB / <b>FIRE</b> shoots, RMB / <b>AIM</b> zooms, <kbd>${k('reload')}</kbd> reloads (empty magazines reload automatically). On touch, <b>USE</b> becomes <b>EXIT</b> while driving.</li><li><b>Armor:</b> the hull absorbs most incoming fire. Low armor smokes; at zero the vehicle explodes, ejects you, hurts anyone close and returns to the motor pool after about 40 seconds. Vehicles also run over hostiles.</li></ul></section>
           <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. Click the game view to lock the mouse; <kbd>${k('pause')}</kbd> releases it.</p></section>
           <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint. Drag right to look, or anywhere on the empty screen.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
           <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Menus:</b> <b>D-pad</b> or <b>left stick</b> moves the highlight · <b>A</b> selects · <b>B</b> goes back. On sliders and dropdowns, left and right change the value.</li><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint, <b>R3</b> melee.</li><li>Default combat layout: <b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B</b> crouch · <b>X</b> reload · <b>Y</b> interact · <b>LB</b> flashbang · <b>RB</b> squad order · <b>D-pad</b> light (←), night vision (→), weapon swap (↑), medkit (↓) · <b>Back</b> scoreboard · <b>Start</b> pause.</li><li>Change any combat button in <b>Settings → Controls → Controller Bindings</b>. Press REBIND, then press the button you want. <b>Start</b> or <b>ESC</b> cancels. The two sticks stay fixed to move and look.</li><li>Aim assist for controller and touch: slower look near suspects, a gentle pull toward them and bullet magnetism. Adjust Aim Assist Strength and Slowdown in Settings → Controls.</li></ul></section>

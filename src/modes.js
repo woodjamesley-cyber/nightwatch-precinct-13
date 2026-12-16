@@ -1,6 +1,7 @@
 // Game modes: Team Deathmatch vs bots, 4-mission campaign, Night Siege survival.
 import { CAMPAIGN } from './config.js';
 import { formatKeyName } from './utils.js';
+import { CAPTURE_POINTS, ASSAULT_BASES } from './world/citydata.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
@@ -897,4 +898,370 @@ export class TutorialMode {
     };
   }
   cleanup() {}
+}
+
+// ===========================================================================
+// FULL ASSAULT — domination across Calder City: six flags, two HQs, armed vehicles
+// ===========================================================================
+export class FullAssaultMode {
+  constructor(opts = {}) {
+    this.id = 'assault';
+    this.name = 'FULL ASSAULT';
+    this.scoreTarget = opts.scoreTarget || 450;
+    this.allyCount = opts.allies !== undefined ? opts.allies : 5;
+    this.enemyCount = opts.enemies !== undefined ? opts.enemies : 6;
+    this.duration = opts.duration || 900;
+    this.opts = opts;
+    this.over = false;
+    this.score = { alpha: 0, bravo: 0 };
+    this.timeLeft = this.duration;
+    this.playerRespawnT = 0;
+    this.botGoals = new Map();
+    this.flags = [];
+    this.startTime = 0;
+    this.playerCaptures = 0;
+    this.killsByPlayer = 0;
+    this._tickAcc = 0;
+    this._lastSayT = -99;
+    this._radioQueue = [];
+    this._flagCounts = { alpha: 0, bravo: 0 };
+  }
+
+  _makeFlags(game) {
+    const map = game.map;
+    const offs = [[2.6, -2.2, 0.8], [-2.6, -2.0, -0.8], [2.4, 2.4, 2.4], [-2.4, 2.2, -2.4], [4.4, 0.2, 1.4], [-4.2, -0.4, -1.4], [0.2, 4.3, 3.0], [0.2, -4.2, 0.0], [3.2, -3.4, 0.6], [-3.2, 3.4, -0.6]];
+    this.flags = CAPTURE_POINTS.map((cp) => {
+      const posts = [];
+      for (const [ox, oz, yaw] of offs) {
+        const x = cp.x + ox, z = cp.z + oz;
+        if (Math.hypot(ox, oz) <= cp.r - 1.4 && !map.isBlocked(x, z, 0.42)) posts.push({ x, z, yaw });
+      }
+      if (!posts.length) { const s = map.findSpawnNear(cp.x, cp.z, 0.4, 4); posts.push({ x: s.x, z: s.z, yaw: 0 }); }
+      return {
+        id: cp.id, name: cp.name, short: cp.short, x: cp.x, z: cp.z, r: cp.r, posts,
+        owner: null, progress: 0, capturingTeam: null, contested: false, playerInside: false,
+        presence: { alpha: 0, bravo: 0 },
+      };
+    });
+    // Home flags start owned: A for Alpha (Crash Site), F for Bravo (North Square).
+    if (this.flags[0]) this.flags[0].owner = 'alpha';
+    if (this.flags[this.flags.length - 1]) this.flags[this.flags.length - 1].owner = 'bravo';
+  }
+
+  setup(game) {
+    this.startTime = game.time;
+    this.score = { alpha: 0, bravo: 0 };
+    this.timeLeft = this.duration;
+    this.over = false; this.playerRespawnT = 0; this.botGoals.clear();
+    this.playerCaptures = 0; this.killsByPlayer = 0;
+    this._tickAcc = 0; this._lastSayT = -99; this._radioQueue = [];
+    game.vehicles?.reset();
+    this._makeFlags(game);
+    game.player.team = 'alpha';
+    game.player.resetForMode(this.pickSpawn(game, 'alpha'));
+    for (let i = 0; i < this.allyCount; i++) {
+      const a = ASSAULT_BASES.alpha.anchors[(i + 1) % ASSAULT_BASES.alpha.anchors.length];
+      const sp = snap(game, a, 0.4, 5);
+      game.spawnBot({ team: 'alpha', kind: 'ally', slotIndex: i, variant: i, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
+    }
+    for (let i = 0; i < this.enemyCount; i++) {
+      const a = ASSAULT_BASES.bravo.anchors[i % ASSAULT_BASES.bravo.anchors.length];
+      const sp = snap(game, a, 0.4, 5);
+      game.spawnBot({ team: 'bravo', kind: 'suspect', slotIndex: i, variant: i % 4, spawn: sp, order: 'auto', autoRespawn: true, respawnDelay: 6.0, modeTag: 'assault' });
+    }
+    this._radioQueue = [
+      { who: 'DISPATCH', text: 'Full Assault. Six flags across Calder City. Tanks and armor are on the street — take them.', delay: 1.2 },
+      { who: 'SGT. VOSS', text: 'Capture A through F. Hold more flags than Bravo and the score rolls our way.', delay: 7.5 },
+      { who: 'DISPATCH', text: 'Flags pay one point a second. Every hostile is worth two. Keep moving.', delay: 15.0 },
+    ];
+    if (game.audio) game.audio.playStinger('waveStart');
+  }
+
+  pickSpawn(game, team) {
+    const map = game.map;
+    const base = ASSAULT_BASES[team] || ASSAULT_BASES.alpha;
+    const cands = [];
+    for (const a of base.anchors) cands.push({ x: a.x, z: a.z, yaw: team === 'alpha' ? 0.4 : Math.PI });
+    for (const f of this.flags) {
+      if (f.owner !== team) continue;
+      for (const post of f.posts) cands.push({ x: post.x, z: post.z, yaw: team === 'alpha' ? Math.PI * 0.85 : -Math.PI * 0.15 });
+    }
+    const foes = [];
+    for (const b of game.bots) if (b && !b.dead && b.team !== team) foes.push(b);
+    if (game.player && !game.player.dead && game.player.team !== team) foes.push(game.player);
+    const mates = [];
+    for (const b of game.bots) if (b && !b.dead && b.team === team) mates.push(b);
+    let best = cands[0], bestScore = -Infinity;
+    for (const c of cands) {
+      let minFoe = 60;
+      for (const f of foes) { const d = Math.hypot(f.x - c.x, f.z - c.z); if (d < minFoe) minFoe = d; }
+      let closeMates = 0;
+      for (const m of mates) if (Math.hypot(m.x - c.x, m.z - c.z) < 2.4) closeMates++;
+      const score = Math.min(minFoe, 42) + Math.random() * 10 - closeMates * 3.0;
+      if (score > bestScore) { bestScore = score; best = c; }
+    }
+    // Spread the next spawn slightly if a candidate is crowded.
+    if (this._spawnFlip === undefined) this._spawnFlip = 0;
+    this._spawnFlip++;
+    let tx = best.x, tz = best.z;
+    if (this._spawnFlip % 2 === 0) { tx += Math.cos(this._spawnFlip * 1.7) * 0.9; tz += Math.sin(this._spawnFlip * 1.7) * 0.9; }
+    const s = map.findSpawnNear(tx, tz, 0.4, 6);
+    return { x: s.x, z: s.z, yaw: best.yaw ?? 0 };
+  }
+
+  respawnBot(bot, game) {
+    const sp = this.pickSpawn(game, bot.team);
+    bot.respawn(sp);
+    if (bot.post) bot.post = null;
+    bot.order = 'auto';
+    this.botGoals.delete(bot);
+  }
+
+  getBotGoal(bot, game) {
+    if (!this.flags.length) return null;
+    const now = game.time, team = bot.team, enemyTeam = team === 'alpha' ? 'bravo' : 'alpha';
+    const flags = this.flags;
+    const counts = {};
+    for (const b of game.bots) {
+      if (!b || b === bot || b.dead || b.team !== team) continue;
+      const g = this.botGoals.get(b);
+      if (g && now - g.t < 9) counts[g.flagId] = (counts[g.flagId] || 0) + 1;
+    }
+    const own = flags.filter((f) => f.owner === team);
+    const threatened = own.filter((f) => f.presence[enemyTeam] > 0 || (f.capturingTeam === enemyTeam && f.progress > 0.02));
+    let role = own.length === 0 ? 'attack' : (bot.slotIndex % 3 === 2 ? 'defend' : 'attack');
+    const sticky = this.botGoals.get(bot);
+    if (sticky && now - sticky.t < sticky.ttl) {
+      const f = flags.find((x) => x.id === sticky.flagId);
+      if (sticky.role === 'attack' && f && f.owner !== team) {
+        if (threatened.length === 0 || Math.hypot(bot.x - f.x, bot.z - f.z) < 14 || bot.slotIndex % 2 === 0) {
+          return { x: sticky.x, z: sticky.z, speed: sticky.speed };
+        }
+      } else if (sticky.role === 'defend' && f && f.owner === team) {
+        const needed = threatened.length === 0 || threatened.includes(f);
+        if (needed) return { x: sticky.x, z: sticky.z, speed: sticky.speed };
+      }
+    }
+    let pick = null, bestScore = -Infinity;
+    if (role === 'defend' && own.length > 0) {
+      for (const f of own) {
+        let s = -Math.hypot(f.x - bot.x, f.z - bot.z) * 0.045 - (counts[f.id] || 0) * 9 + Math.random() * 2.5;
+        if (f.presence[enemyTeam] > 0) s += 28;
+        if (f.capturingTeam === enemyTeam) s += 14 + f.progress * 16;
+        let nearestEnemyFlag = 99;
+        for (const ef of flags) if (ef.owner === enemyTeam) nearestEnemyFlag = Math.min(nearestEnemyFlag, Math.hypot(ef.x - f.x, ef.z - f.z));
+        s -= nearestEnemyFlag * 0.09;
+        if (s > bestScore) { bestScore = s; pick = { flag: f, role: 'defend' }; }
+      }
+      if (threatened.length === 0) role = 'defend';
+    } else {
+      const targets = flags.filter((f) => f.owner !== team);
+      for (const f of targets) {
+        const d = Math.hypot(f.x - bot.x, f.z - bot.z);
+        let s = -d * 0.17 + Math.random() * 4.5 - (counts[f.id] || 0) * 7.5;
+        s += f.owner === enemyTeam ? 5 : 8;
+        if (f.capturingTeam === team) s += 6 + f.progress * 9;
+        if (s > bestScore) { bestScore = s; pick = { flag: f, role: 'attack' }; }
+      }
+      if (!pick && own.length > 0) {
+        // Everything is ours: garrison a flag near the enemy HQ.
+        role = 'defend';
+        for (const f of own) {
+          let s = -Math.hypot(f.x - bot.x, f.z - bot.z) * 0.08 - (counts[f.id] || 0) * 9 + Math.random() * 2;
+          if (f.presence[enemyTeam] > 0) s += 30;
+          if (s > bestScore) { bestScore = s; pick = { flag: f, role: 'defend' }; }
+        }
+      }
+    }
+    if (!pick) { const f = flags[Math.floor(Math.random() * flags.length)]; pick = { flag: f, role }; }
+    const f = pick.flag;
+    const posts = f.posts && f.posts.length ? f.posts : [{ x: f.x, z: f.z, yaw: 0 }];
+    // Stagger posts across teammates assigned to the same flag.
+    let post = posts[(bot.slotIndex + (team === 'bravo' ? 2 : 0)) % posts.length];
+    for (let k = 0; k < posts.length; k++) {
+      const pp = posts[(bot.slotIndex + k) % posts.length];
+      if (!game.map.isBlocked(pp.x, pp.z, 0.38)) { post = pp; break; }
+    }
+    const speed = pick.role === 'defend' ? 3.45 : 3.65;
+    const ttl = pick.role === 'defend' ? 6.0 : 8.0;
+    this.botGoals.set(bot, { x: post.x, z: post.z, flagId: f.id, t: now, role: pick.role, ttl, speed });
+    return { x: post.x, z: post.z, speed };
+  }
+
+  _captureFlag(f, team, game) {
+    const prev = f.owner;
+    f.owner = team; f.progress = 0; f.capturingTeam = null;
+    this.score[team] += 15;
+    const p = game.player, mine = team === p.team;
+    if (mine && f.playerInside) this.playerCaptures++;
+    if (mine) {
+      game.notify?.(`FLAG ${f.id} CAPTURED  +15`, 'ok');
+      game.audio?.playStinger?.('objective');
+      game.banner?.('FLAG CAPTURED', prev === 'bravo' ? `${f.name} taken from Bravo.` : `${f.name} is ours. Hold it.`, 1.9);
+      if (game.settings.gameplay.killFeed && game.ui?.hud) game.ui.hud.killfeedAdd(`<b class="kf-ally">ALPHA</b><span class="kf-weapon">[CAPTURED]</span><b class="kf-you">FLAG ${f.id} · ${f.name}</b>`);
+      this._say(game, `${f.id} is ours. Dig in and hold it.`);
+    } else {
+      game.notify?.(`FLAG ${f.id} LOST TO BRAVO`, 'warn');
+      game.audio?.playStinger?.('warning');
+      if (game.settings.gameplay.killFeed && game.ui?.hud) game.ui.hud.killfeedAdd(`<b class="kf-enemy">BRAVO</b><span class="kf-weapon">[CAPTURED]</span><b class="kf-ally">FLAG ${f.id} · ${f.name}</b>`);
+      this._say(game, `Bravo just took ${f.id}. Counter-attack and pull it back.`);
+    }
+    this._maybeFinish(game);
+  }
+
+  _say(game, text) {
+    if (game.time - this._lastSayT < 11) return;
+    this._lastSayT = game.time;
+    game.addRadio?.('DISPATCH', text);
+  }
+
+  _countFlags() {
+    let a = 0, b = 0;
+    for (const f of this.flags) { if (f.owner === 'alpha') a++; else if (f.owner === 'bravo') b++; }
+    this._flagCounts = { alpha: a, bravo: b };
+    return this._flagCounts;
+  }
+
+  _maybeFinish(game) {
+    if (this.over) return;
+    const a = this.score.alpha, b = this.score.bravo;
+    if (a >= this.scoreTarget || b >= this.scoreTarget) {
+      this.finish(game, a === b ? 'draw' : (a > b ? 'victory' : 'defeat'));
+    }
+  }
+
+  update(dt, game) {
+    if (this.over) return;
+    if (this._radioQueue && this._radioQueue.length) {
+      for (let i = this._radioQueue.length - 1; i >= 0; i--) {
+        const r = this._radioQueue[i]; r.delay -= dt;
+        if (r.delay <= 0) { game.addRadio(r.who, r.text); this._radioQueue.splice(i, 1); }
+      }
+    }
+    this.timeLeft -= dt;
+    const p = game.player;
+    if (this.playerRespawnT > 0) {
+      this.playerRespawnT -= dt;
+      if (this.playerRespawnT <= 0) game.respawnPlayer(this.pickSpawn(game, 'alpha'));
+    }
+    // presence counts
+    for (const f of this.flags) { f.presence.alpha = 0; f.presence.bravo = 0; f.playerInside = false; }
+    for (const b of game.bots) {
+      if (!b || b.dead) continue;
+      for (const f of this.flags) {
+        if (Math.abs(b.x - f.x) <= f.r && Math.abs(b.z - f.z) <= f.r && Math.hypot(b.x - f.x, b.z - f.z) <= f.r) f.presence[b.team === 'bravo' ? 'bravo' : 'alpha']++;
+      }
+    }
+    if (!p.dead) {
+      for (const f of this.flags) {
+        if (Math.hypot(p.x - f.x, p.z - f.z) <= f.r) { f.playerInside = true; f.presence[p.team === 'bravo' ? 'bravo' : 'alpha']++; }
+      }
+    }
+    // capture logic
+    for (const f of this.flags) {
+      const a = f.presence.alpha, b = f.presence.bravo;
+      f.contested = a > 0 && b > 0;
+      const present = a > 0 ? 'alpha' : (b > 0 ? 'bravo' : null);
+      if (f.contested) continue;
+      if (present && present !== f.owner) {
+        if (f.capturingTeam !== present) { f.capturingTeam = present; f.progress = 0; }
+        const cnt = present === 'alpha' ? a : b;
+        const rate = 1 + 0.5 * Math.min(2, Math.max(0, cnt - 1));
+        f.progress += dt / 5.0 * rate;
+        if (f.progress >= 1) {
+          this._captureFlag(f, present, game);
+          if (this.over) return;
+        }
+      } else if (f.progress > 0) {
+        const rate = present === f.owner ? 0.9 : 0.4;
+        f.progress = Math.max(0, f.progress - dt * rate);
+        if (f.progress <= 0) { f.progress = 0; f.capturingTeam = null; }
+      } else if (f.capturingTeam) f.capturingTeam = null;
+    }
+    // score ticks: each owned flag pays 1 point per second
+    this._tickAcc += dt;
+    while (this._tickAcc >= 1) {
+      this._tickAcc -= 1;
+      for (const f of this.flags) if (f.owner) this.score[f.owner] += 1;
+      this._maybeFinish(game);
+      if (this.over) return;
+    }
+    if (this.timeLeft <= 0) {
+      this.timeLeft = 0;
+      const a = this.score.alpha, b = this.score.bravo;
+      this.finish(game, a === b ? 'draw' : (a > b ? 'victory' : 'defeat'));
+    }
+  }
+
+  onBotKilled(bot, info, game) {
+    if (this.over) return;
+    let killerTeam;
+    if (info.team && info.team !== bot.team) killerTeam = info.team;
+    else if (info.from && info.from.team && info.from.team !== bot.team) killerTeam = info.from.team;
+    else killerTeam = bot.team === 'alpha' ? 'bravo' : 'alpha';
+    this.score[killerTeam] += 2;
+    this._maybeFinish(game);
+  }
+
+  onPlayerKilled(info, game) { this.playerRespawnT = 4.0; }
+
+  finish(game, result) {
+    if (this.over) return;
+    this.over = true;
+    game.endMatch({
+      result, mode: 'assault', modeName: 'FULL ASSAULT', score: { ...this.score }, target: this.scoreTarget,
+      duration: game.time - this.startTime, wavesCleared: 0, kills: this.killsByPlayer || game.playerKills || 0, captures: this.playerCaptures || 0,
+    });
+  }
+
+  getHud(game) {
+    const p = game.player, team = p.team || 'alpha', enemyTeam = team === 'alpha' ? 'bravo' : 'alpha';
+    const counts = this._countFlags();
+    const flags = this.flags.map((f) => ({
+      id: f.id, name: f.name, short: f.short, x: f.x, z: f.z, r: f.r, owner: f.owner, progress: Math.round(f.progress * 100) / 100,
+      capturingTeam: f.capturingTeam, contested: f.contested, playerInside: f.playerInside, presence: { ...f.presence },
+    }));
+    const mine = flags.filter((f) => f.owner === team);
+    const threatened = mine.filter((f) => (f.presence[enemyTeam] || 0) > 0 || f.capturingTeam === enemyTeam);
+    const capturable = flags.filter((f) => f.owner !== team);
+    const inside = flags.find((f) => f.playerInside);
+    let next;
+    if (inside) {
+      if (inside.owner === team) next = (inside.presence[enemyTeam] || 0) > 0 ? `Contested at ${inside.id} — clear the hostiles` : `Holding ${inside.id} · ${inside.name} — defend it`;
+      else next = inside.capturingTeam === team ? `Capturing ${inside.id}… stay in the zone` : `Capture ${inside.id} · ${inside.name}`;
+    } else if (threatened.length) next = `Defend ${threatened.map((f) => f.id).join(' / ')} — Bravo is taking it`;
+    else if (capturable.length) next = `Capture ${capturable.map((f) => f.id).join(' ')} — flags pay 1 point every second`;
+    else next = 'All flags held — hunt the remaining hostiles and hold the line';
+    const rateA = this.flags.filter((f) => f.owner === 'alpha').length, rateB = this.flags.filter((f) => f.owner === 'bravo').length;
+    return {
+      mode: 'assault', modeName: 'FULL ASSAULT',
+      objective: 'CAPTURE & HOLD THE CITY',
+      sub: `ALPHA ${this.score.alpha} // BRAVO ${this.score.bravo} // FLAGS ${counts.alpha}–${counts.bravo}`,
+      scoreAlpha: this.score.alpha, scoreBravo: this.score.bravo, scoreTarget: this.scoreTarget,
+      timeLeft: Math.max(0, this.timeLeft), respawnT: p.dead ? this.playerRespawnT : 0,
+      flags, alphaFlags: counts.alpha, bravoFlags: counts.bravo, rateAlpha: rateA, rateBravo: rateB,
+      enemiesLeft: game.bots.filter((b) => b.team === 'bravo' && !b.dead).length,
+      next,
+    };
+  }
+
+  getMarkers(game) {
+    const p = game.player, team = p.team || 'alpha', enemyTeam = team === 'alpha' ? 'bravo' : 'alpha';
+    const out = [];
+    let nearest = null, nd = Infinity;
+    for (const f of this.flags) {
+      const d = Math.hypot(p.x - f.x, p.z - f.z);
+      if (d < nd) { nd = d; nearest = f; }
+      const own = f.owner === team;
+      const threat = own && (f.presence[enemyTeam] > 0 || (f.capturingTeam === enemyTeam && f.progress > 0.01));
+      if (!own || threat) {
+        const label = threat ? `DEFEND ${f.id} · ${f.name}` : (f.owner === null ? `CAPTURE ${f.id} · ${f.name}` : `TAKE ${f.id} · ${f.name}`);
+        out.push({ x: f.x, y: 3.2, z: f.z, kind: threat ? 'defend' : 'objective', label, distance: d });
+      }
+    }
+    if (!out.length && nearest) out.push({ x: nearest.x, y: 3.2, z: nearest.z, kind: 'defend', label: `HOLD ${nearest.id} · ${nearest.name}`, distance: nd });
+    return out;
+  }
+
+  cleanup() { this.botGoals?.clear?.(); }
 }
