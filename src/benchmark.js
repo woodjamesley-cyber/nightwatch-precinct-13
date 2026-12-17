@@ -18,11 +18,11 @@ const PATH = [
 ];
 
 function labelAt(t) {
-  if (t < 2.2) return 'FRONT PLAZA — RAIN, NEON, HEADLIGHTS';
-  if (t < 3.2) return 'LOBBY — WARM LIGHTS + FOG';
-  if (t < 5.4) return 'BULLPEN + CORRIDOR — FLICKER + DECALS';
+  if (t < 2.2) return 'FRONT PLAZA — CLEAR SKY, SUNLIGHT, SHADOWS';
+  if (t < 3.2) return 'LOBBY — WARM LIGHTS + DAYLIGHT';
+  if (t < 5.4) return 'BULLPEN + CORRIDOR — LIGHTING + DECALS';
   if (t < 7.0) return 'ARCHIVE — SERVER RACKS';
-  return 'REAR ALLEY — WET ASPHALT + CITY BACKDROP';
+  return 'REAR ALLEY — SUNLIT ASPHALT + CITY BACKDROP';
 }
 
 function fmtPct(v) { return `${Math.round(v * 100)}%`; }
@@ -56,7 +56,8 @@ export class Benchmark {
     g.input.releaseAllTouch();
     g.audio?.setMode('menu');
     g.effects?.clear();
-    g.effects?.setRainVisible(true);
+    // The clean daytime look has no rain; keep the fly-through representative of normal play.
+    g.effects?.setRainVisible(false);
     this._showRunning(0);
   }
 
@@ -67,7 +68,7 @@ export class Benchmark {
       phase: 'running', title: 'MEASURING PERFORMANCE', step: `PASS ${this.pass} — ${labelAt(Math.min(this.t, 9))}`,
       progress, pass: this.pass, passes: this.passesPlanned, target: this.target,
       currentFps: runningAvg, avgFps: this.pass === 1 ? undefined : runningAvg,
-      note: this.pass === 1 ? 'Measuring your current settings with live rain, lights and post-processing. No values are changed while measuring.' : 'Re-measuring with tuned granular settings. Watch the FPS number — it updates live.',
+      note: this.pass === 1 ? 'Measuring your current settings with live daylight, shadows and post-processing. No values are changed while measuring.' : 'Re-measuring with tuned granular settings. Watch the FPS number — it updates live.',
     });
   }
 
@@ -173,15 +174,22 @@ export class Benchmark {
       if (v.detail === 'medium') v.detail = 'low';
       if (v.shadows !== 'off') v.shadows = 'off';
     }
-    if (ratio > 1.35 || aggressive) {
-      b.motionBlur = Math.min(b.motionBlur, 0.14);
-      b.bloom = Math.min(b.bloom, 0.24);
-      b.lensDirt = Math.min(b.lensDirt, 0.2);
+    // Bodycam lens values only affect frame cost when the optional bodycam filter is ON.
+    // In the default clean look, leave them untouched so the benchmark does not report
+    // meaningless bodycam changes.
+    if (b.enabled === true) {
+      if (ratio > 1.35 || aggressive) {
+        b.motionBlur = Math.min(b.motionBlur, 0.14);
+        b.bloom = Math.min(b.bloom, 0.24);
+        b.lensDirt = Math.min(b.lensDirt, 0.2);
+      }
+      if (ratio > 2.0 || aggressive) {
+        b.chromatic = Math.min(b.chromatic, 0.18);
+        b.filmGrain = Math.min(b.filmGrain, 0.28);
+      }
     }
     if (ratio > 2.0 || aggressive) {
       v.particles = Math.min(v.particles, 0.35);
-      b.chromatic = Math.min(b.chromatic, 0.18);
-      b.filmGrain = Math.min(b.filmGrain, 0.28);
       v.anisotropy = Math.min(v.anisotropy, 2);
       v.resolutionScale = Math.min(v.resolutionScale, 0.6);
     }
@@ -198,11 +206,15 @@ export class Benchmark {
     rows.push({ label: 'Scene detail', before: b.video.detail.toUpperCase(), after: a.video.detail.toUpperCase() });
     rows.push({ label: 'Particle density', before: fmtPct(b.video.particles), after: fmtPct(a.video.particles) });
     rows.push({ label: 'Texture filtering', before: `${b.video.anisotropy}×`, after: `${a.video.anisotropy}×` });
-    rows.push({ label: 'Motion blur', before: fmtNum(b.bodycam.motionBlur), after: fmtNum(a.bodycam.motionBlur) });
-    rows.push({ label: 'Bloom / halation', before: fmtNum(b.bodycam.bloom), after: fmtNum(a.bodycam.bloom) });
-    rows.push({ label: 'Lens dirt', before: fmtNum(b.bodycam.lensDirt), after: fmtNum(a.bodycam.lensDirt) });
-    rows.push({ label: 'Chromatic aberration', before: fmtNum(b.bodycam.chromatic), after: fmtNum(a.bodycam.chromatic) });
-    rows.push({ label: 'Film grain', before: fmtNum(b.bodycam.filmGrain), after: fmtNum(a.bodycam.filmGrain) });
+    if (b.bodycam.enabled === true) {
+      rows.push({ label: 'Motion blur', before: fmtNum(b.bodycam.motionBlur), after: fmtNum(a.bodycam.motionBlur) });
+      rows.push({ label: 'Bloom / halation', before: fmtNum(b.bodycam.bloom), after: fmtNum(a.bodycam.bloom) });
+      rows.push({ label: 'Lens dirt', before: fmtNum(b.bodycam.lensDirt), after: fmtNum(a.bodycam.lensDirt) });
+      rows.push({ label: 'Chromatic aberration', before: fmtNum(b.bodycam.chromatic), after: fmtNum(a.bodycam.chromatic) });
+      rows.push({ label: 'Film grain', before: fmtNum(b.bodycam.filmGrain), after: fmtNum(a.bodycam.filmGrain) });
+    } else {
+      this.notes.push('Bodycam filter is OFF (clean look). Bodycam lens values were not tuned.');
+    }
     const changes = rows.filter((r) => r.before !== r.after).length;
     if (passed) this.notes.push('Profile marked CUSTOM. Every tuned value remains editable in Settings.');
     else this.notes.push('This device is still below target at the lowest safe automatic tuning. You can lower render resolution manually or close other GPU-heavy tabs.');

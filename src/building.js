@@ -78,8 +78,8 @@ export class BuildSystem {
     this.ghost = new THREE.Group(); this.ghost.name = 'build-ghost';
     this.ghost.visible = false;
     game.scene.add(this.ghost);
-    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x6ff5d0, transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide });
-    this.ghostLineMat = new THREE.LineBasicMaterial({ color: 0xa8ffe9, transparent: true, opacity: 0.9 });
+    this.ghostMat = new THREE.MeshBasicMaterial({ color: 0x53e6ff, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide });
+    this.ghostLineMat = new THREE.LineBasicMaterial({ color: 0xd6fdff, transparent: true, opacity: 0.95 });
     this.ghostSpecKey = '';
     this.ghostSpec = null;
     this.ghostValid = false;
@@ -104,18 +104,18 @@ export class BuildSystem {
     for (let r = 0; r <= WALL_ROWS; r++) { const y = r * 1.0; pts.push(-1.95, y, 0, 1.95, y, 0); }
     const gridGeo = new THREE.BufferGeometry();
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const gridMat = new THREE.LineBasicMaterial({ color: 0x8affdf, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x53e6ff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
     const lines = new THREE.LineSegments(gridGeo, gridMat); lines.renderOrder = 30; lines.frustumCulled = false; g.add(lines);
     this.editTiles = [];
     for (let i = 0; i < WALL_COLS * WALL_ROWS; i++) {
       const row = Math.floor(i / WALL_COLS), col = i % WALL_COLS;
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.46, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.46, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), mat);
       m.position.set((col - 1) * 1.3, row * 1.0 + 0.5, 0.004);
       m.visible = false; m.renderOrder = 29; g.add(m);
       this.editTiles.push(m);
     }
-    const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7fffe0, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7ff2ff, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
     const hover = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), hoverMat);
     hover.visible = false; hover.renderOrder = 31; g.add(hover);
     this.editHoverMesh = hover; this.editHoverMat = hoverMat;
@@ -123,24 +123,52 @@ export class BuildSystem {
   }
 
   _makePickaxe() {
+    // Chunky semi-realistic harvesting tool: orange grip, cyan energy bands, steel head with a glowing edge.
     const g = new THREE.Group();
     g.name = 'pickaxe';
-    const wood = new THREE.MeshStandardMaterial({ color: 0x8a6a45, roughness: 0.8, metalness: 0.05 });
-    const grip = new THREE.MeshStandardMaterial({ color: 0x1a1d20, roughness: 0.85, metalness: 0.1 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0xaeb6bd, roughness: 0.34, metalness: 0.85 });
-    const edge = new THREE.MeshStandardMaterial({ color: 0xd6dde2, roughness: 0.25, metalness: 0.9 });
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.68, 8), wood);
-    handle.position.y = -0.04; g.add(handle);
-    const wrap = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.036, 0.2, 8), grip);
-    wrap.position.y = -0.28; g.add(wrap);
-    const head = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.09, 0.1), steel);
-    head.position.y = 0.3; g.add(head);
-    const tipA = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.05, 0.36, 5), steel);
-    tipA.rotation.z = Math.PI / 2 + 0.22; tipA.position.set(0.18, 0.285, 0); g.add(tipA);
-    const tipB = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, 0.28, 5), edge);
-    tipB.rotation.z = -Math.PI / 2 - 0.3; tipB.position.set(-0.15, 0.265, 0); g.add(tipB);
+    const orange = new THREE.MeshStandardMaterial({ color: 0xff7a1a, roughness: 0.42, metalness: 0.28 });
+    const orangeDark = new THREE.MeshStandardMaterial({ color: 0xc94a0c, roughness: 0.55, metalness: 0.22 });
+    const cyan = new THREE.MeshStandardMaterial({ color: 0x1fc9e8, roughness: 0.34, metalness: 0.42 });
+    const steel = new THREE.MeshStandardMaterial({ color: 0x9fb4c6, roughness: 0.3, metalness: 0.82 });
+    const steelDark = new THREE.MeshStandardMaterial({ color: 0x3b4a5a, roughness: 0.44, metalness: 0.72 });
+    const edge = new THREE.MeshStandardMaterial({ color: 0xc8fbff, emissive: 0x35e6ff, emissiveIntensity: 1.9, roughness: 0.22, metalness: 0.55 });
+    const bolt = new THREE.MeshStandardMaterial({ color: 0xffd15a, roughness: 0.3, metalness: 0.7 });
+    const addPart = (geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+      m.castShadow = true; m.receiveShadow = true;
+      g.add(m); return m;
+    };
+    // Shaft + chunky grip + pommel
+    addPart(new THREE.CylinderGeometry(0.026, 0.032, 0.72, 10), steelDark, 0, -0.03, 0);
+    addPart(new THREE.CylinderGeometry(0.04, 0.043, 0.22, 10), orange, 0, -0.25, 0);
+    addPart(new THREE.CylinderGeometry(0.045, 0.045, 0.028, 10), cyan, 0, -0.15, 0);
+    addPart(new THREE.CylinderGeometry(0.045, 0.045, 0.028, 10), cyan, 0, -0.35, 0);
+    addPart(new THREE.CylinderGeometry(0.05, 0.036, 0.07, 10), orangeDark, 0, -0.405, 0);
+    addPart(new THREE.SphereGeometry(0.036, 10, 7), bolt, 0, -0.445, 0);
+    // Head hub + collar
+    addPart(new THREE.BoxGeometry(0.17, 0.13, 0.14), steel, 0, 0.31, 0);
+    addPart(new THREE.BoxGeometry(0.2, 0.045, 0.16), orange, 0, 0.365, 0);
+    addPart(new THREE.BoxGeometry(0.19, 0.035, 0.155), cyan, 0, 0.255, 0);
+    // Forward pick spike (chunky faceted cone) with glowing tip
+    addPart(new THREE.ConeGeometry(0.075, 0.44, 4), steel, 0.29, 0.31, 0, 0, 0, -Math.PI / 2);
+    addPart(new THREE.ConeGeometry(0.05, 0.16, 4), edge, 0.47, 0.31, 0, 0, 0, -Math.PI / 2);
+    addPart(new THREE.BoxGeometry(0.1, 0.035, 0.1), cyan, 0.17, 0.31, 0);
+    // Rear chisel blade with glowing cutting edge
+    addPart(new THREE.BoxGeometry(0.24, 0.2, 0.055), steel, -0.2, 0.3, 0, 0, 0, 0.12);
+    addPart(new THREE.BoxGeometry(0.055, 0.24, 0.07), edge, -0.325, 0.31, 0, 0, 0, 0.12);
+    addPart(new THREE.BoxGeometry(0.12, 0.06, 0.11), orangeDark, -0.11, 0.31, 0);
+    // Bolts on both sides of the hub
+    for (const z of [-0.075, 0.075]) {
+      addPart(new THREE.CylinderGeometry(0.022, 0.022, 0.018, 8), bolt, 0.04, 0.31, z, Math.PI / 2, 0, 0);
+      addPart(new THREE.CylinderGeometry(0.018, 0.018, 0.018, 8), bolt, -0.04, 0.31, z, Math.PI / 2, 0, 0);
+    }
+    // Small cyan energy cell on the back of the hub
+    addPart(new THREE.BoxGeometry(0.05, 0.08, 0.05), edge, 0, 0.31, 0.09);
     g.position.set(0.36, -0.42, -0.58);
     g.rotation.set(-0.38, 0.34, 0.52);
+    // Third-person camera: the first-person pickaxe must never float in front of the chase camera.
+    // The group stays available as a hook for a player-model tool attachment.
     g.visible = false;
     this.pickGroup = g;
     this.game.camera.add(g);
@@ -231,7 +259,8 @@ export class BuildSystem {
   setVisible(vmOn) {
     if (this._lastVm === vmOn) return;
     this._lastVm = vmOn;
-    this.game.vm?.setVisible(vmOn);
+    // Third-person only: the first-person viewmodel never renders.
+    this.game.vm?.setVisible(false);
   }
 
   clearPieces() {
@@ -260,10 +289,17 @@ export class BuildSystem {
     this.cooldown = 0; this.editCd = 0; this.swingCd = 0; this.swingT = 0;
     this.aimInfo = null; this._pickTarget = null;
     this.pickGroup.visible = false;
+    this._setTool(false);
     this.setVisible(true);
   }
 
   get blocksWeapon() { return this.active || this.harvesting || !!this.editing; }
+
+  // Third-person harvesting tool hook on the player avatar (camera pickaxe stays hidden).
+  _setTool(on) {
+    const model = this.game?.player?.model;
+    if (model && typeof model.setTool === 'function') model.setTool(on ? 'pickaxe' : null);
+  }
 
   // ---------------------------------------------------------------- spec + validation
   _cellOf(v) { return Math.floor(v / BUILD_CELL); }
@@ -423,8 +459,8 @@ export class BuildSystem {
     for (const ch of [...this.ghost.children]) this.ghost.remove(ch);
     if (this._ghostEdges) { this._ghostEdges.dispose(); this._ghostEdges = null; }
     const geo = this._pieceGeo(s.type, s.axis || 'x', 'full');
-    this.ghostMat.color.setHex(v.valid ? 0x6ff5d0 : 0xff5048);
-    this.ghostLineMat.color.setHex(v.valid ? 0xb4ffec : 0xffb0aa);
+    this.ghostMat.color.setHex(v.valid ? 0x53e6ff : 0xff5a4a);
+    this.ghostLineMat.color.setHex(v.valid ? 0xd6fdff : 0xffc2ba);
     const mesh = new THREE.Mesh(geo, this.ghostMat);
     mesh.position.set(s.cx, s.y, s.cz);
     mesh.rotation.y = s.type === 'stairs' ? s.rotY : 0;
@@ -584,6 +620,7 @@ export class BuildSystem {
     piece.mask = mask;
     this.active = true; this.harvesting = false;
     this._editHoldArmed = false; this._editHoldWall = null;
+    this._setTool(false);
     this.pickGroup.visible = false; this.setVisible(false); this._hideGhost(); this.ghostSpecKey = '';
     this.aimInfo = null;
     this.editing = { piece, mask, originalMask: mask, hover: -1, drag: false, dragValue: false, prevActive };
@@ -600,6 +637,7 @@ export class BuildSystem {
     if (applyMask !== null && applyMask !== undefined) this._applyWallMask(ed.piece, applyMask);
     this.editing = null; this._hideEditOverlay();
     this.active = !!ed.prevActive;
+    this._setTool(false);
     this.ghostSpecKey = ''; this.cooldown = 0.14; this.editCd = 0.22;
     if (this.active) { this.setVisible(false); this._updateGhost(); }
     else { this._hideGhost(); this.pickGroup.visible = false; this.setVisible(true); }
@@ -759,11 +797,13 @@ export class BuildSystem {
     this.active = false; this.harvesting = false; this.editing = null;
     this._editHoldArmed = false; this._editHoldWall = null;
     this._hideGhost(); this._hideEditOverlay();
+    this._setTool(false);
     if (this.pickGroup) this.pickGroup.visible = false;
   }
   _enterBuild(pieceType = null) {
     const p = this.game.player;
     this.active = true; this.harvesting = false; this.editing = null; this._hideEditOverlay();
+    this._setTool(false);
     this.pickGroup.visible = false;
     if (pieceType && PIECE_NAMES[pieceType]) this.pieceType = pieceType;
     p.cancelReload?.(); p.cancelMelee?.(); p.adsToggle = false;
@@ -777,6 +817,7 @@ export class BuildSystem {
     if (this.editing) { this.editing = null; this._hideEditOverlay(); }
     this.active = false; this._hideGhost(); this.ghostSpecKey = '';
     this._editHoldArmed = false; this._editHoldWall = null;
+    this._setTool(false);
     this.game.audio?.playUi?.('toggle');
   }
   _enterHarvest() {
@@ -786,7 +827,8 @@ export class BuildSystem {
     p.cancelReload?.(); p.cancelMelee?.(); p.adsToggle = false;
     this.swingCd = 0.05; this.aimInfo = null;
     this.game.audio?.playUi?.('toggle');
-    this.setVisible(false); this.pickGroup.visible = true;
+    this._setTool(true);
+    this.setVisible(false); this.pickGroup.visible = false;
   }
   _pressedPieceType(input) {
     for (const [act, type] of PIECE_ACTIONS) if (input.wasPressed(act)) return type;
@@ -967,7 +1009,8 @@ export class BuildSystem {
     }
 
     if (this.harvesting) {
-      this.pickGroup.visible = true;
+      // Third-person: keep the camera-attached pickaxe hidden; harvesting still works from the camera ray.
+      this.pickGroup.visible = false;
       this.pickGroup.position.set(0.36, -0.42, -0.58);
       const sw = this.swingT > 0 ? Math.sin((1 - this.swingT / 0.36) * Math.PI) : 0;
       const bobT = g.time * 2.2 + Math.sin(g.time * 1.3) * 0.5;
@@ -976,16 +1019,16 @@ export class BuildSystem {
       if (input.wasPressed('harvest') || input.wasPressed('buildMode') || (isPad && input.wasPressed('interact'))) {
         this.harvesting = false; this.aimInfo = null; this._pickTarget = null;
         if (input.wasPressed('buildMode')) this._enterBuild();
-        else { this.pickGroup.visible = false; this.setVisible(true); this.game.audio?.playUi?.('toggle'); }
+        else { this._setTool(false); this.pickGroup.visible = false; this.setVisible(true); this.game.audio?.playUi?.('toggle'); }
         return;
       }
       if (!isPad) {
         const pType = this._pressedPieceType(input);
         if (pType) { this.harvesting = false; this.pickGroup.visible = false; this._enterBuild(pType); return; }
       }
-      if (input.wasPressed('weapon1')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; p.switchTo('primary'); return; }
-      if (input.wasPressed('weapon2')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; p.switchTo('sidearm'); return; }
-      if (input.wasPressed('swapWeapon')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; p.switchTo(p.current === 'primary' ? 'sidearm' : 'primary'); return; }
+      if (input.wasPressed('weapon1')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo('primary'); return; }
+      if (input.wasPressed('weapon2')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo('sidearm'); return; }
+      if (input.wasPressed('swapWeapon')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo(p.current === 'primary' ? 'sidearm' : 'primary'); return; }
       const hit = this._aimHit(3.5);
       let info = null;
       if (hit.hit && hit.collider) {

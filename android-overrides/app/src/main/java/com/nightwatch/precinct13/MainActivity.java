@@ -37,6 +37,13 @@ public class MainActivity extends BridgeActivity {
     }
 
     @Override
+    public void onResume() {
+        super.onResume();
+        // Re-enter immersive mode after dialogs, the keyboard or a pause/resume cycle.
+        applyImmersive();
+    }
+
+    @Override
     public void onPause() {
         if (mouseBridge != null) mouseBridge.releaseCaptureNow();
         super.onPause();
@@ -59,6 +66,15 @@ public class MainActivity extends BridgeActivity {
         // then forward relative motion and button changes to the game through window.NwMouse.
         WebView webView = getBridge() != null ? getBridge().getWebView() : null;
         if (webView != null) {
+            // Stop WebView zoom/scroll from fighting touch controls. Keep the default
+            // hardware-accelerated WebGL path (an explicit LAYER_TYPE_HARDWARE can hurt WebGL).
+            webView.setBackgroundColor(0xFF8FD3FF);
+            webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            webView.setVerticalScrollBarEnabled(false);
+            webView.setHorizontalScrollBarEnabled(false);
+            webView.getSettings().setSupportZoom(false);
+            webView.getSettings().setBuiltInZoomControls(false);
+            webView.getSettings().setDisplayZoomControls(false);
             mouseBridge = new MouseBridge(webView);
             webView.addJavascriptInterface(mouseBridge, "NwMouse");
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

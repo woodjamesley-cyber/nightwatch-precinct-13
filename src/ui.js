@@ -13,6 +13,8 @@ export class UI {
   constructor(game, root) {
     this.game = game;
     this.root = root;
+    root.classList.add('fortnite-ui');
+    root.dataset.theme = 'fortnite';
     root.innerHTML = `
       <div id="menu-shade" class="menu-shade"></div>
       <div id="screen-root"></div>
@@ -20,6 +22,7 @@ export class UI {
       <div id="touch-root"></div>
       <div id="modal-root"></div>`;
     this.screenRoot = root.querySelector('#screen-root');
+    this.screenRoot.classList.add('fortnite-ui');
     this.modalRoot = root.querySelector('#modal-root');
     this.hud = new HUD(game, root.querySelector('#hud-root'));
     this.touch = new TouchControls(game, root.querySelector('#touch-root'));
@@ -159,11 +162,13 @@ export class UI {
 
   // ------------------------------------------------------------------ screen switching
   showScreen(name, opts = {}) {
+    const prev = this.screen;
     if (name === 'settings') {
       if (opts.tab) this.settingsTab = opts.tab;
       if (opts.returnTo) this.settingsReturn = opts.returnTo;
+      else if (prev && prev !== 'settings' && prev !== 'game' && prev !== 'benchmark') this.settingsReturn = prev;
+      else if (!this.settingsReturn) this.settingsReturn = 'home';
     }
-    const prev = this.screen;
     this.bindingCapture = null; this.padCapture = null;
     this._padFocusEl = null;
     document.body.classList.remove('pad-nav');
@@ -237,12 +242,17 @@ export class UI {
         break;
       }
       case 'settings-tab': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this._padFocusEl = null; this._rerenderSettings(); sound('click'); break;
-      case 'set-tab-link': this.settingsTab = d.tab; this.bindingCapture = null; this.padCapture = null; this.screen = 'settings'; this._padFocusEl = null; this.screenRoot.innerHTML = renderSettingsTab(this.game, this.settingsTab, this.bindingCapture, this.settingsReturn, this.padCapture); break;
+      case 'set-tab-link': {
+        const from = this.screen === 'settings' ? (this.settingsReturn || 'home') : this.screen;
+        this.showScreen('settings', { tab: d.tab, returnTo: from || 'home' });
+        sound('click');
+        break;
+      }
       case 'settings-back': sound('back'); this._settingsBack(); break;
       case 'toggle-setting': {
         const path = d.path, cur = !!getPath(g.settings, path);
         g.changeSetting(path, !cur); sound('toggle');
-        if (['controls.inputMode'].includes(path)) this._rerenderSettings(); else this._rerenderSettings();
+        this._rerenderSettings();
         break;
       }
       case 'apply-preset': sound('confirm'); g.applyPreset(d.group, d.preset); this._rerenderSettings(); break;
@@ -337,25 +347,30 @@ export class UI {
     return `<div class="screen home-screen">
       <header class="home-top">
         <div class="brand-chip"><i class="pulse-dot"></i> CALDER POLICE DEPT <span>//</span> SPECIAL RESPONSE TEAM 7</div>
-        <div class="home-clock"><span class="clock-main" id="home-clock">02:13:00</span><span class="clock-sub">DEC 15 2026 // SECTOR 13 // RAIN 11°C</span></div>
+        <div class="home-clock"><span class="clock-main" id="home-clock">14:13:00</span><span class="clock-sub">DEC 15 2026 // SECTOR 13 // CLEAR SKIES 11°C</span></div>
       </header>
       <div class="home-main">
         <section class="hero">
-          <div class="hero-kicker"><i></i> TACTICAL BODYCAM THRILLER</div>
+          <div class="hero-kicker"><i></i> THIRD-PERSON OVER-SHOULDER ACTION</div>
           <h1 class="hero-title"><span class="t1">NIGHT</span><span class="t2">WATCH</span></h1>
           <div class="hero-sub"><b>PRECINCT 13</b><span class="slash">//</span><span>BLACKOUT PROTOCOL</span></div>
-          <p class="hero-blurb">02:13. The 13th Precinct went dark mid-transmission. SRT Team 7 is wheels-down at the plaza. Restore the power. Find what got inside. Try to stay human.</p>
+          <div class="hero-badges">
+            <span class="hero-badge badge-blue">THIRD-PERSON OVER-SHOULDER</span>
+            <span class="hero-badge badge-gold">SEMI-REALISTIC • FORTNITE-STYLE LIGHTING</span>
+            <span class="hero-badge badge-cyan">BODYCAM OPTIONAL</span>
+          </div>
+          <p class="hero-blurb">14:13. The 13th Precinct went off the air mid-transmission. SRT Team 7 is wheels-down at the plaza. Step into the fight in third-person, restore the security network, and find what got inside. The clean Fortnite-style look is on by default — switch on the optional bodycam filter whenever you want the raw feed.</p>
         </section>
         <section class="home-cards">
           <div class="hc-primary">
             <button class="tile tile-campaign" data-nav="campaign" type="button">
               <span class="tile-top"><span class="tile-idx">01 // DEPLOY</span><span class="tile-status">${missionsDone}/${CAMPAIGN.length} CLEAR</span></span>
-              <span class="tile-body"><b>CAMPAIGN</b><i>BLACKOUT PROTOCOL</i><small>4 missions · restore the power and survive the night</small></span>
+              <span class="tile-body"><b>CAMPAIGN</b><i>BLACKOUT PROTOCOL</i><small>${CAMPAIGN.length} missions · third-person firefights, building and vehicles</small></span>
               <span class="tile-go">ENTER ▶</span>
             </button>
             <button class="tile tile-tutorial ${trained ? 'done' : ''}" data-act="start-tutorial" type="button">
               <span class="tile-top"><span class="tile-idx">02 // TRAINING</span><span class="tile-status">${trained ? '✓ DONE' : 'NEW'}</span></span>
-              <span class="tile-body"><b>FIELD TRAINING</b><i>${trained ? 'REPLAY THE BASICS' : 'LEARN THE BASICS'}</i><small>Guided tutorial · move, aim, fire, reload and interact</small></span>
+              <span class="tile-body"><b>FIELD TRAINING</b><i>${trained ? 'REPLAY THE BASICS' : 'LEARN THE BASICS'}</i><small>Guided tutorial · move, aim, fire, reload, build and interact</small></span>
               <span class="tile-go">${trained ? 'REPLAY ▶' : 'START ▶'}</span>
             </button>
           </div>
@@ -371,10 +386,10 @@ export class UI {
           </div>
           <div class="hc-tools">
             <button class="tool-btn" data-nav="loadout" type="button"><b>LOADOUT</b><i>Weapons · Gear</i></button>
-            <button class="tool-btn" data-nav="settings" type="button"><b>SETTINGS</b><i>Controls · Video</i></button>
-            <button class="tool-btn" data-nav="manual" type="button"><b>FIELD MANUAL</b><i>How to survive</i></button>
+            <button class="tool-btn" data-nav="settings" type="button"><b>SETTINGS</b><i>Controls · Video · Optional Bodycam</i></button>
+            <button class="tool-btn" data-nav="manual" type="button"><b>FIELD MANUAL</b><i>How to play</i></button>
           </div>
-          <div class="hc-officer">
+          <div class="hc-officer fortnite-panel">
             <div class="rank-badge"><span>${rank.rank}</span></div>
             <div class="ho-info">
               <div class="ho-line"><b>${esc(p.callsign || 'NIGHTWATCH 1-1')}</b><span>${esc(rank.name)}</span></div>
@@ -387,7 +402,7 @@ export class UI {
       </div>
       <footer class="home-foot">
         <div class="ticker"><span class="ticker-tag">CAD CHANNEL 7</span><span id="ticker-text">${esc(tick)}</span></div>
-        <div class="foot-meta">BUILD ${GAME.version} · SINGLE LEVEL: ONE NIGHT IN PRECINCT 13 · BODYCAM SIM v1.0</div>
+        <div class="foot-meta">BUILD ${GAME.version} · THIRD-PERSON · SEMI-REALISTIC · FORTNITE-STYLE LIGHTING · BODYCAM OPTIONAL</div>
       </footer>
     </div>`;
   }
@@ -443,15 +458,16 @@ export class UI {
         <header class="screen-head">
           <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
           <div class="head-title"><span class="eyebrow">OPERATION BRIEFING // BLACKOUT PROTOCOL</span><h2>CAMPAIGN</h2></div>
-          <div class="head-meta">4 MISSIONS<br><span>ONE LONG NIGHT</span></div>
+          <div class="head-meta">${CAMPAIGN.length} MISSIONS<br><span>THIRD-PERSON SQUAD ACTION</span></div>
         </header>
+        <div class="mode-badges"><span class="mode-badge">THIRD-PERSON OVER-SHOULDER</span><span class="mode-badge">SQUAD OF 3</span><span class="mode-badge">BUILD · HARVEST · VEHICLES</span><span class="mode-badge">BODYCAM OPTIONAL</span></div>
         <div class="campaign-body">
           <div class="mission-list">
             <div class="list-label">MISSION TIMELINE</div>
             ${cards}
             <div class="mission-side-note"><b>CAMPAIGN NOTES</b><p>Missions unlock in order. Complete a mission to unlock the next and earn full XP. Replays pay 35% XP. You keep your rank, loadout and unlocks between tours.</p></div>
           </div>
-          <div class="mission-detail">
+          <div class="mission-detail fortnite-panel">
             <div class="md-top">
               <div class="md-num">MISSION ${m.code}</div>
               <div class="md-time">${esc(m.time)} HRS</div>
@@ -488,20 +504,21 @@ export class UI {
           <div class="head-title"><span class="eyebrow">OFF-DUTY SIMULATIONS // EARN XP & RANK</span><h2>FREE PLAY</h2></div>
           <div class="head-meta">3 MODES<br><span>ONE BIG CITY MAP</span></div>
         </header>
+        <div class="mode-badges"><span class="mode-badge">THIRD-PERSON COMBAT</span><span class="mode-badge">VEHICLES</span><span class="mode-badge">BUILDING</span><span class="mode-badge">OPTIONAL BODYCAM</span></div>
         <div class="fp-diff"><div class="fp-diff-row"><span class="list-label">DIFFICULTY</span><div class="diff-row">${diffBtns}</div></div><div class="fp-desc">${esc(diff.desc)}</div></div>
         <div class="fp-grid fp-grid-3">
-          <section class="fp-card fp-card-assault">
-            <div class="fp-tag">MODE 01 // COMBINED ARMS · 6v6</div>
+          <section class="fp-card fp-card-assault fortnite-panel">
+            <div class="fp-tag">MODE 01 // COMBINED ARMS · 4v4–8v8</div>
             <h3>FULL ASSAULT</h3>
-            <p>Large-scale capture-and-hold across the 1 km × 1 km Calder City. Ten flags from the core precinct to Harbor Point, Grand Central, Ironworks and Tech Park, a full urban warren of streets, interiors and rooftops — with rival motor pools of armed vehicles and Bravo RPG teams hunting your armor.</p>
+            <p>Large-scale third-person capture-and-hold across the 1 km × 1 km Calder City. Ten flags from the core precinct to Harbor Point, Grand Central, Ironworks and Tech Park, a full urban warren of streets, interiors and rooftops — with rival motor pools of armed vehicles and Bravo RPG teams hunting your armor.</p>
             <div class="fp-opts">
               <label>SQUAD SIZE<select id="fp-assault-size"><option value="4v4">4 v 4 — SKIRMISH</option><option value="6v6" selected>6 v 6 — STANDARD (YOU + 5 ALLIES)</option><option value="8v8">8 v 8 — FULL ASSAULT</option></select></label>
               <label>SCORE TARGET<select id="fp-assault-score"><option value="300">300 — QUICK</option><option value="450" selected>450 — STANDARD</option><option value="650">650 — LONG WAR</option></select></label>
             </div>
-            <div class="fp-bullets"><span>◆ SIX CAPTURE FLAGS · RESPAWN AT SAFEST FLAG</span><span>◆ DRIVE HUMVEES, TECHNICALS, APCS &amp; TANKS</span><span>◆ CAPTURE +15 · KILL +2 · EACH FLAG +1/SEC · 15:00 LIMIT</span></div>
+            <div class="fp-bullets"><span>◆ TEN CAPTURE FLAGS · RESPAWN AT SAFEST FLAG</span><span>◆ DRIVE HUMVEES, TECHNICALS, APCS &amp; TANKS</span><span>◆ CAPTURE +15 · KILL +2 · EACH FLAG +1/SEC · 15:00 LIMIT</span></div>
             <button class="btn amber big" data-act="start-assault" type="button">▶ DEPLOY — FULL ASSAULT</button>
           </section>
-          <section class="fp-card">
+          <section class="fp-card fortnite-panel">
             <div class="fp-tag">MODE 02 // PVP VS BOTS</div>
             <h3>TEAM DEATHMATCH</h3>
             <p>Alpha squad against a hostile crew across Calder City: plaza and precinct, container yard, construction site, old town, train depot, fuel depot and North Square. Both squads respawn. First team to the target score wins.</p>
@@ -512,7 +529,7 @@ export class UI {
             <div class="fp-bullets"><span>◆ BOTS FIGHT EACH OTHER AND YOU</span><span>◆ RESPAWN 3s · PROTECTION 2s</span><span>◆ FULL XP, KILLS & HEADSHOTS COUNT</span></div>
             <button class="btn amber big" data-act="start-tdm" type="button">▶ DEPLOY — TEAM DEATHMATCH</button>
           </section>
-          <section class="fp-card">
+          <section class="fp-card fortnite-panel">
             <div class="fp-tag">MODE 03 // CO-OP STYLE SURVIVAL</div>
             <h3>NIGHT SIEGE</h3>
             <p>Endless waves storm the precinct from the plaza and alley mouths. Hold the lobby, scavenge between waves and survive. Every fifth wave, The Warden arrives with heavy armor. Your best wave is saved to your service record.</p>
@@ -524,7 +541,7 @@ export class UI {
             <button class="btn amber big" data-act="start-siege" type="button">▶ DEPLOY — NIGHT SIEGE</button>
           </section>
         </div>
-        <div class="fp-bench"><div><b>IS YOUR DEVICE STRUGGLING?</b><span>Run the built-in benchmark. It measures real frame times, then tunes granular video and bodycam settings towards ${g.settings.video.benchmarkTarget} FPS without locking any option. It only runs when you ask.</span></div><button class="btn ghost" data-act="run-benchmark" type="button">RUN BENCHMARK</button></div>
+        <div class="fp-bench"><div><b>IS YOUR DEVICE STRUGGLING?</b><span>Run the built-in benchmark. It measures real frame times, then tunes granular video and optional bodycam settings towards ${g.settings.video.benchmarkTarget} FPS without locking any option. It only runs when you ask.</span></div><button class="btn ghost" data-act="run-benchmark" type="button">RUN BENCHMARK</button></div>
       </div>
     </div>`;
   }
@@ -538,7 +555,7 @@ export class UI {
       const locked = rankNum < w.unlockRank;
       const equipped = lo.primary === id;
       const stat = (label, val) => `<div class="wstat"><span>${label}</span><i><b style="width:${val}%"></b></i></div>`;
-      return `<div class="weapon-card ${equipped ? 'equipped' : ''} ${locked ? 'locked' : ''}">
+      return `<div class="weapon-card fortnite-panel ${equipped ? 'equipped' : ''} ${locked ? 'locked' : ''}">
         <div class="wc-head"><span class="wc-cls">${esc(w.cls)}</span><span class="wc-rank">${locked ? `🔒 RANK ${w.unlockRank} — ${RANKS[w.unlockRank - 1].name}` : equipped ? '✓ EQUIPPED' : 'UNLOCKED'}</span></div>
         <div class="wc-name">${esc(w.name)}</div>
         <p class="wc-desc">${esc(w.desc)}</p>
@@ -570,7 +587,8 @@ export class UI {
           <div class="head-title"><span class="eyebrow">ARMORY & SERVICE RECORD // PERSONAL ISSUE</span><h2>LOADOUT</h2></div>
           <div class="head-meta">RANK ${rank.rank}<br><span>${rank.name}</span></div>
         </header>
-        <div class="rank-banner"><div class="rb-left"><div class="rank-badge big"><span>${rank.rank}</span></div><div><span class="eyebrow">CURRENT RANK</span><b>${rank.name}</b><i>${p.xp.toLocaleString()} XP${rank.next ? ` · ${rank.intoNext}/${rank.needed} TO ${rank.next.name}` : ' · MAX RANK'}</i></div></div><div class="rb-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div></div>
+        <div class="mode-badges"><span class="mode-badge">THIRD-PERSON LOADOUT</span><span class="mode-badge">WEAPONS · ARMOR · GEAR</span><span class="mode-badge">NO PAYWALLS</span></div>
+        <div class="rank-banner fortnite-panel"><div class="rb-left"><div class="rank-badge big"><span>${rank.rank}</span></div><div><span class="eyebrow">CURRENT RANK</span><b>${rank.name}</b><i>${p.xp.toLocaleString()} XP${rank.next ? ` · ${rank.intoNext}/${rank.needed} TO ${rank.next.name}` : ' · MAX RANK'}</i></div></div><div class="rb-bar"><i style="width:${Math.round(rank.progress * 100)}%"></i></div></div>
         <div class="loadout-grid">
           <section class="lo-weapons"><div class="list-label">PRIMARY WEAPON</div><div class="weapon-grid">${weaponCards}</div>
             <div class="sidearm-row"><div><span class="list-label">SIDEARM — ALWAYS ISSUED</span><b>${esc(sidearm.name)}</b><i>${esc(sidearm.desc)}</i></div><div class="sa-spec">${sidearm.damage} DMG · ${sidearm.rpm} RPM · ${sidearm.mag} RND</div></div>
@@ -592,7 +610,7 @@ export class UI {
     const k = (a) => esc(formatKeyName(b[a] || ''));
     const keyRows = [
       ['Move', `${k('forward')} ${k('left')} ${k('back')} ${k('right')}`], ['Sprint', k('sprint')], ['Jump / stand up', k('jump')],
-      ['Crouch (slide while sprinting)', k('crouch')], ['Lean left / right', `${k('leanLeft')} / ${k('leanRight')}`], ['Fire', 'LEFT MOUSE'], ['Aim down sights', 'RIGHT MOUSE'],
+      ['Crouch (slide while sprinting)', k('crouch')], ['Lean left / right (rebindable; Q/E defaults)', `${k('leanLeft')} / ${k('leanRight')}`], ['Fire', 'LEFT MOUSE'], ['Aim down sights', 'RIGHT MOUSE'],
       ['Reload', k('reload')], ['Interact / hold objective', k('interact')], ['Throw flashbang', k('flashbang')], ['Melee strike', k('melee')],
       ['Use self-aid medkit', k('medkit')], ['Weapon light', k('flashlight')], ['Night vision', k('nightVision')],
       ['Squad order (cycle)', k('command')], ['Primary / sidearm', `${k('weapon1')} / ${k('weapon2')}`], ['Scoreboard', k('scoreboard')], ['Pause / settings', k('pause')],
@@ -607,19 +625,19 @@ export class UI {
           <div class="head-meta">READ BEFORE DEPLOYMENT<br><span>IT MIGHT KEEP YOU ALIVE</span></div>
         </header>
         <div class="manual-grid">
-          <section class="man-card man-wide"><h3>THE JOB</h3><p>At 02:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7: four short missions in <b>Blackout Protocol</b>, then free-play <b>Full Assault</b> across Calder City, <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. The city outside is now a full 1 km × 1 km battlefield: ten capture flags, streamed outer districts, enterable buildings, streets, armed vehicles, harvesting and player-built structures. You always keep XP, rank unlocks and loadout across modes.</p></section>
+          <section class="man-card man-wide"><h3>THE JOB</h3><p>At 14:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7 in <b>third-person over-the-shoulder combat</b>: ${CAMPAIGN.length} short missions in <b>Blackout Protocol</b>, then free-play <b>Full Assault</b> across Calder City, <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. The city outside is now a full 1 km × 1 km battlefield: ten capture flags, streamed outer districts, enterable buildings, streets, armed vehicles, harvesting and player-built structures. You always keep XP, rank unlocks and loadout across modes.</p></section>
           <section class="man-card"><h3>FULL ASSAULT &amp; VEHICLES</h3><ul class="man-list"><li><b>Full Assault:</b> 6v6 (or 4v4 / 8v8) capture-and-hold across Calder City. Ten flags: <b>A</b> Crash Site, <b>B</b> Container Yard, <b>C</b> Construction, <b>D</b> Old Town, <b>E</b> Train Depot, <b>F</b> North Square in the core, plus <b>G</b> Harbor Point, <b>H</b> Grand Central, <b>I</b> Ironworks and <b>J</b> Tech Park in the outer city. Alpha starts with A, Bravo starts with F. The city is 1 km × 1 km and streams 64 m chunks around you: nearby chunks load, far chunks unload, and they rebuild when you return.</li><li><b>Scoring:</b> capturing a flag pays <b>+15</b>. Each held flag pays <b>+1 every second</b>. An elimination pays <b>+2</b>. First team to 450 wins (300 / 650 optional); otherwise the leader at 15:00 takes it.</li><li><b>Capturing:</b> stand inside a flag zone. One operator takes 5 seconds; more teammates speed it up. Both teams inside = contested, and the capture freezes. Downed operators redeploy at the safest owned flag or HQ after 4 seconds.</li><li><b>Vehicles:</b> Humvee (fast .50 cal), Technical (fastest, light gun), APC (autocannon with splash), Tank (120mm cannon, pivots in place, heavy armor). Walk close and press <kbd>${k('interact')}</kbd> / <b>USE</b> to board; press again to exit.</li><li><b>Driving:</b> WASD / left stick throttle and steer (tanks pivot when stopped). Mouse / right stick aims the turret, LMB / <b>FIRE</b> shoots, RMB / <b>AIM</b> zooms, <kbd>${k('reload')}</kbd> reloads (empty magazines reload automatically). On touch, <b>USE</b> becomes <b>EXIT</b> while driving.</li><li><b>Armor:</b> the hull absorbs most incoming fire. Low armor smokes; at zero the vehicle explodes, ejects you, hurts anyone close and returns to the motor pool after about 40 seconds. Vehicles also run over hostiles.</li><li><b>Bravo armor &amp; RPGs:</b> in Full Assault, Bravo fields its own motor pool on the outer north road behind its HQ (one humvee, technical, APC and tank), while Alpha keeps its south lot and three vehicles sit contested in the middle. Bravo also has RPG gunners (1 in 4v4, 2 in 6v6 / 8v8) that hunt your vehicle: their rockets hit armor hard but travel slowly and can be dodged or blocked by walls. Watch for the launcher and smoke trail; keep moving, or dismount and take the gunners out first.</li></ul></section>
           <section class="man-card"><h3>BUILDING &amp; HARVESTING</h3><ul class="man-list"><li><b>Build mode (<kbd>${k('buildMode')}</kbd> / <b>BUILD</b>):</b> press <kbd>${k('buildWall')}</kbd>, <kbd>${k('buildFloor')}</kbd>, <kbd>${k('buildStairs')}</kbd> or <kbd>${k('buildRoof')}</kbd> to enter build mode with <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b> or <b>ROOF</b> selected. Press the selected piece key again to place it. A ghost preview shows where it will go: cyan is valid, red is blocked. <b>LMB</b> / <b>PLACE</b> builds; hold to turbo-build. <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> rotates. <b>RMB</b> / <b>MAT</b> cycles wood, brick and metal.</li><li><b>Materials:</b> wood is cheap and light (150 HP), brick is tougher (260 HP), metal is strongest (420 HP). Every piece costs 10 materials. You start each match with 150 wood, 100 brick and 60 metal (max 999 each).</li><li><b>Edit walls (<kbd>${k('buildEdit')}</kbd> / <b>EDIT</b>):</b> aim at one of your walls and press edit (or hold <b>B / Circle</b> on controller) to open the 3×3 tile editor. <b>LMB</b> / <b>RT</b> selects tiles to remove; click or drag to remove or restore tiles. Press edit again (or <b>B / Circle</b>) to confirm. <b>RMB</b>, <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> or <b>R3</b> resets all 9 tiles. <kbd>${k('buildMode')}</kbd> / <b>BUILD</b> exits without applying. You cannot remove all 9 tiles. Remove the centre tile for a window, or the centre and bottom-centre tiles for a door; any other pattern makes a custom hole. Collision, bullets, bots and radar update when you confirm.</li><li><b>Upper floors &amp; stairs:</b> floors and stairs are walkable. Build a floor at storey height or place stairs and walk up; you can build up to four storeys. Floors and stairs do not block movement from the side.</li><li><b>Harvesting (<kbd>${k('harvest')}</kbd> / <b>PICK</b>):</b> equip the pickaxe and swing with <b>LMB</b> / <b>SWING</b> at oak trees, supply crates, brick pallets and scrap cars to gather wood, brick and metal. On controller, press <b>Y / Triangle</b> in build mode to switch to the pickaxe. Every outer chunk has resources, and the core precinct has nodes near spawn and the flags. You can also break your own pieces with the pickaxe to recover a little material.</li><li><b>Damage:</b> bullets, rockets, vehicle cannons, explosions and vehicle rams damage build pieces. Destroyed pieces and harvested nodes disappear from the world, collision and radar.</li><li><b>Bots &amp; vehicles:</b> bots cannot see, shoot or move through solid builds; they path around walls and shoot or break a piece that blocks them. Vehicles cannot drive through ground-level walls, floors or stairs and ram them at speed. Outer-city buildings and props block movement, shots and sight in every chunk, loaded or not.</li></ul></section>
-          <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. Click the game view to lock the mouse; the first click only captures the mouse and does not fire or aim. If the browser cannot lock the mouse, mouse look still works without holding aim. <kbd>${k('pause')}</kbd> releases the mouse.</p></section>
+          <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. The camera sits over your shoulder; the reticle in the centre of the screen is where your shots land. Click the game view to lock the mouse; the first click only captures the mouse and does not fire or aim. If the browser cannot lock the mouse, mouse look still works without holding aim. <kbd>${k('pause')}</kbd> releases the mouse.</p></section>
           <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint. Drag right to look, or anywhere on the empty screen.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li><b>BUILD</b> and <b>PICK</b> sit above the right-hand buttons. In build mode the piece bar shows <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b>, <b>ROOF</b>, <b>ROT</b> and <b>EDIT</b>; <b>FIRE</b> becomes <b>PLACE</b> and <b>AIM</b> becomes <b>MAT</b>. In wall edit mode <b>FIRE</b> becomes <b>SELECT</b>, <b>AIM</b> and <b>ROT</b> become <b>RESET</b> and <b>EDIT</b> becomes <b>OK</b>. With the pickaxe, <b>FIRE</b> becomes <b>SWING</b>.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
           <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Menus:</b> <b>D-pad</b> or <b>left stick</b> moves the highlight · <b>A</b> selects · <b>B</b> goes back. On sliders and dropdowns, left and right change the value.</li><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint, <b>R3</b> crouch / slide, <b>RB</b> melee.</li>
 <li>Default combat layout: <b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B / Circle</b> build mode · <b>X</b> reload · <b>Y</b> interact · <b>LB</b> flashbang · <b>RB</b> melee · <b>R3</b> crouch / slide · <b>D-pad</b> up light, down night vision, left weapon swap, right medkit · <b>Back</b> scoreboard · <b>Start</b> pause.</li>
 <li><b>Building (Builder Pro style):</b> press <b>B / Circle</b> to toggle build mode. In build mode: <b>RT</b> wall, <b>RB</b> floor, <b>LT</b> stairs, <b>LB</b> roof — tap to select, tap again or hold to place and turbo-build. <b>R3</b> rotates, <b>D-pad Left</b> changes material, <b>Y / Triangle</b> switches to the pickaxe and <b>B / Circle</b> exits build mode. Hold <b>B / Circle</b> while aiming at your wall to enter edit mode: <b>RT</b> selects or drags tiles, <b>B / Circle</b> confirms and <b>R3</b> resets all tiles.</li><li>Change any combat button in <b>Settings → Controls → Controller Bindings</b>. Press REBIND, then press the button you want. <b>Start</b> or <b>ESC</b> cancels. The two sticks stay fixed to move and look.</li><li>Aim assist for controller and touch: slower look near suspects, a gentle pull toward them and bullet magnetism. Adjust Aim Assist Strength and Slowdown in Settings → Controls.</li></ul></section>
-          <section class="man-card"><h3>BODYCAM & FIELD GEAR</h3><ul class="man-list"><li><b>Weapon light (${k('flashlight')})</b> lights interiors and reveals suspects, but makes you a target. <b>Night vision (${k('nightVision')})</b> boosts dark rooms with green phosphor; toggle freely.</li><li><b>Flashbangs (${k('flashbang')})</b>: thrown, 1.35s fuse. Any hostile who sees the blast is stunned for 2–6 seconds. Don't stare at your own.</li><li><b>Self-aid medkit (${k('medkit')})</b>: once per life, +55 HP. Auto-injector gear triggers automatically the first time you would go down.</li><li><b>Stance:</b> crouch to shrink your profile and steady your aim. Sprint + crouch slides. Lean with Q/E. Sprinting drains stamina; heavy armor slows you slightly.</li><li><b>Injury:</b> under 35 HP you slow down, your hands shake, sight desaturates and your heartbeat pounds in the audio. Health recovers slowly only up to 40 HP; find blue med packs and yellow ammo crates.</li></ul></section>
+          <section class="man-card"><h3>FIELD GEAR & OPTIONAL BODYCAM</h3><ul class="man-list"><li><b>Weapon light (${k('flashlight')})</b> brightens interiors and reveals suspects, but makes you a target. <b>Night vision (${k('nightVision')})</b> boosts low-light interiors with green phosphor; toggle freely.</li><li><b>Flashbangs (${k('flashbang')})</b>: thrown, 1.35s fuse. Any hostile who sees the blast is stunned for 2–6 seconds. Don't stare at your own. If you are aiming at your own wall, that key edits the wall instead.</li><li><b>Self-aid medkit (${k('medkit')})</b>: once per life, +55 HP. Auto-injector gear triggers automatically the first time you would go down.</li><li><b>Stance:</b> crouch to shrink your profile and steady your aim. Sprint + crouch slides. Lean with the lean keys shown above (Q/E by default; Q also toggles build mode). Sprinting drains stamina; heavy armor slows you slightly.</li><li><b>Injury:</b> under 35 HP you slow down, your hands shake, sight desaturates and your heartbeat pounds in the audio. Health recovers slowly only up to 40 HP; find blue med packs and yellow ammo crates.</li></ul></section>
           <section class="man-card"><h3>SQUAD COMMANDS</h3><p>Your AI teammates (cyan chem-lights) follow you by default. Press <kbd>${k('command')}</kbd> / <b>ORDER</b> to cycle orders. A toast confirms each order:</p><ul class="man-list"><li><b>FOLLOW</b> — stay in formation around you.</li><li><b>HOLD</b> — hold this exact spot and cover their sector.</li><li><b>BREACH</b> — push forward and clear hostiles aggressively.</li><li><b>REGROUP</b> — break off and snap back to your side.</li></ul><p class="man-note">Allies open doors, revive nobody, but they do shoot, take cover angles and draw fire. In Night Siege they respawn beside you after 8 seconds. On controller, bind Squad order in Settings → Controls to use it.</p></section>
-          <section class="man-card"><h3>HOSTILES & HORROR</h3><ul class="man-list"><li><b>Riflemen</b> hold angles in bursts. <b>SMG rushers</b> close distance fast. <b>Shotgunners</b> shred you inside 10 metres. <b>Pipe wielders</b> sprint in to bludgeon you.</li><li><b>THE WARDEN</b> wears heavy armor and carries a cannon. Body shots tickle him: aim for the head, use flashbangs, keep moving.</li><li>Suspects hear gunshots and sprinting footsteps. They investigate, call nearby friends and return to their posts when they lose you.</li><li>Horror events (flickers, whispers, blackouts, stings) scale with <b>Horror Intensity</b> in Settings → Gameplay. Set it to Reduced or Off if you want pure tactics.</li></ul></section>
-          <section class="man-card"><h3>BODYCAM LOOK & SETTINGS</h3><p>Everything in the bodycam image is yours to tune: lens distortion, chromatic aberration, film grain, scanlines, vignette, bloom, lens dirt, motion blur, colour grade, sway, bob, breathing and stamp elements. Nothing is locked to a preset.</p><p><b>Benchmark</b> only runs when you press it. In Settings → Performance, set a target and press <b>Run Benchmark</b>: the game flies the camera through the precinct with live effects, measures real frame times, tunes granular values to hold your target and marks the profile CUSTOM. Keep or revert the result.</p></section>
-          <section class="man-card man-wide"><h3>FIELD TIPS</h3><div class="tips-row"><span>Aim for the head. Headshots deal 1.75×–2.35× damage and crack helmets.</span><span>Doors block bullets and sight. Open or breach a door before entering a dark room.</span><span>Yellow crates refill ammo and flashbangs. Blue boxes heal and refill your self-aid kit. All pickups respawn after 20 seconds.</span><span>In Night Siege, use the intermission to reload and collect pickups before the next wave; bosses arrive every fifth wave.</span><span>Radio subtitles show at the bottom. Listen for the click of a pump shotgun around a corner.</span><span>Hold Tab to see the scoreboard and confirm your squad is still standing.</span></div></section>
+          <section class="man-card"><h3>HOSTILES & ATMOSPHERE</h3><ul class="man-list"><li><b>Riflemen</b> hold angles in bursts. <b>SMG rushers</b> close distance fast. <b>Shotgunners</b> shred you inside 10 metres. <b>Pipe wielders</b> sprint in to bludgeon you.</li><li><b>THE WARDEN</b> wears heavy armor and carries a cannon. Body shots tickle him: aim for the head, use flashbangs, keep moving.</li><li>Suspects hear gunshots and sprinting footsteps. They investigate, call nearby friends and return to their posts when they lose you.</li><li>Atmosphere events (flickers, whispers, power dips, stings) scale with <b>Horror Intensity</b> in Settings → Gameplay. Set it to Reduced or Off if you want pure tactics.</li></ul></section>
+          <section class="man-card"><h3>CLEAN LOOK, OPTIONAL BODYCAM & SETTINGS</h3><p>The default look is clean and bright: semi-realistic models, saturated Fortnite-style lighting, soft shadows and no lens overlay. Want the raw feed? Turn on <b>Bodycam Filter</b> in Settings → Bodycam (Optional) to add lens distortion, chromatic aberration, film grain, scanlines, vignette, bloom, lens dirt, motion blur, colour grade, sway, bob, breathing and stamp elements. Every value is yours to tune.</p><p><b>Benchmark</b> only runs when you press it. In Settings → Performance, set a target and press <b>Run Benchmark</b>: the game flies the camera through the precinct with live effects, measures real frame times, tunes granular video and optional bodycam values to hold your target and marks the profile CUSTOM. Keep or revert the result.</p></section>
+          <section class="man-card man-wide"><h3>FIELD TIPS</h3><div class="tips-row"><span>Aim for the head. Headshots deal 1.75×–2.35× damage and crack helmets.</span><span>Doors block bullets and sight. Open or breach a door before entering a closed room.</span><span>Yellow crates refill ammo and flashbangs. Blue boxes heal and refill your self-aid kit. All pickups respawn after 20 seconds.</span><span>In Night Siege, use the intermission to reload and collect pickups before the next wave; bosses arrive every fifth wave.</span><span>Radio subtitles show at the bottom. Listen for the click of a pump shotgun around a corner.</span><span>Hold Tab to see the scoreboard and confirm your squad is still standing.</span></div></section>
         </div>
       </div>
     </div>`;
@@ -632,12 +650,12 @@ export class UI {
     const b = g.settings.controls.bindings || {};
     const k = (a) => esc(formatKeyName(b[a] || ''));
     return `<div class="screen pause-screen">
-      <div class="pause-panel">
-        <div class="pause-top"><span class="rec-dot"></span> FEED PAUSED // AXON BWC 07</div>
+      <div class="pause-panel fortnite-panel">
+        <div class="pause-top"><span class="rec-dot"></span> OPERATION PAUSED // SRT TEAM 7</div>
         <h2>PAUSED</h2>
         <div class="pause-mode"><span class="eyebrow">${esc(hud.mode === 'campaign' ? 'CAMPAIGN — MISSION ' + hud.missionCode : hud.modeName || 'SIMULATION')}</span><b>${esc(hud.objective || '')}</b><i>${esc(hud.sub || '')}</i></div>
         <div class="pause-btns">
-          <button class="btn amber big" data-act="pause-resume" type="button">▶ RESUME FEED</button>
+          <button class="btn amber big" data-act="pause-resume" type="button">▶ RESUME OPERATION</button>
           <button class="btn" data-act="pause-settings" type="button">SETTINGS</button>
           <button class="btn" data-act="pause-restart" type="button">RESTART ${hud.mode === 'campaign' ? 'MISSION' : 'MATCH'}</button>
           <button class="btn danger" data-act="pause-abort" type="button">ABORT TO MAIN MENU</button>
@@ -662,13 +680,13 @@ export class UI {
     const head = `<header class="screen-head">
           <button class="back-btn" data-nav="home" type="button">◀ MAIN MENU</button>
           <div class="head-title"><span class="eyebrow">NETWORK OPERATIONS // ROOM RELAY</span><h2>ONLINE</h2></div>
-          <div class="head-meta">${st.status === 'connected' ? '<span class="on-dot"></span> RELAY CONNECTED' : st.status === 'connecting' ? 'CONNECTING…' : 'RELAY OFFLINE'}<br><span>TEAM DEATHMATCH PVP · CO-OP SIEGE</span></div>
+          <div class="head-meta">${st.status === 'connected' ? '<span class="on-dot"></span> RELAY CONNECTED' : st.status === 'connecting' ? 'CONNECTING…' : 'RELAY OFFLINE'}<br><span>THIRD-PERSON PVP · CO-OP SIEGE</span></div>
         </header>`;
     let body = '';
     if (st.status !== 'connected') {
       body = `<div class="online-connect">
-        <div class="oc-card"><div class="oc-badge">NET</div><h3>${st.status === 'connecting' ? 'LINKING TO RELAY…' : 'SQUAD UP ONLINE'}</h3>
-        <p>Host or join a private room and play with friends on the same relay. <b>PVP Deathmatch</b> puts humans on Alpha and Bravo with bot support. <b>Co-op Siege</b> puts up to four humans on one squad against waves, bosses and The Warden.</p>
+        <div class="oc-card fortnite-panel"><div class="oc-badge">NET</div><h3>${st.status === 'connecting' ? 'LINKING TO RELAY…' : 'SQUAD UP ONLINE'}</h3>
+        <p>Host or join a private room and play with friends on the same relay in third-person. <b>PVP Deathmatch</b> puts humans on Alpha and Bravo with bot support. <b>Co-op Siege</b> puts up to four humans on one squad against waves, bosses and The Warden.</p>
         ${st.error ? `<div class="online-error">${esc(st.error)}</div>` : ''}
         <button class="btn amber big" data-act="online-connect" type="button">${st.status === 'connecting' ? 'CONNECTING…' : '▶ CONNECT TO RELAY'}</button>
         <div class="oc-note">Open this same page in another tab, browser or device to test with a second player. No account is needed.</div>
@@ -683,13 +701,13 @@ export class UI {
           <span class="rr-code">${esc(r.code)}</span><span class="rr-mode">${r.mode === 'coop' ? 'CO-OP SIEGE' : 'PVP DEATHMATCH'}</span><span class="rr-players">${r.players}/${r.maxPlayers} OPERATORS</span><span class="rr-state">${r.inProgress ? 'IN PROGRESS' : 'OPEN — JOIN ▶'}</span></button>`).join('');
       body = `<div class="online-lobby">
         <div class="ol-left">
-          <div class="ol-card"><div class="list-label">YOUR CALLSIGN</div><input class="ol-input" id="online-name" maxlength="20" value="${name}" placeholder="NIGHTWATCH 1-1" autocomplete="off" spellcheck="false">
+          <div class="ol-card fortnite-panel"><div class="list-label">YOUR CALLSIGN</div><input class="ol-input" id="online-name" maxlength="20" value="${name}" placeholder="NIGHTWATCH 1-1" autocomplete="off" spellcheck="false">
             <div class="list-label" style="margin-top:18px">CREATE A ROOM</div>
             <label class="ol-lab">MODE<select id="online-mode"><option value="pvp">PVP — TEAM DEATHMATCH (up to 8)</option><option value="coop">CO-OP — NIGHT SIEGE (up to 4)</option></select></label>
             <label class="ol-lab">MAX PLAYERS<select id="online-max"><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option></select></label>
             <button class="btn amber" data-act="online-create" type="button">CREATE ROOM</button>
           </div>
-          <div class="ol-card"><div class="list-label">JOIN WITH A CODE</div>
+          <div class="ol-card fortnite-panel"><div class="list-label">JOIN WITH A CODE</div>
             <div class="join-row"><input class="ol-input code" id="online-code" maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"><button class="btn amber" data-act="online-join" type="button">JOIN ▶</button></div>
             ${this._onlineLocalError ? `<div class="online-error">${esc(this._onlineLocalError)}</div>` : ''}
             ${st.error ? `<div class="online-error">${esc(st.error)}</div>` : ''}
@@ -718,10 +736,10 @@ export class UI {
           </div>
           <div class="rv-note">${host ? (allReady ? 'Everyone is ready. Start the match when you are.' : 'You can start now — unready players will still spawn in. Wait for READY for a fair start.') : 'The host starts the match. Press MARK READY when you are set.'}</div>
         </div>
-        <aside class="rv-side"><b>${room.mode === 'coop' ? 'CO-OP SIEGE BRIEF' : 'PVP BRIEF'}</b>${room.mode === 'coop' ? '<p>Up to four humans hold the precinct against escalating waves. Every 5th wave brings The Warden. AI allies help. Host controls waves and enemies; your hits are confirmed by the host.</p>' : '<p>Team Deathmatch across the whole precinct. Alpha squad includes the host; Bravo squad includes the joining players; bots fill both sides to 4 v 4. First squad to 45 eliminations wins. Host simulates the match.</p>'}<p class="rv-tip">Keep this tab in the foreground. Input: WASD + mouse, touch or controller — the same as offline play.</p></aside>
+        <aside class="rv-side"><b>${room.mode === 'coop' ? 'CO-OP SIEGE BRIEF' : 'PVP BRIEF'}</b>${room.mode === 'coop' ? '<p>Up to four humans hold the precinct against escalating waves. Every 5th wave brings The Warden. AI allies help. Host controls waves and enemies; your hits are confirmed by the host.</p>' : '<p>Third-person Team Deathmatch across the whole precinct. Alpha squad includes the host; Bravo squad includes the joining players; bots fill both sides to 4 v 4. First squad to 45 eliminations wins. Host simulates the match.</p>'}<p class="rv-tip">Keep this tab in the foreground. Input: WASD + mouse, touch or controller — the same as offline play.</p></aside>
       </div>`;
     }
-    return `<div class="screen online-screen"><div class="screen-inner">${head}${body}</div></div>`;
+    return `<div class="screen online-screen"><div class="screen-inner">${head}<div class="mode-badges"><span class="mode-badge">THIRD-PERSON PVP</span><span class="mode-badge">CO-OP SIEGE</span><span class="mode-badge">PRIVATE ROOM CODES</span></div>${body}</div></div>`;
   }
 
   refreshOnline() {
@@ -915,7 +933,7 @@ export class UI {
       if (this.clockT > 0.2) {
         this.clockT = 0;
         const el = this.root.querySelector('#home-clock');
-        if (el) { const s = 2 * 3600 + 13 * 60 + Math.floor(game.time); el.textContent = `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
+        if (el) { const s = 14 * 3600 + 13 * 60 + Math.floor(game.time); el.textContent = `${String(Math.floor(s / 3600) % 24).padStart(2, '0')}:${String(Math.floor(s / 60) % 60).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`; }
       }
       if (this.tickT > 6) {
         this.tickT = 0; this.tickerIdx = (this.tickerIdx + 1) % TICKER_LINES.length;
@@ -930,6 +948,8 @@ export class UI {
     this.touch.setVisible(show);
     if (show) { this.touch.setLeftHanded(!!this.game.settings.controls.leftHanded); this.touch.setScale(this.game.settings.controls.touchSize || 1); }
   }
+
+  toast(msg) { this._toast(msg); }
 
   _toast(msg) {
     let el = this.root.querySelector('#ui-toast');
@@ -963,15 +983,15 @@ export class UI {
     const ra = xp.rankAfter, rb = xp.rankBefore;
     const rankHtml = ra ? `<div class="aar-rank"><div class="rank-badge"><span>${ra.rank}</span></div><div class="ar-info"><span class="eyebrow">${xp.leveledUp ? 'RANK PROMOTION' : 'SERVICE RECORD'}</span><b>${ra.name}${xp.leveledUp ? ` <i class="promo">↑ PROMOTED</i>` : ''}</b><div class="xp-bar"><i style="width:${Math.round((ra.progress || 0) * 100)}%"></i></div><span class="ar-xp">${(xp.afterXp ?? 0).toLocaleString()} XP${ra.next ? ` · ${ra.intoNext}/${ra.needed} TO ${ra.next.name}` : ' · MAX RANK'}</span></div></div>` : '';
     return `<div class="screen after-screen ${info.result}">
-      <div class="screen-inner after-inner">
+      <div class="screen-inner after-inner fortnite-panel">
         <header class="aar-head">
-          <div class="aar-res"><span class="eyebrow">AFTER-ACTION REVIEW // BODYCAM EVIDENCE COPY</span><h2 class="res-${info.result}">${resultLabel}</h2><div class="aar-mode">${esc(info.modeName || '')}${info.missionCode ? ` · M${info.missionCode}` : ''}</div></div>
-          <div class="aar-head-r"><span class="rec-dot"></span> AXON BWC 07 · INCIDENT ${new Date().toISOString().slice(0, 10)}<br><span>FOOTAGE BUFFER: ${footage.frames?.length || 0} FRAMES · ${footage.events?.length || 0} EVENTS</span></div>
+          <div class="aar-res"><span class="eyebrow">AFTER-ACTION REVIEW // MISSION REPORT</span><h2 class="res-${info.result}">${resultLabel}</h2><div class="aar-mode">${esc(info.modeName || '')}${info.missionCode ? ` · M${info.missionCode}` : ''}</div></div>
+          <div class="aar-head-r"><span class="rec-dot"></span> SRT TEAM 7 · INCIDENT ${new Date().toISOString().slice(0, 10)}<br><span>REPLAY BUFFER: ${footage.frames?.length || 0} FRAMES · ${footage.events?.length || 0} EVENTS</span></div>
         </header>
         <div class="aar-grid">
           <div class="aar-left">
             <div class="aar-stats">${stats}</div>
-            <div class="aar-xp"><h3>XP & PROGRESSION</h3><div class="aar-xp-row"><div class="xp-gain"><span>EARNED THIS TOUR</span><b>+${xp.gained || 0} XP</b></div><div class="xp-items">${xpItems || '<div class="xp-item"><span>No XP awarded</span><b></b></div>'}</div></div>${unlocks}${rankHtml}</div>
+            <div class="aar-xp fortnite-panel"><h3>XP & PROGRESSION</h3><div class="aar-xp-row"><div class="xp-gain"><span>EARNED THIS TOUR</span><b>+${xp.gained || 0} XP</b></div><div class="xp-items">${xpItems || '<div class="xp-item"><span>No XP awarded</span><b></b></div>'}</div></div>${unlocks}${rankHtml}</div>
             <div class="aar-btns">
               ${info.canRetry ? `<button class="btn amber big" data-act="after-retry" type="button">↻ ${esc(info.retryLabel || 'RETRY')}</button>` : ''}
               <button class="btn" data-act="after-go" data-screen="${esc(info.changeScreen || 'freeplay')}" type="button">${esc(info.changeLabel || 'CHANGE MODE')}</button>
@@ -979,10 +999,10 @@ export class UI {
             </div>
           </div>
           <div class="aar-right">
-            <div class="aar-foot-head"><span class="list-label">CAPTURED FOOTAGE // AUTO-REVIEW</span><span class="aar-live" id="aar-status">REVIEW READY</span></div>
+            <div class="aar-foot-head"><span class="list-label">ACTION REPLAY // AUTO-REVIEW</span><span class="aar-live" id="aar-status">REVIEW READY</span></div>
             <div class="aar-player">
-              ${hasFrames ? `<img id="aar-frame" alt="Captured bodycam frame">` : `<div class="aar-empty">NO FRAMES CAPTURED<br><span>Footage is recorded while you play.</span></div>`}
-              <div class="aar-overlay"><span class="rec-dot"></span> REC <span id="aar-tc">T+00:00</span><span id="aar-label"></span></div>
+              ${hasFrames ? `<img id="aar-frame" alt="Captured action frame">` : `<div class="aar-empty">NO FRAMES CAPTURED<br><span>Replay is recorded while you play.</span></div>`}
+              <div class="aar-overlay"><span class="rec-dot"></span> REPLAY <span id="aar-tc">T+00:00</span><span id="aar-label"></span></div>
             </div>
             <div class="aar-ctrls">
               <button class="mini-btn" id="aar-play-btn" data-act="aar-play" type="button" ${hasFrames ? '' : 'disabled'}>❚❚ PAUSE</button>
@@ -993,7 +1013,7 @@ export class UI {
             <div class="aar-tools"><button class="mini-btn" data-act="aar-export" type="button" ${hasFrames ? '' : 'disabled'}>EXPORT KEYFRAME</button><button class="mini-btn" data-act="aar-save" type="button">SAVE REVIEW</button><span id="aar-saved"></span></div>
           </div>
         </div>
-        <div class="aar-note">Footage is a low-resolution auto-review captured every few seconds and around key events. It stays on this device.</div>
+        <div class="aar-note">Replay is a low-resolution auto-review captured every few seconds and around key events. It stays on this device.</div>
       </div>
     </div>`;
   }
@@ -1072,8 +1092,8 @@ export class UI {
     if (view.phase === 'running') {
       const pct = Math.round((view.progress || 0) * 100);
       this.modalRoot.innerHTML = `<div class="bench-overlay">
-        <div class="bench-panel running">
-          <div class="bp-kicker"><span class="rec-dot"></span> BWC-07 // DEVICE BENCHMARK IN PROGRESS</div>
+        <div class="bench-panel running fortnite-panel">
+          <div class="bp-kicker"><span class="rec-dot"></span> SRT-7 // DEVICE BENCHMARK IN PROGRESS</div>
           <h2>MEASURING PERFORMANCE</h2>
           <div class="bp-step">${esc(view.step || 'Preparing camera rig…')}</div>
           <div class="bp-big"><span id="bench-live-fps">${view.currentFps !== undefined ? Math.round(view.currentFps) : '--'}</span><i>FPS LIVE</i><b>${view.avgFps ? Math.round(view.avgFps) : '--'} AVG</b></div>
@@ -1086,8 +1106,8 @@ export class UI {
       const r = view.result;
       const rows = (r.rows || []).map((row) => `<tr><td>${esc(row.label)}</td><td>${esc(row.before)}</td><td class="${row.before !== row.after ? 'chg' : ''}">${esc(row.after)}</td></tr>`).join('');
       this.modalRoot.innerHTML = `<div class="bench-overlay">
-        <div class="bench-panel done">
-          <div class="bp-kicker"><span class="rec-dot"></span> BWC-07 // BENCHMARK COMPLETE</div>
+        <div class="bench-panel done fortnite-panel">
+          <div class="bp-kicker"><span class="rec-dot"></span> SRT-7 // BENCHMARK COMPLETE</div>
           <h2>DEVICE REPORT</h2>
           <div class="bp-result-top ${r.passed ? 'ok' : 'warn'}"><div><span>BEFORE</span><b>${Math.round(r.avgBefore)} FPS</b><i>1% LOW ${Math.round(r.lowBefore)}</i></div><div class="bp-arrow">▶</div><div><span>AFTER TUNING</span><b>${Math.round(r.avgAfter)} FPS</b><i>1% LOW ${Math.round(r.lowAfter)}</i></div><div class="bp-verdict"><span>TARGET ${r.target} FPS</span><b>${r.passed ? 'TARGET MET' : 'BEST EFFORT'}</b><i>${r.passed ? 'QUALITY ADJUSTED TO HOLD PLAYABLE SPEED' : 'DEVICE BELOW TARGET EVEN AT LOWEST SAFE SETTINGS'}</i></div></div>
           <table class="bp-table"><thead><tr><th>SETTING</th><th>BEFORE</th><th>AFTER (CUSTOM)</th></tr></thead><tbody>${rows}</tbody></table>

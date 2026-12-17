@@ -114,8 +114,8 @@ export class ViewModel {
     this._createSharedEffects();
 
     const built = {
-      carbine: this._buildCarbine(), smg: this._buildSmg(), shotgun: this._buildShotgun(),
-      dmr: this._buildDmr(), pistol: this._buildPistol(),
+      carbine: this._buildCarbineF(), smg: this._buildSmgF(), shotgun: this._buildShotgunF(),
+      dmr: this._buildDmrF(), pistol: this._buildPistolF(),
     };
     for (const id of Object.keys(built)) {
       const w = built[id];
@@ -136,24 +136,28 @@ export class ViewModel {
   _createMaterials() {
     const S = (o) => new THREE.MeshStandardMaterial({ envMapIntensity: 0.7, ...o });
     this.mats = {
-      metal: S({ color: 0x454d57, metalness: 0.84, roughness: 0.34 }),
-      metalDark: S({ color: 0x20242a, metalness: 0.82, roughness: 0.36 }),
-      metalMid: S({ color: 0x323941, metalness: 0.8, roughness: 0.31 }),
-      metalLight: S({ color: 0x606a75, metalness: 0.9, roughness: 0.22 }),
-      polymer: S({ color: 0x16181b, metalness: 0.08, roughness: 0.76 }),
-      polymerLight: S({ color: 0x272c32, metalness: 0.12, roughness: 0.7 }),
-      rubber: S({ color: 0x1c1e22, metalness: 0.0, roughness: 0.95 }),
-      wood: S({ color: 0x7a5436, metalness: 0.04, roughness: 0.56, envMapIntensity: 0.45 }),
-      woodDark: S({ color: 0x523823, metalness: 0.04, roughness: 0.66, envMapIntensity: 0.4 }),
-      olive: S({ color: 0x4a5240, metalness: 0.1, roughness: 0.78 }),
-      glove: S({ color: 0x24282e, metalness: 0.04, roughness: 0.86, envMapIntensity: 0.45 }),
-      glovePad: S({ color: 0x3a4048, metalness: 0.18, roughness: 0.66, envMapIntensity: 0.55 }),
-      knuckle: S({ color: 0x4b525b, metalness: 0.25, roughness: 0.58, envMapIntensity: 0.6 }),
-      sleeve: S({ color: 0x1b232c, metalness: 0.03, roughness: 0.93, envMapIntensity: 0.3 }),
-      sleeveDark: S({ color: 0x11181f, metalness: 0.03, roughness: 0.95, envMapIntensity: 0.28 }),
-      brass: S({ color: 0xc09a48, metalness: 0.85, roughness: 0.3 }),
-      shellRed: S({ color: 0x9e241b, metalness: 0.08, roughness: 0.62 }),
-      accent: S({ color: 0xff8a2a, metalness: 0.3, roughness: 0.5, emissive: 0xff6a10, emissiveIntensity: 0.25 }),
+      metal: S({ color: 0x64748b, metalness: 0.78, roughness: 0.32 }),
+      metalDark: S({ color: 0x1e293b, metalness: 0.76, roughness: 0.38 }),
+      metalMid: S({ color: 0x334155, metalness: 0.74, roughness: 0.34 }),
+      metalLight: S({ color: 0xa8b6c8, metalness: 0.86, roughness: 0.22 }),
+      polymer: S({ color: 0x1f2937, metalness: 0.08, roughness: 0.72 }),
+      polymerLight: S({ color: 0x3b4a5e, metalness: 0.12, roughness: 0.66 }),
+      rubber: S({ color: 0x111827, metalness: 0.0, roughness: 0.94 }),
+      wood: S({ color: 0xc2702a, metalness: 0.04, roughness: 0.54, envMapIntensity: 0.45 }),
+      woodDark: S({ color: 0x8a4518, metalness: 0.04, roughness: 0.64, envMapIntensity: 0.4 }),
+      olive: S({ color: 0x5b8a2a, metalness: 0.1, roughness: 0.74 }),
+      glove: S({ color: 0x1e3a5f, metalness: 0.04, roughness: 0.82, envMapIntensity: 0.45 }),
+      glovePad: S({ color: 0x2563eb, metalness: 0.18, roughness: 0.62, envMapIntensity: 0.55 }),
+      knuckle: S({ color: 0xf59e0b, metalness: 0.25, roughness: 0.54, envMapIntensity: 0.6 }),
+      sleeve: S({ color: 0x1d4ed8, metalness: 0.03, roughness: 0.9, envMapIntensity: 0.3 }),
+      sleeveDark: S({ color: 0x1e3a8a, metalness: 0.03, roughness: 0.93, envMapIntensity: 0.28 }),
+      brass: S({ color: 0xfbbf24, metalness: 0.82, roughness: 0.28 }),
+      shellRed: S({ color: 0xef4444, metalness: 0.08, roughness: 0.58 }),
+      accent: S({ color: 0xff8a2a, metalness: 0.3, roughness: 0.46, emissive: 0xff6a10, emissiveIntensity: 0.55 }),
+      accentBlue: S({ color: 0x2563eb, metalness: 0.42, roughness: 0.42, emissive: 0x1d4ed8, emissiveIntensity: 0.18 }),
+      accentCyan: S({ color: 0x22d3ee, metalness: 0.36, roughness: 0.4, emissive: 0x06b6d4, emissiveIntensity: 0.45 }),
+      cream: S({ color: 0xfef3c7, metalness: 0.12, roughness: 0.58 }),
+      gold: S({ color: 0xfacc15, metalness: 0.72, roughness: 0.3, emissive: 0xf59e0b, emissiveIntensity: 0.12 }),
       tritiumGreen: new THREE.MeshBasicMaterial({ color: 0x8dff6a, toneMapped: false }),
       tritiumOrange: new THREE.MeshBasicMaterial({ color: 0xffb347, toneMapped: false }),
       reticleRed: new THREE.MeshBasicMaterial({ color: 0xff3b30, toneMapped: false, depthTest: false, depthWrite: false, transparent: true }),
@@ -580,6 +584,351 @@ export class ViewModel {
     return {
       pivot: g, muzzle: V3(0, b, -0.168), slide, bolt: null, action: 'slide', slideTravel: 0.04, boltDur: 0.13,
       mag, magDropDist: 0.13, flashScale: 0.14, lenses: [], reticle: null, lightLens, beam: true,
+    };
+  }
+
+  // ------------------------------------------------------------------ Fortnite-style weapon models
+  _buildCarbineF() {
+    const g = new THREE.Group(); g.name = 'carbine'; const m = this.mats; const b = -0.078;
+    // chunky royal-blue receiver with cream and orange accents
+    addBox(g, m.metalDark, 0.066, 0.084, 0.3, 0, b - 0.006, 0);
+    addBox(g, m.metalMid, 0.07, 0.046, 0.22, 0, b + 0.022, -0.02);
+    addBox(g, m.accentBlue, 0.072, 0.014, 0.18, 0, b + 0.046, -0.03);
+    addBox(g, m.accent, 0.074, 0.01, 0.05, 0, b + 0.004, -0.09);
+    addBox(g, m.cream, 0.068, 0.012, 0.04, 0, b - 0.03, 0.07);
+    addBox(g, m.polymer, 0.058, 0.03, 0.12, 0, b - 0.054, -0.07);
+    addBox(g, m.metal, 0.028, 0.012, 0.24, 0, b + 0.058, -0.07);
+    for (let i = 0; i < 8; i++) addBox(g, m.metalDark, 0.032, 0.006, 0.012, 0, b + 0.065, -0.17 + i * 0.028);
+    // stock
+    const stock = new THREE.Group(); g.add(stock);
+    addCyl(stock, m.metal, 0.024, 0.024, 0.16, 0, b + 0.012, 0.21);
+    addBox(stock, m.accentBlue, 0.056, 0.11, 0.18, 0, b - 0.006, 0.255);
+    addBox(stock, m.cream, 0.058, 0.026, 0.1, 0, b + 0.044, 0.235);
+    addBox(stock, m.rubber, 0.064, 0.132, 0.026, 0, b - 0.014, 0.36);
+    addBox(stock, m.accent, 0.066, 0.014, 0.02, 0, b + 0.02, 0.36);
+    // grip + trigger
+    addBox(g, m.polymer, 0.046, 0.12, 0.056, 0, b - 0.104, 0.1, -0.28);
+    addBox(g, m.accent, 0.048, 0.016, 0.058, 0, b - 0.15, 0.118, -0.28);
+    addBox(g, m.metalDark, 0.008, 0.034, 0.008, 0, b - 0.076, 0.04);
+    addBox(g, m.metalDark, 0.008, 0.006, 0.085, 0, b - 0.1, 0.076);
+    addBox(g, m.brass, 0.006, 0.03, 0.008, 0, b - 0.08, 0.062, 0.2);
+    // magazine
+    const mag = new THREE.Group(); g.add(mag);
+    addBox(mag, m.metalMid, 0.034, 0.17, 0.072, 0, -0.085, -0.043, 0.1);
+    addBox(mag, m.accentBlue, 0.036, 0.05, 0.074, 0, -0.045, -0.047, 0.1);
+    addBox(mag, m.polymer, 0.038, 0.018, 0.08, 0, -0.174, -0.034, 0.1);
+    addBox(mag, m.accent, 0.039, 0.008, 0.082, 0, -0.164, -0.036, 0.1);
+    mag.position.set(0, b - 0.055, -0.02);
+    // handguard
+    addBox(g, m.accentBlue, 0.066, 0.072, 0.32, 0, b + 0.006, -0.305);
+    addBox(g, m.cream, 0.07, 0.022, 0.24, 0, b - 0.026, -0.31);
+    addBox(g, m.accent, 0.072, 0.012, 0.06, 0, b + 0.012, -0.2);
+    for (let i = 0; i < 4; i++) {
+      addBox(g, m.metalDark, 0.004, 0.014, 0.05, 0.034, b + 0.01, -0.21 - i * 0.063);
+      addBox(g, m.metalDark, 0.004, 0.014, 0.05, -0.034, b + 0.01, -0.21 - i * 0.063);
+    }
+    addBox(g, m.metal, 0.028, 0.01, 0.3, 0, b + 0.05, -0.305);
+    for (let i = 0; i < 9; i++) addBox(g, m.metalDark, 0.031, 0.005, 0.012, 0, b + 0.056, -0.17 - i * 0.032);
+    // barrel + chunky muzzle brake
+    addCyl(g, m.metal, 0.028, 0.028, 0.03, 0, b + 0.008, -0.475);
+    addCyl(g, m.metalDark, 0.014, 0.014, 0.23, 0, b + 0.008, -0.585);
+    addCyl(g, m.metalMid, 0.028, 0.028, 0.085, 0, b + 0.008, -0.722);
+    addCyl(g, m.accent, 0.029, 0.029, 0.012, 0, b + 0.008, -0.7);
+    addCyl(g, m.accent, 0.029, 0.029, 0.012, 0, b + 0.008, -0.748);
+    addCyl(g, m.metalDark, 0.018, 0.018, 0.01, 0, b + 0.008, -0.768);
+    // angled foregrip
+    addBox(g, m.polymer, 0.04, 0.105, 0.048, 0, b - 0.076, -0.325, -0.2);
+    addBox(g, m.accent, 0.042, 0.016, 0.05, 0, b - 0.126, -0.335, -0.2);
+    // weapon light
+    addCyl(g, m.metalDark, 0.02, 0.02, 0.08, -0.046, b + 0.012, -0.355);
+    addCyl(g, m.metal, 0.023, 0.023, 0.014, -0.046, b + 0.012, -0.398);
+    addCyl(g, m.lightLens, 0.0185, 0.0185, 0.006, -0.046, b + 0.012, -0.407);
+    const lightLens = V3(-0.046, b + 0.012, -0.41);
+    // charging handle
+    const bolt = new THREE.Group(); g.add(bolt);
+    addBox(bolt, m.metalLight, 0.014, 0.016, 0.034, 0.036, b + 0.024, -0.03);
+    addCyl(bolt, m.accent, 0.009, 0.009, 0.036, 0.056, b + 0.024, -0.024, 0, 0, Math.PI / 2);
+    const sight = this._holoSight(g, m, -0.015, 0.006, 1.05);
+    this._addLongHands(g, null, b, 0.1, -0.315, { supportY: b - 0.032 });
+    return {
+      pivot: g, muzzle: V3(0, b + 0.008, -0.775), bolt, boltTravel: 0.03, boltDur: 0.11,
+      action: 'bolt', mag, magDropDist: 0.16, flashScale: 0.24, stock,
+      lenses: [sight.lens], reticle: sight.reticle, lightLens, beam: true,
+    };
+  }
+
+  _buildSmgF() {
+    const g = new THREE.Group(); g.name = 'smg'; const m = this.mats; const b = -0.078;
+    // compact cyan/royal-blue receiver
+    addBox(g, m.metalDark, 0.064, 0.082, 0.25, 0, b - 0.006, 0.025);
+    addBox(g, m.accentBlue, 0.068, 0.04, 0.21, 0, b + 0.02, -0.005);
+    addBox(g, m.accentCyan, 0.07, 0.012, 0.15, 0, b + 0.044, -0.01);
+    addBox(g, m.cream, 0.052, 0.026, 0.1, 0, b - 0.05, -0.02);
+    addBox(g, m.accent, 0.032, 0.012, 0.06, 0.034, b + 0.004, 0.05);
+    addBox(g, m.metal, 0.026, 0.012, 0.16, 0, b + 0.054, 0.01);
+    for (let i = 0; i < 6; i++) addBox(g, m.metalDark, 0.029, 0.006, 0.011, 0, b + 0.06, -0.05 + i * 0.026);
+    // wire stock
+    const stock = new THREE.Group(); g.add(stock);
+    addCyl(stock, m.metal, 0.01, 0.01, 0.2, 0.026, b + 0.018, 0.235);
+    addCyl(stock, m.metal, 0.01, 0.01, 0.2, -0.026, b + 0.018, 0.235);
+    addBox(stock, m.accentCyan, 0.064, 0.024, 0.032, 0, b + 0.018, 0.325);
+    addBox(stock, m.accentBlue, 0.058, 0.108, 0.022, 0, b - 0.012, 0.337);
+    addBox(stock, m.rubber, 0.062, 0.112, 0.016, 0, b - 0.012, 0.352);
+    // grip + trigger
+    addBox(g, m.polymer, 0.046, 0.118, 0.056, 0, b - 0.102, 0.098, -0.28);
+    addBox(g, m.accentCyan, 0.048, 0.014, 0.058, 0, b - 0.148, 0.116, -0.28);
+    addBox(g, m.metalDark, 0.008, 0.034, 0.008, 0, b - 0.076, 0.04);
+    addBox(g, m.metalDark, 0.008, 0.006, 0.085, 0, b - 0.1, 0.076);
+    addBox(g, m.brass, 0.006, 0.03, 0.008, 0, b - 0.08, 0.062, 0.2);
+    // angled magazine
+    const mag = new THREE.Group(); g.add(mag);
+    addBox(mag, m.metalMid, 0.034, 0.19, 0.062, 0, -0.095, -0.012, 0.26);
+    addBox(mag, m.accentCyan, 0.038, 0.04, 0.066, 0, -0.04, -0.018, 0.26);
+    addBox(mag, m.rubber, 0.039, 0.03, 0.069, 0, -0.098, -0.02, 0.26);
+    addBox(mag, m.polymer, 0.038, 0.018, 0.072, 0, -0.192, -0.039, 0.26);
+    mag.position.set(0, b - 0.05, -0.025);
+    // stubby handguard + suppressor
+    addBox(g, m.accentBlue, 0.062, 0.07, 0.14, 0, b + 0.004, -0.165);
+    addBox(g, m.cream, 0.066, 0.018, 0.1, 0, b - 0.024, -0.17);
+    addBox(g, m.accent, 0.068, 0.01, 0.035, 0, b + 0.014, -0.13);
+    for (let i = 0; i < 3; i++) {
+      addBox(g, m.metalDark, 0.004, 0.014, 0.035, 0.033, b + 0.012, -0.13 - i * 0.036);
+      addBox(g, m.metalDark, 0.004, 0.014, 0.035, -0.033, b + 0.012, -0.13 - i * 0.036);
+    }
+    addBox(g, m.metal, 0.028, 0.01, 0.1, 0, b + 0.05, -0.17);
+    addCyl(g, m.metalDark, 0.015, 0.015, 0.13, 0, b + 0.008, -0.25);
+    addCyl(g, m.metalMid, 0.031, 0.031, 0.18, 0, b + 0.008, -0.36);
+    addCyl(g, m.accentCyan, 0.032, 0.032, 0.012, 0, b + 0.008, -0.28);
+    addCyl(g, m.accentCyan, 0.032, 0.032, 0.012, 0, b + 0.008, -0.38);
+    addCyl(g, m.accent, 0.032, 0.032, 0.012, 0, b + 0.008, -0.44);
+    addCyl(g, m.polymer, 0.027, 0.03, 0.018, 0, b + 0.008, -0.452);
+    // angled foregrip
+    addBox(g, m.polymer, 0.038, 0.066, 0.058, 0, b - 0.05, -0.185, 0.32);
+    addBox(g, m.accentCyan, 0.04, 0.014, 0.06, 0, b - 0.086, -0.196, 0.32);
+    // mini weapon light
+    addCyl(g, m.metalDark, 0.018, 0.018, 0.07, -0.042, b + 0.01, -0.29);
+    addCyl(g, m.metal, 0.02, 0.02, 0.012, -0.042, b + 0.01, -0.328);
+    addCyl(g, m.lightLens, 0.0165, 0.0165, 0.006, -0.042, b + 0.01, -0.336);
+    const lightLens = V3(-0.042, b + 0.01, -0.339);
+    // charging handle
+    const bolt = new THREE.Group(); g.add(bolt);
+    addBox(bolt, m.metalLight, 0.014, 0.015, 0.03, 0.034, b + 0.022, -0.015);
+    addCyl(bolt, m.accentCyan, 0.0085, 0.0085, 0.034, 0.054, b + 0.022, -0.01, 0, 0, Math.PI / 2);
+    const sight = this._holoSight(g, m, -0.02, 0.006, 0.98);
+    this._addLongHands(g, null, b, 0.1, -0.175, { supportY: b - 0.03 });
+    return {
+      pivot: g, muzzle: V3(0, b + 0.008, -0.462), bolt, boltTravel: 0.028, boltDur: 0.08,
+      action: 'bolt', mag, magDropDist: 0.15, flashScale: 0.18, stock,
+      lenses: [sight.lens], reticle: sight.reticle, lightLens, beam: true,
+    };
+  }
+
+  _buildShotgunF() {
+    const g = new THREE.Group(); g.name = 'shotgun'; const m = this.mats; const b = -0.072;
+    // chunky orange/cream receiver
+    addBox(g, m.metalDark, 0.068, 0.088, 0.27, 0, b - 0.002, 0.01);
+    addBox(g, m.accent, 0.07, 0.024, 0.17, 0, b + 0.028, -0.01);
+    addBox(g, m.cream, 0.066, 0.018, 0.12, 0, b - 0.026, 0.02);
+    addBox(g, m.metal, 0.028, 0.01, 0.12, 0, b + 0.046, 0.02);
+    addBox(g, m.metalDark, 0.004, 0.028, 0.065, 0.036, b + 0.01, -0.015);
+    addBox(g, m.metalLight, 0.006, 0.012, 0.04, 0.037, b + 0.016, 0.015);
+    addBox(g, m.accentCyan, 0.006, 0.012, 0.014, 0.037, b - 0.025, 0.06);
+    // trigger group
+    addBox(g, m.metalDark, 0.008, 0.03, 0.008, 0, b - 0.066, 0.025);
+    addBox(g, m.metalDark, 0.008, 0.006, 0.08, 0, b - 0.092, 0.062);
+    addBox(g, m.brass, 0.006, 0.03, 0.008, 0, b - 0.075, 0.045, 0.2);
+    // warm wood stock + grip
+    addBox(g, m.wood, 0.05, 0.112, 0.07, 0, b - 0.094, 0.102, -0.32);
+    addBox(g, m.accent, 0.052, 0.016, 0.072, 0, b - 0.142, 0.12, -0.32);
+    const stock = new THREE.Group(); g.add(stock);
+    addBox(stock, m.wood, 0.06, 0.094, 0.24, 0, b - 0.032, 0.245, 0.07);
+    addBox(stock, m.woodDark, 0.062, 0.03, 0.11, 0, b + 0.03, 0.222, 0.07);
+    addBox(stock, m.accent, 0.064, 0.014, 0.04, 0, b - 0.01, 0.29, 0.07);
+    addBox(stock, m.rubber, 0.066, 0.124, 0.026, 0, b - 0.042, 0.37, 0.07);
+    // barrel + magazine tube
+    addCyl(g, m.metalDark, 0.018, 0.018, 0.58, 0, b + 0.03, -0.425);
+    addCyl(g, m.accent, 0.021, 0.021, 0.032, 0, b + 0.03, -0.705);
+    addCyl(g, m.metalDark, 0.017, 0.017, 0.5, 0, b - 0.018, -0.385);
+    addCyl(g, m.accentCyan, 0.021, 0.021, 0.034, 0, b - 0.018, -0.65);
+    addBox(g, m.metal, 0.034, 0.074, 0.028, 0, b + 0.006, -0.615);
+    // front sight + tritium bead
+    addBox(g, m.metalDark, 0.012, 0.03, 0.036, 0, b + 0.054, -0.668);
+    addBox(g, m.metalDark, 0.006, 0.032, 0.014, 0, -0.011, -0.662);
+    addBox(g, m.tritiumOrange, 0.005, 0.005, 0.004, 0, 0.002, -0.656);
+    // ghost ring rear sight
+    addBox(g, m.metalDark, 0.05, 0.012, 0.03, 0, b + 0.045, 0.11);
+    addBox(g, m.metalDark, 0.007, 0.03, 0.016, -0.017, -0.012, 0.108);
+    addBox(g, m.metalDark, 0.007, 0.03, 0.016, 0.017, -0.012, 0.108);
+    addTorus(g, m.metalDark, 0.019, 0.0048, 0, 0, 0.108);
+    // side saddle shell holder
+    for (let i = 0; i < 4; i++) {
+      const y = b + 0.024 - i * 0.018;
+      addCyl(g, m.shellRed, 0.0085, 0.0085, 0.052, -0.044, y, 0.035);
+      addCyl(g, m.brass, 0.009, 0.009, 0.013, -0.044, y, 0.062);
+    }
+    addBox(g, m.rubber, 0.01, 0.08, 0.06, -0.036, b - 0.003, 0.035);
+    // chunky pump fore-end
+    const pump = new THREE.Group(); g.add(pump);
+    addBox(pump, m.wood, 0.07, 0.062, 0.21, 0, b - 0.026, -0.3);
+    addBox(pump, m.accent, 0.072, 0.014, 0.06, 0, b - 0.026, -0.3);
+    for (let i = 0; i < 6; i++) addBox(pump, m.woodDark, 0.072, 0.01, 0.012, 0, b - 0.026, -0.385 + i * 0.034);
+    addBox(pump, m.metalDark, 0.008, 0.01, 0.2, -0.03, b + 0.004, -0.2);
+    addBox(pump, m.metalDark, 0.008, 0.01, 0.2, 0.03, b + 0.004, -0.2);
+    this._addLongHands(g, pump, b, 0.102, -0.3, { supportY: b - 0.058, gripRx: -0.32 });
+    return {
+      pivot: g, muzzle: V3(0, b + 0.03, -0.735), pump, bolt: null, action: 'pump', pumpTravel: 0.09, pumpDur: 0.52,
+      mag: null, magDropDist: 0, flashScale: 0.28, lenses: [], reticle: null, stock,
+    };
+  }
+
+  _buildDmrF() {
+    const g = new THREE.Group(); g.name = 'dmr'; const m = this.mats; const b = -0.1;
+    // precision receiver in royal blue + cream
+    addBox(g, m.metalDark, 0.066, 0.092, 0.34, 0, b - 0.006, -0.01);
+    addBox(g, m.accentBlue, 0.07, 0.036, 0.26, 0, b + 0.038, -0.03);
+    addBox(g, m.cream, 0.064, 0.016, 0.18, 0, b - 0.036, 0.01);
+    addBox(g, m.accent, 0.072, 0.01, 0.06, 0, b + 0.01, -0.11);
+    // long handguard with vents
+    addBox(g, m.accentBlue, 0.068, 0.078, 0.36, 0, b + 0.004, -0.33);
+    addBox(g, m.cream, 0.072, 0.018, 0.24, 0, b - 0.03, -0.33);
+    addBox(g, m.accentCyan, 0.074, 0.01, 0.04, 0, b + 0.022, -0.21);
+    for (let i = 0; i < 5; i++) {
+      addBox(g, m.metalDark, 0.004, 0.018, 0.05, 0.036, b + 0.008, -0.2 - i * 0.062);
+      addBox(g, m.metalDark, 0.004, 0.018, 0.05, -0.036, b + 0.008, -0.2 - i * 0.062);
+    }
+    addBox(g, m.metal, 0.028, 0.012, 0.56, 0, b + 0.06, -0.285);
+    for (let i = 0; i < 14; i++) addBox(g, m.metalDark, 0.031, 0.005, 0.012, 0, b + 0.066, 0.03 - i * 0.038);
+    // barrel + chunky brake
+    addCyl(g, m.metal, 0.03, 0.03, 0.035, 0, b + 0.008, -0.515);
+    addCyl(g, m.metalDark, 0.018, 0.018, 0.62, 0, b + 0.008, -0.47);
+    addCyl(g, m.metalMid, 0.03, 0.03, 0.09, 0, b + 0.008, -0.795);
+    addBox(g, m.accent, 0.062, 0.022, 0.018, 0, b + 0.008, -0.77);
+    addBox(g, m.accent, 0.062, 0.022, 0.018, 0, b + 0.008, -0.815);
+    addCyl(g, m.accentCyan, 0.021, 0.021, 0.014, 0, b + 0.008, -0.846);
+    // skeleton stock
+    const stock = new THREE.Group(); g.add(stock);
+    addBox(stock, m.accentBlue, 0.056, 0.04, 0.26, 0, b + 0.038, 0.26);
+    addBox(stock, m.accentBlue, 0.056, 0.046, 0.24, 0, b - 0.06, 0.27);
+    addBox(stock, m.cream, 0.06, 0.15, 0.04, 0, b - 0.012, 0.388);
+    addBox(stock, m.accent, 0.062, 0.03, 0.044, 0, b - 0.012, 0.39);
+    addBox(stock, m.rubber, 0.066, 0.168, 0.026, 0, b - 0.018, 0.416);
+    addBox(stock, m.cream, 0.058, 0.036, 0.15, 0, b + 0.066, 0.25);
+    addCyl(stock, m.metal, 0.009, 0.009, 0.034, 0, b + 0.05, 0.2);
+    addCyl(stock, m.metal, 0.009, 0.009, 0.034, 0, b + 0.05, 0.3);
+    // grip + trigger
+    addBox(g, m.polymer, 0.048, 0.116, 0.056, 0, b - 0.1, 0.105, -0.26);
+    addBox(g, m.accent, 0.05, 0.014, 0.058, 0, b - 0.148, 0.122, -0.26);
+    addBox(g, m.metalDark, 0.008, 0.032, 0.008, 0, b - 0.07, 0.04);
+    addBox(g, m.metalDark, 0.008, 0.006, 0.085, 0, b - 0.095, 0.078);
+    addBox(g, m.brass, 0.006, 0.03, 0.008, 0, b - 0.074, 0.06, 0.2);
+    // magazine
+    const mag = new THREE.Group(); g.add(mag);
+    addBox(mag, m.metalMid, 0.05, 0.11, 0.09, 0, -0.055, 0);
+    addBox(mag, m.accentBlue, 0.052, 0.034, 0.092, 0, -0.012, 0);
+    addBox(mag, m.polymer, 0.054, 0.018, 0.094, 0, -0.114, 0);
+    addBox(mag, m.accentCyan, 0.055, 0.008, 0.096, 0, -0.102, 0);
+    mag.position.set(0, b - 0.05, -0.075);
+    // folded bipod
+    addBox(g, m.metalDark, 0.052, 0.024, 0.032, 0, b - 0.048, -0.5);
+    addCyl(g, m.metal, 0.008, 0.008, 0.24, -0.042, b - 0.056, -0.37, Math.PI / 2, 0, -0.04);
+    addCyl(g, m.metal, 0.008, 0.008, 0.24, 0.042, b - 0.056, -0.37, Math.PI / 2, 0, 0.04);
+    addBox(g, m.accent, 0.022, 0.014, 0.024, -0.048, b - 0.056, -0.49);
+    addBox(g, m.accent, 0.022, 0.014, 0.024, 0.048, b - 0.056, -0.49);
+    // big stylized scope
+    addCyl(g, m.metalDark, 0.044, 0.04, 0.11, 0, 0, -0.135);
+    addCyl(g, m.accent, 0.047, 0.047, 0.016, 0, 0, -0.192);
+    addCyl(g, m.metalDark, 0.029, 0.029, 0.3, 0, 0, 0.035);
+    addCyl(g, m.metalMid, 0.035, 0.035, 0.03, 0, 0, -0.06);
+    addCyl(g, m.accentCyan, 0.035, 0.035, 0.03, 0, 0, 0.115);
+    addBox(g, m.metalDark, 0.032, 0.03, 0.034, 0, -0.048, -0.06);
+    addBox(g, m.metalDark, 0.032, 0.03, 0.034, 0, -0.048, 0.115);
+    addCyl(g, m.metal, 0.021, 0.021, 0.03, 0, 0.044, 0.035, 0);
+    addCyl(g, m.accent, 0.014, 0.014, 0.014, 0, 0.066, 0.035, 0);
+    addCyl(g, m.metal, 0.019, 0.019, 0.03, 0.044, 0, 0.035, 0, 0, Math.PI / 2);
+    addCyl(g, m.metalDark, 0.037, 0.03, 0.082, 0, 0, 0.232);
+    addTorus(g, m.rubber, 0.033, 0.009, 0, 0, 0.278);
+    const lensFront = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    addPlane(g, lensFront, 0.076, 0.076, 0, 0, -0.199);
+    const lensRear = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    addPlane(g, lensRear, 0.054, 0.054, 0, 0, 0.276);
+    // bolt handle
+    const bolt = new THREE.Group(); g.add(bolt);
+    addCyl(bolt, m.metalLight, 0.006, 0.006, 0.068, 0.036, 0.026, 0.062);
+    addCyl(bolt, m.metal, 0.007, 0.007, 0.04, 0.048, b + 0.016, 0.064, 0, 0, Math.PI / 2);
+    addSphere(bolt, m.accent, 0.015, 0.072, b + 0.016, 0.064);
+    this._addLongHands(g, null, b, 0.105, -0.32, { supportY: b - 0.034, gripRx: -0.26 });
+    return {
+      pivot: g, muzzle: V3(0, b + 0.008, -0.855), bolt, boltTravel: 0.06, boltDur: 0.34, action: 'bolt',
+      mag, magDropDist: 0.14, flashScale: 0.25, stock,
+      lenses: [{ mat: lensFront, hip: 0.55, ads: 0.0 }, { mat: lensRear, hip: 0.35, ads: 0.0 }], reticle: null,
+    };
+  }
+
+  _buildPistolF() {
+    const g = new THREE.Group(); g.name = 'pistol'; const m = this.mats; const b = -0.043;
+    // bright royal-blue/orange slide
+    const slide = new THREE.Group(); g.add(slide);
+    addBox(slide, m.accentBlue, 0.04, 0.044, 0.19, 0, -0.04, -0.035);
+    addBox(slide, m.accent, 0.042, 0.012, 0.1, 0, -0.022, -0.07);
+    addBox(slide, m.metalLight, 0.026, 0.008, 0.17, 0, -0.016, -0.035);
+    addBox(slide, m.cream, 0.042, 0.018, 0.05, 0, -0.04, 0.005);
+    for (let i = 0; i < 4; i++) addBox(slide, m.polymer, 0.042, 0.03, 0.007, 0, -0.042, 0.026 + i * 0.011);
+    addBox(slide, m.rubber, 0.004, 0.02, 0.05, 0.021, -0.032, -0.03);
+    addBox(slide, m.metalDark, 0.008, 0.016, 0.02, 0, -0.009, -0.112);
+    addBox(slide, m.tritiumOrange, 0.005, 0.005, 0.005, 0, -0.002, -0.122);
+    addBox(slide, m.metalDark, 0.008, 0.016, 0.014, -0.01, -0.009, 0.048);
+    addBox(slide, m.metalDark, 0.008, 0.016, 0.014, 0.01, -0.009, 0.048);
+    addBox(slide, m.tritiumGreen, 0.004, 0.004, 0.005, -0.01, -0.002, 0.056);
+    addBox(slide, m.tritiumGreen, 0.004, 0.004, 0.005, 0.01, -0.002, 0.056);
+    // barrel
+    addCyl(g, m.metalLight, 0.012, 0.012, 0.032, 0, b, -0.145);
+    addCyl(g, m.metalDark, 0.014, 0.014, 0.016, 0, b, -0.158);
+    // frame + rail
+    addBox(g, m.polymer, 0.036, 0.034, 0.17, 0, -0.073, -0.01);
+    addBox(g, m.cream, 0.038, 0.02, 0.1, 0, -0.076, -0.085);
+    addBox(g, m.metalDark, 0.026, 0.012, 0.06, 0, -0.09, -0.075);
+    for (let i = 0; i < 3; i++) addBox(g, m.accentCyan, 0.027, 0.004, 0.009, 0, -0.097, -0.058 - i * 0.016);
+    // grip
+    addBox(g, m.polymer, 0.038, 0.136, 0.066, 0, -0.148, 0.058, -0.24);
+    addBox(g, m.accentBlue, 0.04, 0.09, 0.052, 0, -0.156, 0.061, -0.24);
+    for (let i = 0; i < 4; i++) addBox(g, m.rubber, 0.041, 0.006, 0.054, 0, -0.128 - i * 0.02, 0.055 + i * 0.0048, -0.24);
+    // trigger guard
+    addBox(g, m.metalDark, 0.008, 0.034, 0.008, 0, -0.098, -0.016);
+    addBox(g, m.metalDark, 0.008, 0.006, 0.056, 0, -0.115, 0.012);
+    addBox(g, m.brass, 0.006, 0.026, 0.008, 0, -0.099, 0.004, 0.2);
+    // magazine base
+    const mag = new THREE.Group(); g.add(mag);
+    addBox(mag, m.metalDark, 0.033, 0.016, 0.068, 0, 0, 0, -0.24);
+    addBox(mag, m.accent, 0.034, 0.008, 0.07, 0, -0.006, 0, -0.24);
+    addBox(mag, m.metal, 0.012, 0.008, 0.012, 0, -0.008, -0.026, -0.24);
+    mag.position.set(0, -0.216, 0.074);
+    // weapon light
+    addCyl(g, m.metalDark, 0.015, 0.015, 0.06, 0, -0.099, -0.05);
+    addCyl(g, m.accentCyan, 0.017, 0.017, 0.01, 0, -0.099, -0.078);
+    addCyl(g, m.lightLens, 0.012, 0.012, 0.006, 0, -0.099, -0.083);
+    const lightLens = V3(0, -0.099, -0.086);
+    // ---- hands ----
+    const gr = -0.24;
+    addBox(g, m.glove, 0.052, 0.078, 0.062, 0.018, -0.152, 0.1, gr, 0, -0.05);
+    addBox(g, m.glove, 0.066, 0.02, 0.02, 0.004, -0.132, 0.028, 0.1, 0, 0.05);
+    addBox(g, m.glove, 0.066, 0.02, 0.02, 0.004, -0.152, 0.033, 0.1, 0, 0.05);
+    addBox(g, m.glove, 0.062, 0.02, 0.02, 0.002, -0.172, 0.04, gr, 0, 0.05);
+    addBox(g, m.glovePad, 0.042, 0.03, 0.05, 0.045, -0.146, 0.096, gr, 0, -0.12);
+    addBox(g, m.knuckle, 0.036, 0.014, 0.04, 0.05, -0.14, 0.07, gr, 0, -0.12);
+    addBox(g, m.glove, 0.024, 0.026, 0.06, -0.026, -0.115, 0.06, 0.2, 0.2, 0.25);
+    addBox(g, m.glove, 0.05, 0.07, 0.062, -0.026, -0.158, 0.088, gr, 0, 0.16);
+    addBox(g, m.glove, 0.06, 0.02, 0.022, -0.002, -0.126, 0.024, 0.15, 0, 0.05);
+    addBox(g, m.glove, 0.064, 0.02, 0.022, 0, -0.149, 0.026, 0.15, 0, 0.05);
+    addBox(g, m.glove, 0.06, 0.02, 0.022, 0, -0.171, 0.038, gr, 0, 0.08);
+    addBox(g, m.glove, 0.022, 0.026, 0.078, -0.033, -0.096, -0.018, 0.12, -0.1, -0.08);
+    addBox(g, m.glovePad, 0.036, 0.028, 0.044, -0.05, -0.168, 0.082, gr, 0, 0.3);
+    addLimb(g, m.glovePad, 0.037, 0.033, V3(0.03, -0.188, 0.142), V3(0.042, -0.16, 0.1), 10);
+    addLimb(g, m.sleeve, 0.036, 0.058, V3(0.038, -0.185, 0.132), V3(0.235, -0.6, 0.34), 10);
+    addLimb(g, m.glovePad, 0.036, 0.033, V3(-0.02, -0.19, 0.13), V3(-0.006, -0.162, 0.092), 10);
+    addLimb(g, m.sleeve, 0.035, 0.056, V3(-0.016, -0.188, 0.122), V3(0.16, -0.62, 0.3), 10);
+    return {
+      pivot: g, muzzle: V3(0, b, -0.168), slide, bolt: null, action: 'slide', slideTravel: 0.04, boltDur: 0.13,
+      mag, magDropDist: 0.13, flashScale: 0.15, lenses: [], reticle: null, lightLens, beam: true,
     };
   }
 

@@ -19,7 +19,7 @@ export const DIFFICULTY = {
     botDamage: 0.66, botAccuracy: 0.40, botReaction: 0.72, botHealth: 1.0, xpMult: 1.0, enemyHpMult: 0.84,
   },
   nightmare: {
-    id: 'nightmare', name: 'NIGHTMARE', desc: 'Hard horror. Faster, more accurate suspects and scarce mercy.',
+    id: 'nightmare', name: 'NIGHTMARE', desc: 'Hard mode. Faster, more accurate suspects and scarce mercy.',
     botDamage: 0.92, botAccuracy: 0.56, botReaction: 0.46, botHealth: 1.1, xpMult: 1.35, enemyHpMult: 1.0,
   },
 };
@@ -143,10 +143,10 @@ const ZONE = {
 
 export const CAMPAIGN = [
   {
-    id: 'm1', code: '01', name: 'SILENT ARRIVAL', time: '02:13', location: 'FRONT PLAZA → LOBBY → BULLPEN',
-    tagline: 'Nobody answered the radio. Now the lights are out.',
-    brief: 'At 02:13 the 13th Precinct went dark mid-transmission. The last words from dispatch were not a call for help. They were a warning: "They are already inside." SRT Team 7 is wheels-down at the plaza. Restore emergency power and open the building.',
-    intel: ['Hostiles wear red chem-lights.', 'The breaker panel is in the west bullpen.', 'Keep your squad close. Use X to give orders.'],
+    id: 'm1', code: '01', name: 'SILENT ARRIVAL', time: '14:13', location: 'FRONT PLAZA → LOBBY → BULLPEN',
+    tagline: 'Nobody answered the radio. The precinct has gone silent.',
+    brief: 'At 14:13 the 13th Precinct went off the air mid-transmission. The last words from dispatch were not a call for help. They were a warning: "They are already inside." SRT Team 7 is wheels-down at the plaza. Restore the security network and open the building.',
+    intel: ['Hostiles wear red chem-lights.', 'The security panel is in the west bullpen.', 'Keep your squad close. Use X to give orders.'],
     rewardXp: 900, allies: 2, start: { x: -17.0, z: 19.2, yaw: 0.52 },
     steps: [
       {
@@ -169,12 +169,12 @@ export const CAMPAIGN = [
         ],
       },
       {
-        type: 'interact', label: 'Restore emergency power', pos: { x: -18.05, z: 2.7 }, hold: 2.8,
-        marker: { x: -18.1, y: 1.5, z: 2.7 }, alert: 'Breaker panel. West wall of the bullpen.',
+        type: 'interact', label: 'Restore the security network', pos: { x: -18.05, z: 2.7 }, hold: 2.8,
+        marker: { x: -18.1, y: 1.5, z: 2.7 }, alert: 'Security panel. West wall of the bullpen.',
         spawns: [
           { x: -12.5, z: 1.8, yaw: 1.5 }, { x: -10.0, z: 7.2, yaw: 1.3 }, { x: -4.2, z: 0.2, yaw: 1.7 },
         ],
-        radio: { who: 'DISPATCH', text: 'Power grid is still red. I need that breaker.' },
+        radio: { who: 'DISPATCH', text: 'Security grid is still red. I need that panel.' },
       },
       {
         type: 'clear', label: 'Eliminate the remaining hostiles', alert: 'They know you are here.',
@@ -183,10 +183,10 @@ export const CAMPAIGN = [
     ],
   },
   {
-    id: 'm2', code: '02', name: 'THE CELL BLOCK', time: '02:41', location: 'LOBBY → CENTRAL CORRIDOR → HOLDING → MORGUE',
+    id: 'm2', code: '02', name: 'THE CELL BLOCK', time: '14:41', location: 'LOBBY → CENTRAL CORRIDOR → HOLDING → MORGUE',
     tagline: 'The cells were opened from the inside.',
-    brief: 'Emergency power is back, but the holding block has gone silent. The evidence recorder from tonight\'s raid is still in the morgue. Command needs it, and they need to know what the inmates became when the lights went out.',
-    intel: ['The holding block is dark. Use night vision with N.', 'Flashbangs work well through cell doors.', 'Recover the recorder from the morgue.'],
+    brief: 'The security network is back, but the holding block has gone silent. The evidence recorder from today\'s raid is still in the morgue. Command needs it, and they need to know what the inmates became when the precinct went off the air.',
+    intel: ['The holding block has no power. Night vision with N is optional.', 'Flashbangs work well through cell doors.', 'Recover the recorder from the morgue.'],
     rewardXp: 1200, allies: 2, start: { x: 0.0, z: 7.0, yaw: 0.0 }, startZone: 'lobby',
     steps: [
       { type: 'reach', label: 'Move to the central corridor', zone: ZONE.corridorMid, alert: 'Head north through the lobby arch.' },
@@ -212,7 +212,7 @@ export const CAMPAIGN = [
     ],
   },
   {
-    id: 'm3', code: '03', name: 'DEAD AIR', time: '03:07', location: 'CORRIDOR → ARCHIVE → SERVER RELAY',
+    id: 'm3', code: '03', name: 'DEAD AIR', time: '15:07', location: 'CORRIDOR → ARCHIVE → SERVER RELAY',
     tagline: 'The recorder is playing something that should not exist.',
     brief: 'The recorder holds eleven minutes of audio from inside the holding block. Most of it is static. One voice repeats the same coordinates, over and over: the archive server room. The precinct radio relay is dead. Bring it back online and hold the room while it boots.',
     intel: ['Defend the relay while it boots for 40 seconds.', 'Enemies come from the corridor and rear alley.', 'Reload before the next wave. Use your squad.'],
@@ -239,9 +239,9 @@ export const CAMPAIGN = [
     ],
   },
   {
-    id: 'm4', code: '04', name: 'THE WARDEN', time: '03:26', location: 'LOBBY → CORRIDOR → ARMORY → EXTRACTION',
+    id: 'm4', code: '04', name: 'THE WARDEN', time: '15:26', location: 'LOBBY → CORRIDOR → ARMORY → EXTRACTION',
     tagline: 'The voice on the tape has a face now.',
-    brief: 'The relay came online for six seconds before a new voice cut the channel. It called itself the Warden. It is waiting in the armory with what is left of its guard. End this before the precinct wakes up.',
+    brief: 'The relay came online for six seconds before a new voice cut the channel. It called itself the Warden. It is waiting in the armory with what is left of its guard. End this before it calls in reinforcements.',
     intel: ['The Warden wears heavy armor. Aim for the head.', 'Flashbangs stun him and his guard.', 'Reach the SWAT van in the front plaza to extract.'],
     rewardXp: 2200, allies: 2, start: { x: 0.0, z: 5.8, yaw: 0.0 }, startZone: 'lobby',
     steps: [
@@ -360,9 +360,11 @@ export const DEFAULT_SETTINGS = {
   video: {
     preset: 'balanced', resolutionScale: 0.9, shadows: 'high', lighting: 'high', detail: 'high', particles: 0.8,
     anisotropy: 4, brightness: 1.0, fov: 82, fpsLimit: 0, showFps: false,
+    cameraDistance: 3.6, cameraShoulder: 0.72, cameraHeight: 0.28,
     benchmarkTarget: 30, autoTune: false, autoTuneTarget: 30,
   },
   bodycam: {
+    enabled: false,
     overlayOpacity: 0.92, filmGrain: 0.34, lensDistortion: 0.36, chromatic: 0.36, motionBlur: 0.36,
     vignette: 0.4, scanlines: 0.22, bloom: 0.42, lensDirt: 0.28, sway: 0.8, cameraBob: 0.85,
     breathing: 0.8, colorGrade: 'night', timestamp: true, recBlink: true, showTimecode: true, battery: true,
@@ -401,6 +403,7 @@ export function clampSettingValue(path, value) {
   const RANGES = {
     'video.resolutionScale': [0.4, 1.0], 'video.particles': [0, 1.5], 'video.brightness': [0.6, 1.6],
     'video.fov': [60, 105], 'video.benchmarkTarget': [30, 120], 'video.autoTuneTarget': [30, 60],
+    'video.cameraDistance': [2.2, 5.5], 'video.cameraShoulder': [0.3, 1.2], 'video.cameraHeight': [0.0, 0.8],
     'bodycam.overlayOpacity': [0.25, 1], 'bodycam.filmGrain': [0, 1], 'bodycam.lensDistortion': [0, 1],
     'bodycam.chromatic': [0, 1], 'bodycam.motionBlur': [0, 1], 'bodycam.vignette': [0, 1],
     'bodycam.scanlines': [0, 1], 'bodycam.bloom': [0, 1], 'bodycam.lensDirt': [0, 1],
@@ -422,8 +425,10 @@ export function clampSettingValue(path, value) {
 
 export function applyQualityProfile(settings, profileName) {
   const profile = QUALITY_PROFILES[profileName] || QUALITY_PROFILES.balanced;
+  const enabled = settings?.bodycam?.enabled === true;
   const next = mergeDeep(settings, { video: profile.video, bodycam: profile.bodycam });
   next.video.preset = profileName;
+  next.bodycam.enabled = enabled;
   return next;
 }
 
@@ -459,12 +464,12 @@ export function defaultProfile() {
 }
 
 export const TICKER_LINES = [
-  'DISPATCH: All units, precinct 13 is dark. Repeat, precinct 13 is dark.',
-  '02:13 — Last transmission from SGT. MORROW: "They are already inside."',
-  'WEATHER: Heavy rain. Visibility poor. Power grid unstable in sector 13.',
+  'DISPATCH: All units, precinct 13 is off the air. Repeat, precinct 13 is off the air.',
+  '14:13 — Last transmission from SGT. MORROW: "They are already inside."',
+  'WEATHER: Clear skies. Good visibility. Security grid unstable in sector 13.',
   'ADVISORY: Do not approach subjects displaying red chem-lights.',
   'CHANNEL 7: Eleven seconds of recovered audio. No transcript available.',
-  'CITY DESK: Third blackout this week within four blocks of the 13th.',
+  'CITY DESK: Third comms outage this week within four blocks of the 13th.',
 ];
 
 export const ONLINE_MAX_PLAYERS = 8;

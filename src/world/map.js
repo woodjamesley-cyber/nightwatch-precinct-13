@@ -108,6 +108,7 @@ export class GameMap {
   constructor(scene, texPack) {
     this.scene = scene;
     this.M = texPack.mats;
+    this._tuneDaylightMaterials();
     this.texPack = texPack;
     this.T = texPack.tex;
     this.root = new THREE.Group();
@@ -147,6 +148,7 @@ export class GameMap {
     this.spawnAnchors = {};
     this.interactAnchors = {};
     this.quality = { shadows: 'high', lighting: 'high', detail: 'high', particles: 1 };
+    this.shadowsEnabled = true;
     this.onDoorEvent = null;
     this.time = 0;
     this.lightTime = 0;
@@ -163,6 +165,20 @@ export class GameMap {
   }
 
   setFocus(x, z) { this.focusX = x; this.focusZ = z; }
+
+  // Lift the few remaining near-black utility materials so they read cleanly in daylight.
+  _tuneDaylightMaterials() {
+    const M = this.M;
+    const lift = (key, hex) => { if (M[key] && M[key].color) M[key].color.setHex(hex); };
+    lift('metalBlack', 0x4a5562);
+    lift('fabricDark', 0x46566e);
+    lift('plasticDark', 0x4a586c);
+    lift('rubber', 0x3a4048);
+    lift('glassDark', 0x3f7fa8);
+    lift('woodDark', 0xc09a72);
+    lift('concreteDark', 0xcfd5da);
+    lift('plasterDark', 0xd6dcd4);
+  }
 
   // Fold the thousands of static world meshes into a few merged meshes per
   // material, LOD layer and city sector. This cuts draw calls by roughly 8x,
@@ -211,7 +227,7 @@ export class GameMap {
       if (!merged) { skipped += b.meshes.length; continue; }
       merged.computeBoundingSphere(); merged.computeBoundingBox();
       const mesh = new THREE.Mesh(merged, b.mat);
-      mesh.castShadow = b.cast; mesh.receiveShadow = b.rec; mesh.renderOrder = b.ro; mesh.name = 'merged';
+      mesh.castShadow = b.cast && b.cat !== 'fine' && b.cat !== 'detail' && b.cat !== 'sign'; mesh.receiveShadow = b.rec; mesh.renderOrder = b.ro; mesh.name = 'merged';
       mesh.matrixAutoUpdate = false;
       const parent = b.cat === 'struct' ? this.structRoot : b.cat === 'detail' ? this.detailRoot : b.cat === 'fine' ? this.fineRoot : b.cat === 'sign' ? this.signRoot : this.propsRoot;
       parent.add(mesh);
@@ -338,8 +354,10 @@ export class GameMap {
     if (opts.ry) mesh.rotation.y = opts.ry;
     if (opts.rx) mesh.rotation.x = opts.rx;
     if (opts.rz) mesh.rotation.z = opts.rz;
-    mesh.castShadow = opts.cast !== undefined ? opts.cast : false;
-    mesh.receiveShadow = opts.receive !== undefined ? opts.receive : false;
+    // Structural pieces cast and receive sun shadows by default; floor pads and the ground plate opt out of casting.
+    const isStruct = opts.lod === 'struct';
+    mesh.castShadow = opts.cast !== undefined ? opts.cast : isStruct;
+    mesh.receiveShadow = opts.receive !== undefined ? opts.receive : isStruct;
     const parent = opts.lod === 'struct' ? this.structRoot : this.parentFor(opts);
     parent.add(mesh);
     return mesh;
@@ -475,7 +493,7 @@ export class GameMap {
   buildStructure() {
     const M = this.M, B = MAP.building, IH = MAP.interiorH, EH = MAP.exteriorH, T = MAP.wallT, ET = MAP.extT;
     // Ground plate for the extended core city (256 m square; outer chunks add their own lots).
-    this.box(256, 0.1, 256, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true });
+    this.box(256, 0.1, 256, M.asphalt, 0, -0.05, 0, { tile: 4.2, lod: 'struct', receive: true, cast: false });
 
     // Interior floors
     this.floorPad(-7, 7, 1, 10, M.lobbyFloor, 0.02, 1.9);         // lobby
@@ -1228,6 +1246,8 @@ export class GameMap {
   // -------------------------------------------------------------------------
   setQuality(q = {}) {
     this.quality = { ...this.quality, ...q };
+    this.shadowsEnabled = this.quality.shadows !== 'off';
+    if (this.globalLights && this.globalLights.sun) this.globalLights.sun.castShadow = this.shadowsEnabled;
     const lighting = this.quality.lighting;
     for (const l of this.extraLights) {
       const on = lighting === 'high' || (lighting === 'medium' && l.tier === 1);

@@ -1,8 +1,8 @@
 // Calder City expansion: road grid, perimeter skyline, six combat districts and landmarks.
 import * as THREE from 'three';
 import {
-  addGlow, addBarrier, addCrate, addBarrel, addCone, addLampPost, addTrafficLight, addCar,
-  addTacticalVan, addOverheadWire, puddle, colliderRot,
+  addGlow as addGlowRaw, addBarrier, addCrate, addBarrel, addCone, addLampPost, addTrafficLight, addCar,
+  addTacticalVan, addOverheadWire, addBench, addDumpster, puddle, colliderRot,
 } from './props_common.js';
 import { CAPTURE_POINTS, VEHICLE_SPAWNS, OUTER_PICKUPS } from './citydata.js';
 
@@ -36,11 +36,16 @@ function facadeMaterial(cols, rows, style) {
   const c = makeCanvas(cw, ch), e = makeCanvas(cw, ch);
   const ctx = c.getContext('2d'), em = e.getContext('2d');
   const palettes = {
-    brick: ['#6c4c41', '#5d4038', '#7d594c', '#3b2b28', '#ffd89a', '#8ab4de'],
-    concrete: ['#5f686f', '#525b63', '#6c757b', '#343c43', '#ffd08a', '#8db8e2'],
-    teal: ['#41545a', '#36484f', '#4d6268', '#28373d', '#ffcb7a', '#8ad6e6'],
-    dark: ['#3a3d47', '#30343e', '#464a55', '#20222a', '#ffc57a', '#8aa8ff'],
-    industrial: ['#5b5550', '#4c4844', '#6a625b', '#2c2a29', '#ffbf6e', '#9fc4d8'],
+    brick: ['#c97a5a', '#b86a4c', '#d98b6a', '#7a4a3a', '#ffe0a8', '#9fd4ff'],
+    concrete: ['#c9d2d8', '#b7c2ca', '#dbe3e8', '#7f8d99', '#ffe1a8', '#9fd0ff'],
+    teal: ['#4fa8b8', '#3f93a3', '#63bccb', '#2f6f7c', '#ffe0a0', '#b8f0ff'],
+    dark: ['#6f7890', '#5f6880', '#8089a0', '#3f465c', '#ffd9a0', '#a8c4ff'],
+    industrial: ['#b8a58f', '#a8947e', '#c9b7a2', '#7a6a5a', '#ffd9a0', '#b8dcf0'],
+    coral: ['#e88a7a', '#d97868', '#f39c8c', '#9a4f46', '#ffe2b0', '#a8dcff'],
+    cream: ['#f0dfc0', '#e2cfae', '#f8ead0', '#b09a78', '#ffdca0', '#a8d8ff'],
+    sky: ['#8fc4e8', '#7bb3d8', '#a5d4f2', '#4f7f9f', '#ffe0a8', '#d0f0ff'],
+    mint: ['#8fd4b8', '#7bc2a6', '#a4e2c8', '#4f8f78', '#ffe2a8', '#c8f4ff'],
+    sunset: ['#e8a878', '#d89666', '#f2ba8c', '#9f6a48', '#ffe6b8', '#b0dcff'],
   };
   const pal = palettes[style] || palettes.concrete;
   ctx.fillStyle = pal[0]; ctx.fillRect(0, 0, cw, ch);
@@ -53,14 +58,14 @@ function facadeMaterial(cols, rows, style) {
     ctx.fillRect(rng() * cw, rng() * ch, bw, bh);
   }
   ctx.globalAlpha = 1;
-  // floor slabs
+  // floor slabs (soft daylight shadow bands)
   for (let r = 0; r <= rows; r++) {
-    ctx.fillStyle = 'rgba(0,0,0,0.34)'; ctx.fillRect(0, (r / rows) * ch - 2, cw, 4);
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(0, (r / rows) * ch + 2, cw, 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, ((r + 1) / rows) * ch - 9, cw, 9);
+    ctx.fillStyle = 'rgba(35,45,60,0.26)'; ctx.fillRect(0, (r / rows) * ch - 2, cw, 4);
+    ctx.fillStyle = 'rgba(255,255,255,0.24)'; ctx.fillRect(0, (r / rows) * ch + 2, cw, 2);
+    ctx.fillStyle = 'rgba(35,45,60,0.16)'; ctx.fillRect(0, ((r + 1) / rows) * ch - 9, cw, 9);
   }
   // vertical pilasters
-  ctx.fillStyle = 'rgba(0,0,0,0.26)';
+  ctx.fillStyle = 'rgba(35,45,60,0.18)';
   for (let cI = 0; cI <= cols; cI++) ctx.fillRect((cI / cols) * cw - 2, 0, 4, ch);
   // windows
   const cellW = cw / cols, cellH = ch / rows;
@@ -70,14 +75,14 @@ function facadeMaterial(cols, rows, style) {
       const ww = cellW * 0.6, wh = cellH * 0.52;
       // frame
       ctx.fillStyle = pal[3]; ctx.fillRect(x - 3, y - 3, ww + 6, wh + 6);
-      const lit = rng() < 0.3;
+      const lit = rng() < 0.16;
       const col = rng() < 0.58 ? pal[4] : pal[5];
       if (lit) {
         ctx.fillStyle = col; ctx.fillRect(x, y, ww, wh);
-        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.fillStyle = 'rgba(40,50,70,0.34)';
         ctx.fillRect(x + ww * 0.48, y, 2, wh); ctx.fillRect(x, y + wh * 0.48, ww, 2);
         // blinds / interior silhouettes
-        ctx.fillStyle = 'rgba(0,0,0,0.28)';
+        ctx.fillStyle = 'rgba(40,50,70,0.24)';
         const blind = rng() * wh * 0.45; ctx.fillRect(x, y, ww, blind);
         if (rng() < 0.35) ctx.fillRect(x + ww * (0.15 + rng() * 0.5), y + wh * 0.5, ww * 0.18, wh * 0.5);
         em.fillStyle = col; em.fillRect(x, y, ww, wh);
@@ -85,10 +90,14 @@ function facadeMaterial(cols, rows, style) {
         em.fillRect(x + ww * 0.48, y, 2, wh); em.fillRect(x, y + wh * 0.48, ww, 2);
         em.fillStyle = 'rgba(0,0,0,0.35)'; em.fillRect(x, y, ww, blind);
       } else {
-        ctx.fillStyle = '#0a1118'; ctx.fillRect(x, y, ww, wh);
-        ctx.fillStyle = 'rgba(120,160,190,0.1)'; ctx.beginPath();
+        // Daylight sky-reflecting glass
+        const glass = ctx.createLinearGradient(x, y, x + ww, y + wh);
+        glass.addColorStop(0, '#bfe6ff'); glass.addColorStop(0.45, '#7fb8e2'); glass.addColorStop(1, '#3f7aa8');
+        ctx.fillStyle = glass; ctx.fillRect(x, y, ww, wh);
+        ctx.fillStyle = 'rgba(255,255,255,0.34)'; ctx.beginPath();
         ctx.moveTo(x, y + wh); ctx.lineTo(x + ww * 0.55, y); ctx.lineTo(x + ww * 0.78, y); ctx.lineTo(x, y + wh); ctx.fill();
-        em.fillStyle = rng() < 0.2 ? 'rgba(60,90,130,0.35)' : '#030507'; em.fillRect(x, y, ww, wh);
+        ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(x + ww * 0.48, y, 2, wh); ctx.fillRect(x, y + wh * 0.48, ww, 2);
+        em.fillStyle = '#0a1622'; em.fillRect(x, y, ww, wh);
       }
       // AC unit below some windows
       if (rng() < 0.18) {
@@ -97,17 +106,17 @@ function facadeMaterial(cols, rows, style) {
       }
     }
   }
-  // grime streaks
-  for (let i = 0; i < 12; i++) {
+  // soft weather streaks
+  for (let i = 0; i < 10; i++) {
     const sx = rng() * cw, sy = rng() * ch * 0.4, sh = ch * (0.15 + rng() * 0.35);
     const grd = ctx.createLinearGradient(0, sy, 0, sy + sh);
-    grd.addColorStop(0, 'rgba(0,0,0,0.24)'); grd.addColorStop(1, 'rgba(0,0,0,0)');
+    grd.addColorStop(0, 'rgba(40,50,60,0.16)'); grd.addColorStop(1, 'rgba(40,50,60,0)');
     ctx.fillStyle = grd; ctx.fillRect(sx, sy, 2 + rng() * 5, sh);
   }
   const map = canvasTexture(c), emap = canvasTexture(e);
   mat = new THREE.MeshStandardMaterial({
-    map, emissiveMap: emap, emissive: 0xffffff, emissiveIntensity: 0.85,
-    roughness: 0.86, metalness: 0.06,
+    map, emissiveMap: emap, emissive: 0xffffff, emissiveIntensity: 0.2,
+    roughness: 0.72, metalness: 0.12,
   });
   facCache.set(key, mat);
   return mat;
@@ -118,7 +127,7 @@ function signMaterial(text, opts = {}) {
   let mat = signCache.get(key);
   if (mat) return mat;
   const c = makeCanvas(768, 192), ctx = c.getContext('2d');
-  const bg = opts.bg || '#0c1218', fg = opts.fg || '#f1ead9', accent = opts.accent || '#f2b705';
+  const bg = opts.bg || '#164a86', fg = opts.fg || '#fff7e8', accent = opts.accent || '#ffb43a';
   ctx.fillStyle = bg; ctx.fillRect(0, 0, 768, 192);
   const grd = ctx.createLinearGradient(0, 0, 768, 192);
   grd.addColorStop(0, 'rgba(255,255,255,0.07)'); grd.addColorStop(0.5, 'rgba(255,255,255,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.25)');
@@ -138,8 +147,8 @@ function signMaterial(text, opts = {}) {
   }
   const tex = canvasTexture(c);
   mat = new THREE.MeshStandardMaterial({
-    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.62,
-    roughness: 0.7, metalness: 0.1,
+    map: tex, emissiveMap: tex, emissive: 0xffffff, emissiveIntensity: 0.24,
+    roughness: 0.62, metalness: 0.12,
   });
   signCache.set(key, mat);
   return mat;
@@ -148,40 +157,70 @@ function signMaterial(text, opts = {}) {
 export function buildCity(m) {
   const M = m.M, T = m.texPack.tex;
   const R = seeded(20261216);
+  // Daylight: keep glow sprites as soft accents instead of heavy night halos.
+  const addGlow = (mm, x, y, z, color, scale = 2.5, opacity = 0.45, lod = 0) => addGlowRaw(mm, x, y, z, color, scale, opacity * 0.5, lod);
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const basic = (c) => new THREE.MeshBasicMaterial({ color: c });
   m.citySmoke = [];
 
-  // ---- shared city materials ----
-  const roadMat = std({ map: T.asphalt, color: 0x8a95a3, roughness: 0.72, metalness: 0.14 });
-  const lotMat = std({ map: T.concreteDark, color: 0x91979b, roughness: 0.93 });
-  const mudMat = std({ color: 0x45392b, roughness: 1.0 });
+  // ---- shared city materials (bright daylight palette) ----
+  const roadMat = std({ map: T.asphalt, color: 0xc2ccd8, roughness: 0.68, metalness: 0.12 });
+  const lotMat = std({ map: T.concreteDark, color: 0xd0d5d8, roughness: 0.86 });
+  const mudMat = std({ color: 0x9a7a55, roughness: 0.96 });
   const scorchMat = (() => {
     const c = makeCanvas(256, 256), x = c.getContext('2d');
     const g = x.createRadialGradient(128, 128, 8, 128, 128, 124);
-    g.addColorStop(0, 'rgba(5,5,5,0.92)'); g.addColorStop(0.5, 'rgba(8,7,6,0.6)'); g.addColorStop(1, 'rgba(8,7,6,0)');
+    g.addColorStop(0, 'rgba(38,32,28,0.72)'); g.addColorStop(0.5, 'rgba(52,44,38,0.42)'); g.addColorStop(1, 'rgba(52,44,38,0)');
     x.fillStyle = g; x.fillRect(0, 0, 256, 256);
     return new THREE.MeshBasicMaterial({ map: canvasTexture(c), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   })();
-  const winDark = std({ color: 0x0a1118, roughness: 0.16, metalness: 0.55, emissive: 0x0a1016, emissiveIntensity: 0.5 });
-  const winWarm = basic(0xffc274), winWarmDim = basic(0xc98f4e), winCool = basic(0x9dc9f2), winRed = basic(0xff3a26), winGreen = basic(0x72ffb0);
+  const winDark = std({ color: 0x6fb4e2, roughness: 0.12, metalness: 0.5, emissive: 0x1c3a52, emissiveIntensity: 0.25 });
+  const winWarm = basic(0xffd58a), winWarmDim = basic(0xe8b06a), winCool = basic(0xb8e0ff), winRed = basic(0xff6a52), winGreen = basic(0x8ff2c0);
   const containerMats = [
-    std({ map: T.corrugated, color: 0x8a4130, roughness: 0.62, metalness: 0.4 }),
-    std({ map: T.corrugated, color: 0x33587a, roughness: 0.62, metalness: 0.4 }),
-    std({ map: T.corrugated, color: 0x426650, roughness: 0.62, metalness: 0.4 }),
-    std({ map: T.corrugated, color: 0x99642a, roughness: 0.62, metalness: 0.4 }),
-    std({ map: T.corrugated, color: 0x69727a, roughness: 0.62, metalness: 0.45 }),
-    std({ map: T.corrugated, color: 0x7f765c, roughness: 0.64, metalness: 0.38 }),
+    std({ map: T.corrugated, color: 0xd85a3a, roughness: 0.58, metalness: 0.3 }),
+    std({ map: T.corrugated, color: 0x3f86c8, roughness: 0.58, metalness: 0.3 }),
+    std({ map: T.corrugated, color: 0x4fa878, roughness: 0.58, metalness: 0.3 }),
+    std({ map: T.corrugated, color: 0xf0a030, roughness: 0.58, metalness: 0.3 }),
+    std({ map: T.corrugated, color: 0x9aa8b8, roughness: 0.58, metalness: 0.35 }),
+    std({ map: T.corrugated, color: 0xd8c48a, roughness: 0.6, metalness: 0.28 }),
   ];
-  const containerTop = std({ map: T.corrugated, color: 0x4d555d, roughness: 0.6, metalness: 0.45 });
-  const olive = std({ color: 0x4a5038, roughness: 0.74, metalness: 0.25 });
-  const oliveDark = std({ color: 0x2b3024, roughness: 0.8, metalness: 0.2 });
-  const bronze = std({ color: 0x465043, roughness: 0.5, metalness: 0.55 });
-  const tankWhite = std({ map: T.metal, color: 0xc5c9c6, roughness: 0.52, metalness: 0.35 });
-  const craneMat = std({ color: 0xb58a1c, roughness: 0.65, metalness: 0.35 });
-  const stallMats = [std({ color: 0x1d4266, roughness: 0.9 }), std({ color: 0x7a2e22, roughness: 0.9 }), std({ color: 0x6b5a3a, roughness: 0.9 })];
-  const flameMat = basic(0xff7a22), flameCore = basic(0xffd06a);
+  const containerTop = std({ map: T.corrugated, color: 0x7f8b98, roughness: 0.56, metalness: 0.35 });
+  const olive = std({ color: 0x7f9058, roughness: 0.7, metalness: 0.2 });
+  const oliveDark = std({ color: 0x4f5c3a, roughness: 0.76, metalness: 0.18 });
+  const bronze = std({ color: 0xb08a4a, roughness: 0.42, metalness: 0.55 });
+  const tankWhite = std({ map: T.metal, color: 0xf2f4f0, roughness: 0.48, metalness: 0.3 });
+  const craneMat = std({ color: 0xffc23a, roughness: 0.58, metalness: 0.3 });
+  const stallMats = [std({ color: 0x2f7fd0, roughness: 0.82 }), std({ color: 0xe85a3a, roughness: 0.82 }), std({ color: 0xf2b63a, roughness: 0.82 })];
+  const flameMat = basic(0xff8a2a), flameCore = basic(0xffe08a);
+  const treeLeafMats = [
+    std({ color: 0x4fb85a, roughness: 0.82, metalness: 0.02 }),
+    std({ color: 0x6fd06a, roughness: 0.82, metalness: 0.02 }),
+    std({ color: 0x3fa878, roughness: 0.82, metalness: 0.02 }),
+    std({ color: 0x9ad85a, roughness: 0.82, metalness: 0.02 }),
+  ];
+  const treeTrunkMat = std({ color: 0x8a5a3a, roughness: 0.9, metalness: 0.02 });
+  const planterMat = std({ color: 0xf2e6d0, roughness: 0.78, metalness: 0.05 });
+  const soilMat = std({ color: 0x6a4a34, roughness: 0.96, metalness: 0.0 });
+  const awningMats = [
+    std({ color: 0xff7a3a, roughness: 0.72, metalness: 0.05 }),
+    std({ color: 0x2f8fe8, roughness: 0.72, metalness: 0.05 }),
+    std({ color: 0xffd04a, roughness: 0.72, metalness: 0.05 }),
+    std({ color: 0x3fc8a8, roughness: 0.72, metalness: 0.05 }),
+    std({ color: 0xf25a6a, roughness: 0.72, metalness: 0.05 }),
+  ];
+  const roofUnitMat = std({ color: 0xc8d2da, roughness: 0.62, metalness: 0.3 });
+  const roofDarkMat = std({ color: 0x6f7f8f, roughness: 0.66, metalness: 0.3 });
+  const solarMat = std({ color: 0x2f5fa8, roughness: 0.22, metalness: 0.55, emissive: 0x102a4a, emissiveIntensity: 0.25 });
+  const busGlass = std({ color: 0x8fd4ff, roughness: 0.16, metalness: 0.38, emissive: 0x1a4a6a, emissiveIntensity: 0.28 });
+  const bannerMats = [
+    std({ color: 0xff7a3a, roughness: 0.78, metalness: 0.04 }),
+    std({ color: 0x2f8fe8, roughness: 0.78, metalness: 0.04 }),
+    std({ color: 0xffd04a, roughness: 0.78, metalness: 0.04 }),
+    std({ color: 0x3fc8a8, roughness: 0.78, metalness: 0.04 }),
+    std({ color: 0xf25a6a, roughness: 0.78, metalness: 0.04 }),
+  ];
+  const bannerTrimMat = std({ color: 0xfff1d0, roughness: 0.6, metalness: 0.12 });
 
   // ---- helpers ----
   const addSign = (text, x, y, z, w, ry = 0, opts = {}) => {
@@ -189,7 +228,167 @@ export function buildCity(m) {
     const h = opts.h || w / 4;
     return m.plane(w, h, mat, x, y, z, { ry, lod: opts.lod !== undefined ? opts.lod : 0, renderOrder: 2 });
   };
-  const addGlowSign = (x, y, z, color, scale = 5, opacity = 0.22, lod = 1) => addGlow(m, x, y, z, color, scale, opacity, lod);
+  // Daylight keeps only a soft hint of the old night glow sprites.
+  const addGlowSign = (x, y, z, color, scale = 5, opacity = 0.22, lod = 1) => addGlow(m, x, y, z, color, scale, opacity * 0.8, lod);
+
+  // ---- Daylight city dressing: stylized trees, planters, awnings and rooftop details ----
+  const addTree = (x, z, s = 1, variant = 0) => {
+    const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.y = R() * Math.PI * 2; m.root.add(g);
+    const leaf = treeLeafMats[variant % treeLeafMats.length];
+    const leaf2 = treeLeafMats[(variant + 1) % treeLeafMats.length];
+    m.cyl(0.15 * s, 0.24 * s, 2.3 * s, 8, treeTrunkMat, 0, 1.15 * s, 0, { parent: g, cast: true, lod: 0 });
+    m.cyl(0.07 * s, 0.1 * s, 1.25 * s, 6, treeTrunkMat, 0.36 * s, 2.2 * s, 0.08 * s, { parent: g, rz: -0.55, cast: true, lod: 0 });
+    m.cyl(0.07 * s, 0.1 * s, 1.15 * s, 6, treeTrunkMat, -0.32 * s, 2.15 * s, -0.12 * s, { parent: g, rz: 0.6, cast: true, lod: 0 });
+    m.sphere(1.2 * s, leaf, 0, 3.45 * s, 0, { parent: g, cast: true, lod: 0, sx: 1.15, sy: 0.92, sz: 1.08, ws: 10, hs: 7 });
+    m.sphere(0.88 * s, leaf2, 0.85 * s, 3.05 * s, 0.25 * s, { parent: g, cast: true, lod: 0, sx: 1.05, sy: 0.9, sz: 1.0, ws: 9, hs: 6 });
+    m.sphere(0.82 * s, leaf, -0.78 * s, 3.12 * s, -0.3 * s, { parent: g, cast: true, lod: 0, sx: 1.0, sy: 0.9, sz: 1.05, ws: 9, hs: 6 });
+    m.sphere(0.72 * s, leaf2, 0.12 * s, 4.12 * s, -0.2 * s, { parent: g, cast: true, lod: 0, sx: 1.0, sy: 0.88, sz: 1.0, ws: 9, hs: 6 });
+    m.sphere(0.66 * s, leaf, -0.2 * s, 2.95 * s, 0.82 * s, { parent: g, cast: true, lod: 0, sx: 1.0, sy: 0.9, sz: 1.0, ws: 9, hs: 6 });
+    return g;
+  };
+
+  const addPlanter = (x, z, w = 2.4, d = 1.1, ry = 0, withTree = true, variant = 0) => {
+    const g = new THREE.Group(); g.position.set(x, 0.05, z); g.rotation.y = ry; m.root.add(g);
+    m.box(w, 0.62, d, planterMat, 0, 0.31, 0, { parent: g, cast: true, receive: true, lod: 0 });
+    m.box(w + 0.12, 0.12, d + 0.12, roofDarkMat, 0, 0.64, 0, { parent: g, cast: true, lod: 0 });
+    m.box(w - 0.28, 0.08, d - 0.28, soilMat, 0, 0.68, 0, { parent: g, lod: 0 });
+    const leaf = treeLeafMats[(variant + 2) % treeLeafMats.length];
+    for (let i = 0; i < 5; i++) {
+      const fx = (i / 4 - 0.5) * (w - 0.6), fz = (i % 2 ? 0.18 : -0.18) * d;
+      m.sphere(0.2 + (i % 2) * 0.05, i % 3 === 0 ? awningMats[2] : leaf, fx, 0.86, fz, { parent: g, cast: true, lod: 0, sx: 1.0, sy: 0.8, sz: 1.0, ws: 7, hs: 5 });
+    }
+    if (withTree) {
+      const t = addTree(0, 0, 0.82, variant);
+      g.add(t); t.position.set(0, 0.66, 0);
+    }
+    return g;
+  };
+
+  const addAwning = (x, y, z, w, d, ry = 0, matIdx = 0) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; m.root.add(g);
+    const a = awningMats[matIdx % awningMats.length], b = awningMats[(matIdx + 2) % awningMats.length];
+    const n = Math.max(3, Math.round(w / 0.55));
+    for (let i = 0; i < n; i++) {
+      const sw = w / n, sx = -w / 2 + sw * (i + 0.5);
+      m.box(sw + 0.01, 0.09, d, i % 2 ? b : a, sx, 0, 0, { parent: g, rx: -0.18, cast: true, lod: 0 });
+      m.box(sw + 0.01, 0.26, 0.07, i % 2 ? b : a, sx, -0.2, d * 0.48, { parent: g, cast: true, lod: 0 });
+    }
+    m.box(w + 0.08, 0.1, 0.1, roofDarkMat, 0, 0.08, -d * 0.48, { parent: g, cast: true, lod: 0 });
+    return g;
+  };
+
+  // Vertical civic banner mounted on a facade. Local +Z is the outward face.
+  const addBanner = (x, y, z, ry = 0, matIdx = 0, w = 0.92, h = 2.25) => {
+    const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; m.root.add(g);
+    const mat = bannerMats[matIdx % bannerMats.length];
+    m.plane(w, h, mat, 0, 0, 0.035, { parent: g, lod: 1, renderOrder: 2 });
+    m.box(w + 0.1, 0.075, 0.06, bannerTrimMat, 0, h / 2 + 0.035, 0.02, { parent: g, lod: 1 });
+    m.box(w + 0.1, 0.075, 0.06, bannerTrimMat, 0, -h / 2 - 0.035, 0.02, { parent: g, lod: 1 });
+    m.box(w * 0.16, h * 0.86, 0.025, bannerTrimMat, -w * 0.28, 0, 0.052, { parent: g, lod: 2 });
+    m.box(w * 0.16, h * 0.86, 0.025, bannerTrimMat, w * 0.28, 0, 0.052, { parent: g, lod: 2 });
+    m.sphere(0.075, bannerTrimMat, 0, h / 2 + 0.12, 0.02, { parent: g, lod: 2 });
+    return g;
+  };
+
+  // Keep added street furniture clear of pickups, vehicle spawns and existing colliders.
+  const clearOfPoints = (x, z, r = 1.2) => {
+    for (const p of (m.pickupSpawns || [])) if (Math.hypot(p.x - x, p.z - z) < r + 1.2) return false;
+    for (const v of VEHICLE_SPAWNS) if (Math.hypot(v.x - x, v.z - z) < r + 2.4) return false;
+    return true;
+  };
+  const placeBench = (x, z, ry = 0, len = 2.3) => {
+    if (m.isBlocked(x, z, 1.45) || !clearOfPoints(x, z, 1.3)) return false;
+    addBench(m, x, z, ry, len);
+    return true;
+  };
+  const placeDumpster = (x, z, ry = 0, opts = {}) => {
+    if (m.isBlocked(x, z, 1.55) || !clearOfPoints(x, z, 1.4)) return false;
+    addDumpster(m, x, z, ry, opts);
+    return true;
+  };
+  const placeFlowerPlanter = (x, z, w = 2.0, d = 1.0, ry = 0, variant = 0) => {
+    if (m.isBlocked(x, z, 1.0) || !clearOfPoints(x, z, 1.0)) return false;
+    addPlanter(x, z, w, d, ry, false, variant);
+    return true;
+  };
+
+  // Colorful sidewalk cafe set: round table, two chairs and a striped octagonal umbrella.
+  const addCafeSet = (x, z, matIdx = 0, ry = 0) => {
+    const g = new THREE.Group(); g.position.set(x, 0.06, z); g.rotation.y = ry; m.root.add(g);
+    const a = awningMats[matIdx % awningMats.length], b = bannerTrimMat;
+    const metal = std({ color: 0xe8eef2, roughness: 0.35, metalness: 0.65 });
+    // Table and base
+    m.cyl(0.56, 0.56, 0.07, 14, planterMat, 0, 0.76, 0, { parent: g, cast: true, lod: 1 });
+    m.cyl(0.62, 0.62, 0.035, 14, awningMats[(matIdx + 2) % awningMats.length], 0, 0.725, 0, { parent: g, lod: 1 });
+    m.cyl(0.055, 0.07, 0.72, 8, metal, 0, 0.38, 0, { parent: g, cast: true, lod: 1 });
+    m.cyl(0.3, 0.34, 0.06, 10, metal, 0, 0.03, 0, { parent: g, lod: 1 });
+    // Umbrella pole, finial and alternating wedge panels
+    m.cyl(0.045, 0.055, 2.55, 8, metal, 0, 1.3, 0, { parent: g, cast: true, lod: 1 });
+    for (let i = 0; i < 8; i++) {
+      const wg = new THREE.Group(); wg.rotation.y = (i / 8) * Math.PI * 2; g.add(wg);
+      m.box(0.6, 0.045, 1.18, i % 2 ? b : a, 0, 2.34, 0.56, { parent: wg, rx: 0.36, cast: true, lod: 1 });
+      // scalloped valance drop
+      m.box(0.6, 0.16, 0.035, i % 2 ? a : b, 0, 2.07, 1.14, { parent: wg, lod: 2 });
+    }
+    m.sphere(0.085, awningMats[(matIdx + 2) % awningMats.length], 0, 2.72, 0, { parent: g, cast: true, lod: 1, ws: 8, hs: 6 });
+    // Two simple chairs opposite each other
+    for (const side of [-1, 1]) {
+      const cg = new THREE.Group(); cg.position.set(0, 0, side * 0.95); cg.rotation.y = side > 0 ? 0 : Math.PI; g.add(cg);
+      m.box(0.48, 0.07, 0.46, planterMat, 0, 0.46, 0, { parent: cg, cast: true, lod: 1 });
+      m.box(0.48, 0.48, 0.07, planterMat, 0, 0.72, -0.22, { parent: cg, cast: true, lod: 1 });
+      for (const lx of [-0.2, 0.2]) for (const lz of [-0.19, 0.19]) m.box(0.055, 0.46, 0.055, metal, lx, 0.23, lz, { parent: cg, lod: 2 });
+    }
+    return g;
+  };
+  const placeCafeSet = (x, z, matIdx = 0, ry = 0) => {
+    if (m.isBlocked(x, z, 1.55) || !clearOfPoints(x, z, 1.55)) return false;
+    addCafeSet(x, z, matIdx, ry);
+    return true;
+  };
+
+  const addRoofDressing = (o) => {
+    const { x1, x2, z1, z2, h } = o;
+    const w = x2 - x1, d = z2 - z1;
+    if (w < 7 || d < 7) return;
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    const y0 = h + 0.22;
+    // AC / ventilation units
+    const acCount = w * d > 150 ? 3 : 2;
+    for (let i = 0; i < acCount; i++) {
+      const ax = x1 + 1.6 + R() * Math.max(0.5, w - 3.2);
+      const az = z1 + 1.5 + R() * Math.max(0.5, d - 3.0);
+      const aw = 1.1 + R() * 0.5, ah = 0.75 + R() * 0.3, ad = 0.9 + R() * 0.4;
+      m.box(aw, ah, ad, roofUnitMat, ax, y0 + ah / 2, az, { cast: true, receive: true, lod: 1 });
+      m.box(aw * 0.72, 0.06, ad * 0.72, roofDarkMat, ax, y0 + ah + 0.03, az, { lod: 1 });
+      m.cyl(0.26, 0.26, 0.08, 10, roofDarkMat, ax, y0 + ah + 0.08, az, { lod: 1 });
+    }
+    // solar panels on some roofs
+    if (R() < 0.55 && w > 10 && d > 9) {
+      const px = x1 + 2.0 + R() * Math.max(0.5, w - 7.5), pz = z1 + 2.0 + R() * Math.max(0.5, d - 6.0);
+      for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+        m.box(1.55, 0.07, 1.0, solarMat, px + c * 1.72, y0 + 0.45, pz + r * 1.2, { rx: -0.32, cast: true, lod: 1 });
+        m.box(1.62, 0.05, 0.08, roofUnitMat, px + c * 1.72, y0 + 0.28, pz + r * 1.2 - 0.42, { lod: 2 });
+      }
+    }
+    // water tank on larger roofs
+    if (w > 13 && d > 10 && R() < 0.65) {
+      const tx = x2 - 2.4, tz = z2 - 2.4;
+      for (const [lx, lz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) m.box(0.12, 1.1, 0.12, roofDarkMat, tx + lx, y0 + 0.55, tz + lz, { cast: true, lod: 1 });
+      m.cyl(0.9, 0.9, 1.7, 12, roofUnitMat, tx, y0 + 1.95, tz, { cast: true, lod: 1 });
+      m.cyl(0.98, 0.98, 0.12, 12, roofDarkMat, tx, y0 + 2.82, tz, { lod: 1 });
+      m.cyl(0.1, 0.98, 0.5, 12, roofUnitMat, tx, y0 + 3.1, tz, { lod: 1 });
+    }
+    // roof access hatch + vent pipe
+    m.box(1.0, 0.55, 1.0, roofDarkMat, cx + (R() - 0.5) * Math.max(0.5, w - 4), y0 + 0.275, cz + (R() - 0.5) * Math.max(0.5, d - 4), { cast: true, lod: 1 });
+    m.cyl(0.1, 0.12, 1.2, 8, roofUnitMat, x1 + 1.2, y0 + 0.6, z2 - 1.2, { cast: true, lod: 1 });
+    // roof-edge planter boxes
+    if (R() < 0.5) {
+      const leaf = treeLeafMats[Math.floor(R() * treeLeafMats.length)];
+      const px = x1 + 1.4 + R() * Math.max(0.5, w - 4.0);
+      m.box(1.8, 0.4, 0.55, planterMat, px, y0 + 0.2, z1 + 0.55, { cast: true, lod: 1 });
+      for (let i = 0; i < 3; i++) m.sphere(0.28, leaf, px - 0.55 + i * 0.55, y0 + 0.58, z1 + 0.55, { sx: 1.0, sy: 0.8, sz: 1.0, ws: 7, hs: 5, cast: true, lod: 1 });
+    }
+  };
 
   const addSmokeColumn = (x, y, z, opts = {}) => {
     const count = opts.count || 5, color = opts.color || 0x7b828a;
@@ -239,6 +438,7 @@ export function buildCity(m) {
     m.box(0.3, 0.2, z2 - z1 + 0.42, roofMat, x1, h + 0.3, (z1 + z2) / 2, { lod: 1 });
     m.box(0.3, 0.2, z2 - z1 + 0.42, roofMat, x2, h + 0.3, (z1 + z2) / 2, { lod: 1 });
     if (o.zoneName) m.indoorZones.push({ name: o.zoneName, x1, x2, z1, z2 });
+    addRoofDressing(o);
     // interior ceiling tubes + soft fake light
     if (o.lights !== false) {
       const step = Math.max(4.5, Math.min(x2 - x1, z2 - z1) * 0.65);
@@ -283,11 +483,11 @@ export function buildCity(m) {
     if (opts.collide !== false) m.addAABB(x - w / 2, x + w / 2, z - d / 2, z + d / 2, h, { tag: 'building' });
     if (opts.cap !== false) m.box(w + 0.4, 0.34, d + 0.4, roof, x, h + 0.12, z, { lod: 1 });
     if (opts.roofBox !== false) {
-      m.box(w * 0.24, 1.15, d * 0.34, M.metalBlack, x - w * 0.18, h + 0.75, z - d * 0.1, { lod: 1 });
-      m.box(w * 0.14, 0.65, d * 0.2, M.metalBlack, x + w * 0.22, h + 0.5, z + d * 0.12, { lod: 2 });
+      m.box(w * 0.24, 1.15, d * 0.34, roofUnitMat, x - w * 0.18, h + 0.75, z - d * 0.1, { lod: 1 });
+      m.box(w * 0.14, 0.65, d * 0.2, roofDarkMat, x + w * 0.22, h + 0.5, z + d * 0.12, { lod: 2 });
     }
     if (opts.antenna) {
-      m.cyl(0.05, 0.07, 4.8, 6, M.metalBlack, x + w * 0.3, h + 2.6, z, { lod: 1 });
+      m.cyl(0.05, 0.07, 4.8, 6, roofDarkMat, x + w * 0.3, h + 2.6, z, { lod: 1 });
       addGlow(m, x + w * 0.3, h + 5.05, z, 0xff2a18, 0.9, 0.4, 2);
     }
     return mesh;
@@ -349,13 +549,18 @@ export function buildCity(m) {
     m.box(2.95, 1.2, 9.4, colorMat, 0, 1.0, 0, { ...P, tile: 2.2 });
     m.box(2.85, 1.55, 9.0, colorMat, 0, 2.3, 0, { ...P, tile: 2.2 });
     m.box(2.9, 0.14, 9.35, M.metalWhite, 0, 3.12, 0, { ...P, lod: 1 });
-    m.box(2.6, 0.34, 3.4, M.metalBlack, 0, 3.34, 1.2, { ...P, lod: 1 });
+    m.box(2.6, 0.34, 3.4, roofUnitMat, 0, 3.34, 1.2, { ...P, lod: 1 });
+    // bright side stripe + roof AC pod for a readable stylized city bus
+    m.box(0.05, 0.34, 8.8, awningMats[2], -1.49, 1.42, 0, { parent: g, lod: 1 });
+    m.box(0.05, 0.34, 8.8, awningMats[2], 1.49, 1.42, 0, { parent: g, lod: 1 });
+    m.box(1.5, 0.28, 2.2, roofDarkMat, 0, 3.38, -2.2, { ...P, lod: 1 });
     for (const sx of [-1.47, 1.47]) {
-      for (let i = -3; i <= 3; i++) m.box(0.04, 0.82, 0.95, M.glassDark, sx, 2.32, i * 1.18, { parent: g, lod: 1 });
+      for (let i = -3; i <= 3; i++) m.box(0.04, 0.82, 0.95, busGlass, sx, 2.32, i * 1.18, { parent: g, lod: 1 });
       m.box(0.07, 0.92, 8.6, M.metalBlack, sx * 1.01, 1.58, 0, { parent: g, lod: 1 });
     }
-    m.box(2.5, 0.95, 0.05, M.glassDark, 0, 2.32, -4.52, { ...P, lod: 1 });
-    m.box(2.5, 0.95, 0.05, M.glassDark, 0, 2.32, 4.52, { ...P, lod: 1 });
+    m.box(2.5, 0.95, 0.05, busGlass, 0, 2.32, -4.52, { ...P, lod: 1 });
+    m.box(2.5, 0.95, 0.05, busGlass, 0, 2.32, 4.52, { ...P, lod: 1 });
+    m.box(1.6, 0.3, 0.06, M.emitWarm, 0, 2.92, -4.56, { ...P, lod: 1 });
     for (const sx of [-1.25, 1.25]) for (const wz of [-3.0, 2.7]) {
       m.cyl(0.52, 0.52, 0.3, 12, M.rubber, sx, 0.52, wz, { parent: g, rz: Math.PI / 2 });
       m.cyl(0.26, 0.26, 0.32, 10, M.metal, sx * 1.03, 0.52, wz, { parent: g, rz: Math.PI / 2, lod: 1 });
@@ -467,17 +672,17 @@ export function buildCity(m) {
     const marks = [];
     const vCx = [-85.5, -32.5, 32.5, 85.5], hCz = [-74.5, -27.5, 27.5, 74.5];
     for (const zc of hCz) for (let x = -120; x <= 120; x += 6.4) {
-      if (vCx.some((c) => Math.abs(x - c) < 5.6)) continue;
+      if (vCx.some((c) => Math.abs(x - c) < 8.8)) continue;
       if (Math.abs(x) > 88 && Math.abs(x) < 93) continue;
       marks.push({ x, z: zc, ry: 0, len: 2.7, w: 0.17 });
     }
     for (const xc of vCx) for (let z = -120; z <= 120; z += 6.4) {
-      if (hCz.some((c) => Math.abs(z - c) < 5.6)) continue;
+      if (hCz.some((c) => Math.abs(z - c) < 8.8)) continue;
       if (Math.abs(z) > 77 && Math.abs(z) < 82) continue;
       marks.push({ x: xc, z, ry: Math.PI / 2, len: 2.7, w: 0.17 });
     }
     const geo = new THREE.BoxGeometry(1, 0.012, 1);
-    const mat = std({ color: 0xb9b397, roughness: 0.85, metalness: 0.05 });
+    const mat = std({ color: 0xfff0b8, roughness: 0.78, metalness: 0.04 });
     const inst = new THREE.InstancedMesh(geo, mat, marks.length);
     const dummy = new THREE.Object3D();
     marks.forEach((mk, i) => {
@@ -485,16 +690,16 @@ export function buildCity(m) {
       dummy.updateMatrix(); inst.setMatrixAt(i, dummy.matrix);
     });
     inst.instanceMatrix.needsUpdate = true; m.structRoot.add(inst);
-    // crosswalks at the four junctions around the precinct
+    // crosswalks at every avenue junction (core plus outer districts)
     const cw = [];
-    for (const vx of [-32.5, 32.5]) for (const hz of [-27.5, 27.5]) {
+    for (const vx of vCx) for (const hz of hCz) {
       for (const side of [-6.2, 6.2]) {
         for (let k = -2.4; k <= 2.4; k += 1.2) cw.push({ x: vx + side, z: hz + k, ry: 0, len: 2.3, w: 0.55 });
         for (let k = -2.4; k <= 2.4; k += 1.2) cw.push({ x: vx + k, z: hz + side, ry: Math.PI / 2, len: 2.3, w: 0.55 });
       }
     }
     const cgeo = new THREE.BoxGeometry(1, 0.012, 1);
-    const cmat = std({ color: 0xccc9b8, roughness: 0.85, metalness: 0.05 });
+    const cmat = std({ color: 0xfff8e8, roughness: 0.78, metalness: 0.04 });
     const cinst = new THREE.InstancedMesh(cgeo, cmat, cw.length);
     cw.forEach((mk, i) => {
       dummy.position.set(mk.x, 0.027, mk.z); dummy.rotation.set(0, mk.ry, 0); dummy.scale.set(mk.len, 1, mk.w);
@@ -541,7 +746,7 @@ export function buildCity(m) {
   // market stalls + cover
   addStall(-23.6, 51.4, -Math.PI / 2 + 0.03, 0);
   addStall(-23.6, 57.0, -Math.PI / 2 - 0.02, 1);
-  addBus(21.4, 54.8, 0.06, std({ color: 0x6f5a2c, roughness: 0.8, metalness: 0.2 }));
+  addBus(21.4, 54.8, 0.06, std({ color: 0xf2b63a, roughness: 0.7, metalness: 0.2 }));
   addBarrier(m, -10.0, 38.6, 0.05); addBarrier(m, 10.2, 38.9, -0.08);
   addBarrier(m, 6.4, 61.2, 1.55); addBarrier(m, -10.8, 61.8, 1.5);
   addBarrier(m, 13.6, 55.4, 0.04);
@@ -879,7 +1084,7 @@ export function buildCity(m) {
     addGlow(m, sx, 1.6, sz, 0xffc27a, 3.2, 0.22, 1);
   }
   // plaza cover & wrecks
-  addBus(-22.6, -47.5, Math.PI / 2 + 0.04, std({ color: 0x3b4f5c, roughness: 0.8, metalness: 0.22 }));
+  addBus(-22.6, -47.5, Math.PI / 2 + 0.04, std({ color: 0x3f86c8, roughness: 0.7, metalness: 0.22 }));
   addCar(m, { x: 20.8, z: -37.4, ry: 0.12, mat: M.plasticBlue, wrecked: true, tilt: 0.04 });
   addCar(m, { x: -20.6, z: -37.6, ry: -0.1, mat: M.metalPainted, headlightsOff: true });
   addBarrier(m, -6.4, -42.6, 0.05); addBarrier(m, 6.4, -42.3, -0.05);
@@ -943,10 +1148,144 @@ export function buildCity(m) {
     addLampPost(m, 124.8, a, Math.PI, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
     addLampPost(m, -124.8, a, 0, { lit: true, lod: 1, height: 6.0, glowColor: 0xffb46a });
   }
-  addGlow(m, 0, 34, 150, 0x233b5c, 110, 0.13, 2);
-  addGlow(m, 0, 32, -150, 0x1f2e4a, 110, 0.12, 2);
-  addGlow(m, 150, 30, 0, 0x20324e, 100, 0.12, 2);
-  addGlow(m, -150, 30, 0, 0x1e2c46, 100, 0.11, 2);
+  addGlow(m, 0, 34, 150, 0x9fd8ff, 90, 0.07, 2);
+  addGlow(m, 0, 32, -150, 0x9fd8ff, 90, 0.07, 2);
+  addGlow(m, 150, 30, 0, 0x9fd8ff, 84, 0.07, 2);
+  addGlow(m, -150, 30, 0, 0x9fd8ff, 84, 0.07, 2);
+
+  // ---- 11b. Daylight street dressing: awnings, plaza trees and sidewalk planters ----
+  // Storefront awnings over the enterable building doors.
+  addAwning(-13.35, 3.35, 40.2, 3.8, 1.25, Math.PI / 2, 0);   // Calder Market east door
+  addAwning(-20.8, 3.3, 46.65, 3.8, 1.25, 0, 1);              // Calder Market south door
+  addAwning(13.55, 3.15, 38.8, 3.6, 1.2, -Math.PI / 2, 3);    // Pharmacy west door
+  addAwning(21.2, 3.15, 44.65, 3.6, 1.2, 0, 3);               // Pharmacy south door
+  addAwning(-67.35, 3.55, -41.5, 3.8, 1.25, Math.PI / 2, 2);  // Old Crown east door
+  addAwning(-50.65, 3.1, -41.5, 3.8, 1.25, -Math.PI / 2, 4);  // Arcade west door
+  addAwning(-19.5, 3.7, -57.85, 4.2, 1.35, 0, 2);             // Hotel Calder south door
+  addAwning(19.6, 3.5, -59.35, 4.0, 1.3, 0, 4);               // Calder Theatre south door
+  addAwning(67.55, 3.1, -37.2, 3.6, 1.2, -Math.PI / 2, 1);    // Depot Office west door
+  addAwning(-47.0, 2.85, 41.05, 3.6, 1.2, 0, 0);              // Pier 13 Freight south door
+  addAwning(46.7, 2.8, 40.85, 3.4, 1.15, 0, 2);               // Site Office south door
+  addAwning(66.0, 3.0, -59.55, 3.6, 1.2, 0, 3);               // Fuel Kiosk south door
+  addAwning(-72.4, 4.2, -52.35, 5.2, 1.5, 0, 1);              // Calder Works south door
+  addAwning(-63.4, 4.05, -52.35, 4.6, 1.45, 0, 4);            // Calder Works second door
+
+  // Plaza trees and planters (non-colliding decor, clear of doors and spawn points).
+  addPlanter(-25.2, 35.2, 2.2, 1.0, 0, true, 0);
+  addPlanter(25.2, 35.2, 2.2, 1.0, 0, true, 1);
+  addPlanter(-25.2, 67.2, 2.2, 1.0, 0, true, 2);
+  addPlanter(25.2, 67.2, 2.2, 1.0, 0, true, 3);
+  addTree(11.8, 36.2, 0.95, 1);
+  addTree(-12.2, 64.5, 0.95, 2);
+  addTree(9.8, 58.0, 0.9, 0);
+  addPlanter(-77.8, 34.8, 2.0, 1.0, 0, true, 1);
+  addTree(-39.2, 36.2, 0.9, 2);
+  addTree(-64.5, 65.8, 0.9, 0);
+  addPlanter(40.2, 66.8, 2.0, 1.0, 0, true, 3);
+  addTree(40.2, 43.0, 0.9, 1);
+  addPlanter(-66.2, -33.6, 2.0, 1.0, 0, true, 0);
+  addTree(-52.2, -33.4, 0.9, 2);
+  addTree(-66.0, -49.0, 0.9, 3);
+  addPlanter(39.4, -49.0, 2.0, 1.0, 0, true, 1);
+  addTree(66.8, -33.2, 0.9, 0);
+  addTree(42.0, -33.0, 0.9, 2);
+  addTree(-40.2, -53.2, 0.9, 3);
+  addPlanter(-78.2, -52.2, 2.0, 1.0, 0, true, 0);
+  addTree(40.2, -53.2, 0.9, 1);
+  addPlanter(77.0, -53.0, 2.0, 1.0, 0, true, 2);
+  addPlanter(-25.8, -34.2, 2.0, 1.0, 0, true, 0);
+  addPlanter(25.8, -34.2, 2.0, 1.0, 0, true, 1);
+  addTree(-25.8, -56.2, 0.95, 2);
+  addTree(25.8, -56.2, 0.95, 3);
+  addTree(-8.8, -66.8, 0.9, 0);
+  addTree(8.8, -66.8, 0.9, 1);
+  // Ring-road sidewalk trees.
+  for (const [tx, tz, tv] of [
+    [120.5, 50, 0], [120.5, -50, 1], [-120.5, 50, 2], [-120.5, -50, 3],
+    [50, 120.5, 1], [-50, 120.5, 0], [50, -120.5, 2], [-50, -120.5, 3],
+    [120.5, 20, 2], [120.5, -20, 0], [-120.5, 20, 1], [-120.5, -20, 3],
+    [20, 120.5, 2], [-20, 120.5, 1], [20, -120.5, 0], [-20, -120.5, 3],
+    [120.5, 85, 0], [120.5, -85, 2], [-120.5, 85, 1], [-120.5, -85, 3],
+    [85, 120.5, 3], [-85, 120.5, 0], [85, -120.5, 1], [-85, -120.5, 2],
+  ]) addTree(tx, tz, 0.95, tv);
+
+  // ---- 11c. Civic banners, benches, flower planters and alley dumpsters ----
+  // Banners sit on storefront walls beside the doors and awnings (non-colliding).
+  addBanner(-13.9, 3.55, 37.0, Math.PI / 2, 0);
+  addBanner(-13.9, 3.55, 43.4, Math.PI / 2, 1);
+  addBanner(14.1, 3.35, 41.6, -Math.PI / 2, 3);
+  addBanner(14.1, 3.35, 36.2, -Math.PI / 2, 2);
+  addBanner(-67.9, 3.75, -44.2, Math.PI / 2, 2);
+  addBanner(-67.9, 3.75, -38.8, Math.PI / 2, 4);
+  addBanner(-50.1, 3.3, -44.2, -Math.PI / 2, 1);
+  addBanner(-50.1, 3.3, -38.8, -Math.PI / 2, 0);
+  addBanner(-22.2, 3.9, -58.42, 0, 2);
+  addBanner(-16.8, 3.9, -58.42, 0, 1);
+  addBanner(16.2, 3.75, -59.92, 0, 4);
+  addBanner(23.0, 3.75, -59.92, 0, 3);
+  addBanner(68.12, 3.5, -40.2, -Math.PI / 2, 0);
+  addBanner(68.12, 3.5, -34.2, -Math.PI / 2, 1);
+  addBanner(-49.4, 3.0, 40.48, 0, 2);
+  addBanner(-44.6, 3.0, 40.48, 0, 3);
+  addBanner(48.8, 2.95, 40.28, 0, 0);
+  addBanner(44.6, 2.95, 40.28, 0, 4);
+  addBanner(63.2, 3.15, -60.12, 0, 2);
+  addBanner(68.8, 3.15, -60.12, 0, 1);
+  addBanner(-76.0, 4.4, -52.92, 0, 0);
+  addBanner(-59.0, 4.4, -52.92, 0, 3);
+
+  // Benches and dumpsters are placed only where they stay clear of pickups, spawns and existing colliders.
+  placeBench(-11.2, 47.2, Math.PI / 2, 2.2);
+  placeBench(11.4, 47.4, -Math.PI / 2, 2.2);
+  placeBench(-1.2, -53.2, 0, 2.4);
+  placeBench(8.4, -53.2, 0, 2.4);
+  placeBench(-1.2, -59.2, Math.PI, 2.4);
+  placeBench(8.4, -59.2, Math.PI, 2.4);
+  placeBench(-66.2, -43.4, Math.PI / 2, 2.2);
+  placeBench(-52.0, -43.4, -Math.PI / 2, 2.2);
+  placeBench(50.2, -42.2, 0, 2.4);
+  placeBench(58.2, -42.2, 0, 2.4);
+  placeBench(-40.2, 42.2, -Math.PI / 2, 2.2);
+  placeBench(53.2, 37.2, Math.PI / 2, 2.2);
+  placeBench(60.2, -62.2, -Math.PI / 2, 2.2);
+  placeBench(-10.4, -59.2, -Math.PI / 2, 2.2);
+  placeBench(11.2, -59.2, Math.PI / 2, 2.2);
+
+  placeDumpster(-26.2, 47.4, 0.08);
+  placeDumpster(26.8, 45.2, -0.1);
+  placeDumpster(-66.8, -49.2, Math.PI / 2);
+  placeDumpster(-51.2, -33.2, 0);
+  placeDumpster(67.2, -42.6, 0);
+  placeDumpster(40.2, -48.2, Math.PI / 2);
+  placeDumpster(79.0, -67.8, 0);
+  placeDumpster(40.2, -67.2, Math.PI / 2);
+  placeDumpster(79.0, 66.2, 0);
+  placeDumpster(40.2, 45.2, Math.PI / 2);
+  placeDumpster(-79.0, 55.2, Math.PI / 2);
+  placeDumpster(-40.2, 50.2, -Math.PI / 2);
+  placeDumpster(-26.8, -68.0, 0);
+  placeDumpster(26.8, -68.0, 0);
+
+  // Flower planters frame the North Square monument and the market plaza (non-colliding).
+  placeFlowerPlanter(-1.6, -56.2, 2.0, 1.0, 0, 0);
+  placeFlowerPlanter(8.8, -56.2, 2.0, 1.0, 0, 1);
+  placeFlowerPlanter(3.6, -51.6, 2.0, 1.0, Math.PI / 2, 2);
+  placeFlowerPlanter(3.6, -60.8, 2.0, 1.0, Math.PI / 2, 3);
+  placeFlowerPlanter(-12.8, 62.8, 2.0, 1.0, 0, 1);
+  placeFlowerPlanter(12.8, 62.8, 2.0, 1.0, 0, 2);
+
+  // Sidewalk cafe corners bring color and life to the south plaza and North Square.
+  placeCafeSet(-19.2, 52.0, 0, 0.35);
+  placeCafeSet(18.8, 56.2, 1, -0.5);
+  placeCafeSet(1.2, 63.4, 3, 0.2);
+  placeCafeSet(-10.2, 40.4, 2, 0.7);
+  placeCafeSet(20.2, 38.8, 4, -0.3);
+  placeCafeSet(-18.2, -41.8, 1, 0.5);
+  placeCafeSet(18.2, -41.0, 0, -0.6);
+  placeCafeSet(-8.2, -45.2, 3, 0.25);
+  placeCafeSet(12.0, -45.8, 2, -0.35);
+  placeCafeSet(-8.0, 78.8, 0, 0.2);
+  placeCafeSet(8.4, 78.8, 4, -0.2);
 
   // ---- 12. Capture beacons (visual markers for the six core zones; outer flags live in chunks) ----
   // Place each beacon on the outer ring of its capture zone, well clear of spawn posts.

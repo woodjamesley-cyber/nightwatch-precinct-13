@@ -169,7 +169,10 @@ export class Input {
       this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear();
       this._captureClick = false;
       if (this.nativeCapture || this._nativeRequested) {
+        // Drop native capture state immediately so a missed release callback cannot
+        // leave the next session stuck in captured mode.
         this._nativeRequested = false;
+        this.nativeCapture = false; this.pointerLocked = false;
         try { this._nativeBridge?.releaseCapture?.(); } catch { /* ignore */ }
       }
     };
@@ -192,6 +195,7 @@ export class Input {
 
     this._onMouseDown = (e) => {
       if (!this.enabled) return;
+      if (this.nativeCapture) return; // native bridge owns buttons while captured
       if (e.target !== this.canvas) return;
       if (!e.sourceCapabilities?.firesTouchEvents) this._noteMouseUse();
       if (e.button === 0 || e.button === 2) {
@@ -211,6 +215,7 @@ export class Input {
       }
     };
     this._onMouseUp = (e) => {
+      if (this.nativeCapture) return; // native bridge owns buttons while captured
       if (e.button === 0 || e.button === 2) {
         this.mouseDown[e.button] = false;
         if (this._captureClick) this._captureClick = false;
@@ -303,6 +308,7 @@ export class Input {
     if (active) { this.touchCapable = true; if (this.settings.controls?.inputMode === 'auto' || this.settings.controls?.inputMode === 'touch') this._setDevice('touch'); }
   }
   addTouchLook(dx, dy) {
+    if (this.settings.controls?.inputMode === 'auto' || this.settings.controls?.inputMode === 'touch') this._setDevice('touch');
     this.lookDX += dx; this.lookDY += dy;
     this.lookSource = 'touch';
   }
@@ -441,7 +447,12 @@ export class Input {
 
   setEnabled(on) {
     this.enabled = !!on;
-    if (!on) { this.keys.clear(); this.mouseDown = [false, false, false]; this.prev = {}; this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear(); }
+    if (!on) {
+      this.keys.clear(); this.mouseDown = [false, false, false]; this.prev = {};
+      this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear();
+      this.keyBuffer.clear(); this.mouseBuffer.clear(); this.touchBuffer.clear(); this.padBuffer.clear();
+      this.rawPressed.clear(); this._captureClick = false;
+    }
   }
 
   dispose() {
@@ -460,6 +471,8 @@ export class Input {
     window.removeEventListener('mousedown', this._onMouseDown);
     window.removeEventListener('mouseup', this._onMouseUp);
     window.removeEventListener('contextmenu', this._onContext);
+    this.canvas.removeEventListener('mouseenter', this._onEnterCanvas);
+    this.canvas.removeEventListener('mouseleave', this._onLeaveCanvas);
     document.removeEventListener('pointerlockchange', this._onLockChange);
     document.removeEventListener('pointerlockerror', this._onLockError);
     window.removeEventListener('gamepadconnected', this._onPadConnect);

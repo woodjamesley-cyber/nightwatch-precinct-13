@@ -7,6 +7,7 @@ import {
 import { formatKeyName } from './utils.js';
 import { createWorldTextures } from './world/textures.js';
 import { GameMap } from './world/map.js';
+import { createSky, updateSky } from './world/sky.js';
 import { PostPipeline } from './render/PostPipeline.js';
 import { Input } from './input.js';
 import { AudioEngine } from './audio.js';
@@ -43,10 +44,12 @@ export class Game {
     this.renderer.setPixelRatio(1);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
-    this.renderer.shadowMap.enabled = false;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a1018);
-    this.scene.fog = new THREE.FogExp2(0x0d1520, 0.0052);
+    this.scene.background = new THREE.Color(0x8fd3ff);
+    this.scene.fog = new THREE.FogExp2(0xbfe3ff, 0.0016);
+    createSky(this.scene);
     this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 650);
     this.camera.rotation.order = 'YXZ';
     this.textures = createWorldTextures(this.renderer);
@@ -119,7 +122,7 @@ export class Game {
       winWave: () => { if (this.mode?.id === 'siege') { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) b.takeDamage(9999, { attacker: 'debug', team: 'alpha' }); } },
       killBots: () => { for (const b of this.bots) if (b.team === 'bravo' && !b.dead) { b.spawnProtect = 0; b.takeDamage(9999, { attacker: 'player', team: 'alpha', from: this.player, weapon: 'DEBUG' }); } },
       forceWave: () => { if (this.mode?.id === 'siege') { this.mode.interT = 0.05; this.mode.state = 'intermission'; } },
-      teleport: (x, z, y = 0, yaw = 0) => { const p = this.player; p.x = x; p.z = z; p.y = y; p.yaw = yaw; p.vx = 0; p.vz = 0; p.vy = 0; p.grounded = true; this.map.setFocus(x, z); this.map.chunkManager?.stream(x, z, 0.016, true); p.syncCamera?.(0.016); },
+      teleport: (x, z, y = 0, yaw = 0) => { const p = this.player; p.x = x; p.z = z; p.y = y; p.yaw = yaw; p.vx = 0; p.vz = 0; p.vy = 0; p.grounded = true; this.map.setFocus(x, z); this.map.chunkManager?.stream(x, z, 0.016, true); p._camInit = false; p._syncModel?.(0); p.syncCamera?.(0.016); },
       streamNow: () => { const p = this.player; this.map.setFocus(p.x, p.z); return this.map.chunkManager?.stream(p.x, p.z, 0.016, true); },
       giveMats: (n = 500) => { if (this.building) for (const k of ['wood', 'brick', 'metal']) this.building.counts[k] = Math.min(999, this.building.counts[k] + n); },
       captureFlag: (id) => { const f = this.mode?.flags?.find((x) => x.id === id); if (f) f.owner = this.player.team || 'alpha'; },
@@ -176,7 +179,7 @@ export class Game {
     let o = this.settings;
     for (let i = 0; i < parts.length - 1; i++) { if (!o[parts[i]]) o[parts[i]] = {}; o = o[parts[i]]; }
     o[parts[parts.length - 1]] = v;
-    if ((path.startsWith('video.') || path.startsWith('bodycam.')) && !opts.fromPreset) this.settings.video.preset = 'custom';
+    if (path.startsWith('video.') && !opts.fromPreset) this.settings.video.preset = 'custom';
     if (path.startsWith('bodycam.')) this.applyBodycamOnly();
     if (path.startsWith('video.')) this.applyVisualSettings();
     if (path.startsWith('controls.')) {
@@ -195,6 +198,9 @@ export class Game {
   }
   applyBodycamOnly() {
     this.pipeline.applyBodycam(this.settings);
+    // Keep post uniforms in sync immediately even while paused or frozen.
+    this.pipeline.uniforms.uExposure.value = this._exposure();
+    if (this.settings.bodycam?.enabled !== true) this.pipeline.uniforms.uMotionBlur.value = 0;
     this.ui?.hud.applyBodycam(this.settings);
   }
   applyGameplaySettings(path) {
@@ -248,14 +254,19 @@ export class Game {
     this.saveSettings();
     this.ui?.toast?.(`${padButtonName(Number(buttonIndex))} BOUND TO ${action.toUpperCase()}`);
   }
+  _exposure() { return this.settings.bodycam?.enabled === true ? 1.35 : 1.0; }
   applyVisualSettings() {
     const v = this.settings.video;
     this.pipeline.applyBodycam(this.settings);
-    this.pipeline.setPostLow(v.preset === 'minimal' || v.preset === 'low' || v.resolutionScale <= 0.6);
+    this.pipeline.setPostLow(v.preset === 'minimal' || v.preset === 'low' || v.resolutionScale <= 0.6 || v.lighting === 'low' || v.shadows === 'low' || v.resolutionScale < 0.8);
+    this.renderer.shadowMap.enabled = v.shadows !== 'off';
+    this.renderer.shadowMap.type = v.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.needsUpdate = true;
     this.map.setQuality({ shadows: v.shadows, lighting: v.lighting, detail: v.detail, particles: v.particles });
     this.effects.setQuality({ particles: v.particles });
     this.textures.setAnisotropy(Number(v.anisotropy) || 4);
     this.vm.setFov(55);
+    this.vm.setVisible(false);
     if (this.state !== 'benchmark') this.resize();
     if (this.ui) this.ui.hud.applyBodycam(this.settings);
   }
@@ -472,6 +483,19 @@ export class Game {
     if (this.settings.gameplay.subtitles !== false) this.ui?.hud?.radio(who, text);
     else this.audio?.playRadioOpen?.();
     this.onlineSession?.onRadio?.(who, text);
+  }
+  // Cycle squad orders for AI allies: FOLLOW -> HOLD -> BREACH -> REGROUP.
+  cycleSquadOrder() {
+    const seq = ['follow', 'hold', 'breach', 'regroup'];
+    this._squadOrderIdx = ((this._squadOrderIdx ?? -1) + 1) % seq.length;
+    const order = seq[this._squadOrderIdx];
+    for (const b of this.bots) {
+      if (b && b.team === 'alpha' && !b.isAvatar && typeof b.setOrder === 'function') b.setOrder(order);
+    }
+    const label = { follow: 'FOLLOW', hold: 'HOLD POSITION', breach: 'BREACH', regroup: 'REGROUP' }[order];
+    this.notify(`SQUAD ORDER: ${label}`, 'ok');
+    this.audio?.playUi?.('toggle');
+    return order;
   }
 
   // ------------------------------------------------------------------ mode lifecycle
@@ -733,6 +757,7 @@ export class Game {
         this.map.setFocus(0, 6);
         this.map.update(Math.min(rawDt, 0.05), this.time);
         this.effects.update(Math.min(rawDt, 0.05), this.camera);
+        updateSky(Math.min(rawDt, 0.05), this.camera, this.time);
         this._applyBenchUniforms();
         this.pipeline.render(this.scene, this.camera, null, null, this.time);
       }
@@ -773,10 +798,10 @@ export class Game {
       const u = this.pipeline.uniforms, bc = this.settings.bodycam;
       u.uNV.value = fx.nv; u.uDamage.value = fx.damage; u.uFlash.value = fx.flash; u.uDesat.value = fx.desat; u.uFade.value = fx.fade;
       const speedNorm = clamp01(p.speed / 5.5);
-      u.uMotionBlur.value = bc.motionBlur * (0.12 + speedNorm * 0.55 + p.sprintBlend * 0.35 + p.shake * 0.3) * (p.adsBlend > 0.5 ? 0.35 : 1);
-      u.uExposure.value = 1.5;
-      const driving = !!this.vehicles.current;
-      this.pipeline.render(this.scene, this.camera, driving ? null : this.vm.scene, driving ? null : this.vm.camera, this.time);
+      u.uMotionBlur.value = bc.enabled === true ? bc.motionBlur * (0.12 + speedNorm * 0.55 + p.sprintBlend * 0.35 + p.shake * 0.3) * (p.adsBlend > 0.5 ? 0.35 : 1) : 0;
+      u.uExposure.value = this._exposure();
+      updateSky(dt, this.camera, this.time);
+      this.pipeline.render(this.scene, this.camera, null, null, this.time);
       if (this.state === 'playing') {
         this.captureT -= dt;
         if (this._pendingCapture !== null || this.captureT <= 0) {
@@ -797,6 +822,7 @@ export class Game {
         this.togglePause(); this.input.endFrame(); return;
       }
       this.ui.padTick(pdt);
+      updateSky(pdt, this.camera, this.time);
       this._renderFrozen(true);
       this.input.endFrame();
       return;
@@ -805,6 +831,7 @@ export class Game {
       const adt = Math.min(rawDt, 0.05);
       this.input.update(adt);
       this.ui.padTick(adt);
+      updateSky(adt, this.camera, this.time);
       this._renderFrozen(false);
       this.input.endFrame();
       return;
@@ -846,11 +873,12 @@ export class Game {
     cam.updateMatrixWorld(true);
     this.map.setFocus(0, 6);
     this.map.update(dt, this.time);
-    this.effects.setRainVisible(true);
+    this.effects.setRainVisible(false);
     this.effects.update(dt, cam);
+    updateSky(dt, cam, this.time);
     this.audio.update(dt, { health: 100, maxHealth: 100, inCombat: false, hasNightVision: false, crouch: false, indoor: false });
     const u = this.pipeline.uniforms;
-    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.5;
+    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = this._exposure();
     u.uMotionBlur.value = 0;
     this.pipeline.render(this.scene, cam, null, null, this.time);
   }
@@ -859,14 +887,13 @@ export class Game {
     const u = this.pipeline.uniforms;
     const p = this.player;
     const fx = p.screenFx ? p.screenFx() : { nv: 0, flash: 0, desat: 0, fade: 1 };
-    u.uNV.value = withWeapon ? fx.nv : 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = withWeapon ? 0.35 : 0.15; u.uFade.value = 1; u.uExposure.value = 1.5; u.uMotionBlur.value = 0;
-    const showVm = withWeapon && !this.vehicles.current;
-    this.pipeline.render(this.scene, this.camera, showVm ? this.vm.scene : null, showVm ? this.vm.camera : null, this.time);
+    u.uNV.value = withWeapon ? fx.nv : 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = withWeapon ? 0.35 : 0.15; u.uFade.value = 1; u.uExposure.value = this._exposure(); u.uMotionBlur.value = 0;
+    this.pipeline.render(this.scene, this.camera, null, null, this.time);
   }
   _applyBenchUniforms() {
     const u = this.pipeline.uniforms;
-    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = 1.5;
-    u.uMotionBlur.value = this.settings.bodycam.motionBlur * 0.35;
+    u.uNV.value = 0; u.uDamage.value = 0; u.uFlash.value = 0; u.uDesat.value = 0; u.uFade.value = 1; u.uExposure.value = this._exposure();
+    u.uMotionBlur.value = this.settings.bodycam.enabled === true ? this.settings.bodycam.motionBlur * 0.35 : 0;
   }
 
   // ------------------------------------------------------------------ footage

@@ -44,6 +44,24 @@ export class TouchControls {
         <button class="touch-pause" id="touch-pause" type="button" aria-label="Pause">II</button>
       </div>`;
     this.el = root.querySelector('#touch-layer');
+    this.el.dataset.view = 'third-person';
+    this.el.classList.add('third-person');
+    // Clear labels for the third-person touch layout. The buttons keep their
+    // short visible captions, while tooltips explain the over-shoulder controls.
+    const hints = {
+      flashlight: 'Toggle weapon light', nightVision: 'Toggle night vision', flashbang: 'Throw flashbang',
+      command: 'Squad order', medkit: 'Use medkit', sprint: 'Sprint',
+      buildMode: 'Toggle build mode', harvest: 'Toggle pickaxe',
+      buildWall: 'Build wall', buildFloor: 'Build floor', buildStairs: 'Build stairs', buildRoof: 'Build roof',
+      buildRotate: 'Rotate piece / reset edit', buildEdit: 'Edit wall / confirm',
+      leanLeft: 'Lean left', leanRight: 'Lean right', swapWeapon: 'Swap weapon',
+      interact: 'Interact / use', reload: 'Reload', jump: 'Jump', crouch: 'Crouch / slide',
+      ads: 'Aim down sights / build material / reset edit', fire: 'Fire / place piece / swing pickaxe / select tile',
+    };
+    for (const btn of this.el.querySelectorAll('[data-touch]')) {
+      const hint = hints[btn.dataset.touch];
+      if (hint) { btn.title = hint; btn.setAttribute('aria-label', hint); }
+    }
     this.lookEl = root.querySelector('#touch-look');
     this.stickEl = root.querySelector('#touch-stick');
     this.knobEl = root.querySelector('#stick-knob');
@@ -82,7 +100,6 @@ export class TouchControls {
       this.stickId = e.pointerId;
       const r = this.stickEl.getBoundingClientRect();
       this.stickCx = r.left + r.width / 2; this.stickCy = r.top + r.height / 2;
-      const sizeVar = parseFloat(getComputedStyle(this.el).getPropertyValue('--ts')) || 1;
       this.stickR = Math.max(34, r.width * 0.32);
       try { this.stickEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
       this._moveStick(e.clientX, e.clientY);
@@ -106,6 +123,7 @@ export class TouchControls {
     for (const btn of buttons) {
       const action = btn.dataset.touch;
       btn.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault(); e.stopPropagation();
         try { btn.setPointerCapture(e.pointerId); } catch { /* ignore */ }
         btn.classList.add('down');
@@ -157,11 +175,20 @@ export class TouchControls {
   // Per-frame contextual highlights
   update(state) {
     if (!this.visible || !state) return;
+    // Keep the touch layer aware of the optional bodycam filter so the HUD and
+    // touch controls can style themselves for the clean third-person view.
+    const bodycamOn = this.game.settings?.bodycam?.enabled === true;
+    this.el.classList.toggle('bodycam-on', bodycamOn);
+    this.el.classList.toggle('bodycam-off', !bodycamOn);
+    this.el.dataset.bodycam = bodycamOn ? 'on' : 'off';
+    this.el.classList.toggle('driving', !!state.driving);
     const interact = this.el.querySelector('#t-interact');
     if (interact) {
       interact.classList.toggle('ready', !!state.interactNear);
       const label = state.driving ? 'EXIT' : 'USE';
       if (interact.textContent !== label) interact.textContent = label;
+      const hint = state.driving ? 'Exit vehicle' : 'Interact / use';
+      if (interact.title !== hint) { interact.title = hint; interact.setAttribute('aria-label', hint); }
     }
     const ads = this.el.querySelector('#t-ads');
     if (ads) ads.classList.toggle('on', !!state.adsOn);
@@ -174,12 +201,16 @@ export class TouchControls {
     if (fire) {
       const label = editing ? 'SELECT' : building ? 'PLACE' : harvesting ? 'SWING' : 'FIRE';
       if (fire.textContent !== label) fire.textContent = label;
+      const hint = editing ? 'Select wall tile' : building ? 'Place build piece' : harvesting ? 'Swing pickaxe' : 'Fire weapon';
+      if (fire.title !== hint) { fire.title = hint; fire.setAttribute('aria-label', hint); }
       fire.classList.toggle('ready', editing ? (b.editHover >= 0) : (building && !!b.valid));
       fire.classList.toggle('on', building || harvesting);
     }
     if (ads) {
       const label = editing ? 'RESET' : building ? 'MAT' : 'AIM';
       if (ads.textContent !== label) ads.textContent = label;
+      const hint = editing ? 'Reset wall edit' : building ? 'Change build material' : 'Aim down sights';
+      if (ads.title !== hint) { ads.title = hint; ads.setAttribute('aria-label', hint); }
     }
     const buildBtn = this.el.querySelector('#t-build');
     if (buildBtn) {

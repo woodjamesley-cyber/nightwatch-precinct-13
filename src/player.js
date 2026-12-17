@@ -1,7 +1,8 @@
-// First-person player controller: movement, stance, aim assist, weapons, gear and bodycam camera.
+// Third-person over-the-shoulder player controller: movement, stance, aim assist, weapons, gear and camera.
 import * as THREE from 'three';
 import { WEAPONS, GEAR, clampSettingValue } from './config.js';
 import { raycastEntity, falloffDamage } from './combat.js';
+import { CharacterModel } from './character.js';
 
 const damp = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -12,6 +13,12 @@ const _right = new THREE.Vector3();
 const _pos = new THREE.Vector3();
 const _end = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+const _camDesired = new THREE.Vector3();
+const _camDir = new THREE.Vector3();
+const _camRight = new THREE.Vector3();
+const _camBack = new THREE.Vector3();
+const _camUp = new THREE.Vector3(0, 1, 0);
 
 export class Player {
   constructor(game) {
@@ -44,12 +51,23 @@ export class Player {
     this.switchT = 0; this.pendingSlot = null; this.switchDur = 0.3;
     this.adsBlend = 0; this.camKickPitch = 0; this.camKickYaw = 0;
     this.meleeCd = 0; this.meleeHitT = -1; this.lastFireTime = -10; this.lastHurtTime = -10;
-    this.throwCd = 0; this.nades = [];
+    this.throwCd = 0; this.throwT = 0; this.nades = [];
     this.nvOn = false; this.nvBlend = 0; this.lightOn = false;
     this.flashBlind = 0; this.flashBlindMax = 1; this.invulnT = 0; this.shake = 0;
     this.dead = false; this.deadT = 0; this.deathInfo = null;
     this.dmgPulse = 0; this.hitDir = null; this.hitDirT = 0;
     this.shotsFired = 0; this.shotsHit = 0; this.damageTaken = 0;
+
+    // Third-person avatar and camera state.
+    this.camPos = new THREE.Vector3();
+    this._camInit = false;
+    this._wasDriving = false;
+    this.model = new CharacterModel({ kind: 'player', variant: 0, name: 'YOU', weapon: this.primaryId });
+    this.model.group.position.set(this.x, this.y, this.z);
+    this.model.group.rotation.y = this.yaw;
+    this.game.scene.add(this.model.group);
+    this._computeCameraPos(this.camPos, false, true);
+    this._camInit = true;
 
     this._makeFlashlight();
   }
@@ -95,20 +113,33 @@ export class Player {
     this.yaw = s.yaw || 0; this.pitch = 0;
     this.grounded = true; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
     this.slideT = 0; this.sprinting = false; this.sprintBlend = 0; this.lean = 0;
+    this.adsBlend = 0; this.adsToggle = false; this.bobT = 0; this.bobAmt = 0; this.swayX = 0; this.swayY = 0;
+    this.throwT = 0; this._wasDriving = false; this.reloadStage = 0;
+    this.medCd = 0; this.spotCd = 0; this.slideCd = 0; this.slideT = 0; this.slideDirX = 0; this.slideDirZ = 0; this.leanInput = 0;
     this.health = this.maxHealth; this.armor = this.armorMax; this.stamina = 100; this.exhausted = false;
     this.medkits = 1; this.medCd = 0; this.autoInjectorUsed = false; this.flashbangs = this.hasExtraFlash ? 3 : 2;
     this.current = 'primary'; this.slot.mag = this.slot.def.mag; this.slot.reserve = this.slot.def.reserve;
     this.slots.sidearm.mag = this.slots.sidearm.def.mag; this.slots.sidearm.reserve = this.slots.sidearm.def.reserve;
     this.reloading = false; this.reloadT = 0; this.switchT = 0; this.pendingSlot = null; this.cooldown = 0; this.bloom = 0;
     this.camKickPitch = 0; this.camKickYaw = 0; this.meleeCd = 0; this.meleeHitT = -1; this.throwCd = 0;
+    this.lastFireTime = -10; this.lastHurtTime = -10;
     this.nvOn = false; this.nvBlend = 0; this.setLight(false);
     this.flashBlind = 0; this.invulnT = 0; this.shake = 0; this.landKick = 0; this.stepAccum = 0;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.dmgPulse = 0; this.hitDirT = 0;
     this.shotsFired = 0; this.shotsHit = 0; this.damageTaken = 0;
     this._clearNades();
     const vm = this.game.vm;
-    if (vm) { vm.setVisible(true); vm.setWeapon(this.primaryId); vm.setFlashlight(false); }
-    this.syncCamera(0.016);
+    if (vm) { vm.setVisible(false); vm.setWeapon(this.primaryId); vm.setFlashlight(false); }
+    if (this.model) {
+      this.model.reset();
+      this.model.setWeapon?.(this.slot.id);
+      this.model.setChemLight?.(false);
+      this.model.group.visible = true;
+      this.model.group.position.set(this.x, this.y, this.z);
+      this.model.group.rotation.y = this.yaw;
+      this._syncModel(0);
+    }
+    this.snapCamera();
   }
 
   _clearNades() {
@@ -122,32 +153,118 @@ export class Player {
     if (this.game.vm) this.game.vm.setFlashlight(this.lightOn);
   }
 
-  // ------------------------------------------------------------------ aiming
+  // ------------------------------------------------------------------ aiming / third-person camera
+  // forwardVec is the camera aim direction (yaw + pitch + recoil kick).
   forwardVec(out = _dir) {
-    const cp = Math.cos(this.pitch);
-    return out.set(-Math.sin(this.yaw) * cp, Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    const p = this.pitch + this.camKickPitch, y = this.yaw + this.camKickYaw;
+    const cp = Math.cos(p);
+    return out.set(-Math.sin(y) * cp, Math.sin(p), -Math.cos(y) * cp);
   }
+  // eyePos is the third-person camera position, so building/edit/flash checks use the crosshair ray.
   eyePos(out = _pos) {
-    return out.set(this.x, this.y + this.cameraEyeY(), this.z);
+    if (this._camInit) return out.copy(this.camPos);
+    return this._computeCameraPos(out, false, true);
+  }
+  cameraRay(outPos = _pos, outDir = _dir) {
+    this.eyePos(outPos);
+    this.forwardVec(outDir);
+    return { pos: outPos, dir: outDir };
   }
   cameraEyeY() {
     return this.y + this.eyeBase - this.crouchBlend * 0.52 - (this.stance === 'slide' ? 0.1 : 0);
   }
 
+  // Compute the over-the-shoulder camera position with wall and floor collision.
+  _computeCameraPos(out, deadPose = false, snap = false, dt = 0.016) {
+    const g = this.game, map = g.map, v = g.settings?.video || {}, bc = g.settings?.bodycam || {};
+    const baseDist = Number.isFinite(v.cameraDistance) ? v.cameraDistance : 3.6;
+    const baseShoulder = Number.isFinite(v.cameraShoulder) ? v.cameraShoulder : 0.72;
+    const baseHeight = Number.isFinite(v.cameraHeight) ? v.cameraHeight : 0.28;
+    const ads = clamp01(this.adsBlend || 0);
+    let dist = baseDist * (1 - ads * 0.48);
+    let shoulder = baseShoulder * (1 - ads * 0.22);
+    let height = baseHeight * (1 - ads * 0.4);
+    const deadE = deadPose ? clamp01(this.deadT / 0.8) : 0;
+    if (deadE > 0) { dist *= 1 + deadE * 0.45; height += deadE * 0.55; }
+
+    const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
+    _camRight.set(cy, 0, -sy);
+    _camBack.set(sy, 0, cy);
+    const bob = bc.cameraBob ?? 0.85;
+    const adsCut = 1 - ads * 0.72;
+    const bobY = Math.sin(this.bobT * 2) * 0.018 * this.bobAmt * bob * adsCut;
+    const breathe = Math.sin(g.time * 1.35) * 0.004 * (this.crouching ? 1.5 : 1) * (bc.breathing ?? 0.8) * adsCut;
+    _camTarget.set(this.x, this.cameraEyeY(), this.z);
+    _camTarget.addScaledVector(_camRight, this.lean * 0.22);
+    _camTarget.y += bobY + breathe - this.landKick * 0.12 - deadE * 0.25;
+
+    _camDesired.copy(_camTarget)
+      .addScaledVector(_camRight, shoulder)
+      .addScaledVector(_camUp, height)
+      .addScaledVector(_camBack, dist);
+
+    // Pull the camera in front of any wall between the head and the desired position.
+    _camDir.copy(_camDesired).sub(_camTarget);
+    let len = _camDir.length();
+    if (len > 1e-4) {
+      _camDir.multiplyScalar(1 / len);
+      const hit = map.raycast ? map.raycast(_camTarget, _camDir, len, { noGround: true }) : { hit: false };
+      if (hit.hit) {
+        const allowed = Math.max(0.05, hit.dist - 0.2);
+        _camDesired.copy(_camTarget).addScaledVector(_camDir, allowed);
+      }
+    }
+    // Keep the camera above the player's floor.
+    const floor = map.floorHeightAt ? Math.max(this.y, map.floorHeightAt(_camDesired.x, _camDesired.z, this.y + 0.6, 0.6)) : this.y;
+    if (_camDesired.y < floor + 0.25) _camDesired.y = floor + 0.25;
+    // Maximum allowed distance after wall/floor collision. Smoothing may pull the camera
+    // closer, but it must never lag farther out than this (e.g. after a teleport).
+    const desiredLen = _camDesired.distanceTo(_camTarget);
+
+    if (snap || !this._camInit) {
+      out.copy(_camDesired);
+    } else {
+      const k = 1 - Math.exp(-18 * Math.max(0, dt));
+      out.x += (_camDesired.x - out.x) * k;
+      out.y += (_camDesired.y - out.y) * k;
+      out.z += (_camDesired.z - out.z) * k;
+      // Never let smoothing leave the camera behind a wall or farther than the desired boom.
+      _camDir.copy(out).sub(_camTarget);
+      len = _camDir.length();
+      if (len > 1e-4) {
+        _camDir.multiplyScalar(1 / len);
+        const hit = map.raycast ? map.raycast(_camTarget, _camDir, len, { noGround: true }) : { hit: false };
+        if (hit.hit) {
+          const allowed = Math.min(desiredLen, Math.max(0.05, hit.dist - 0.2));
+          out.copy(_camTarget).addScaledVector(_camDir, allowed);
+        } else if (len > desiredLen) {
+          out.copy(_camTarget).addScaledVector(_camDir, desiredLen);
+        }
+      }
+      const floor2 = map.floorHeightAt ? Math.max(this.y, map.floorHeightAt(out.x, out.z, this.y + 0.6, 0.6)) : this.y;
+      if (out.y < floor2 + 0.25) out.y = floor2 + 0.25;
+    }
+    return out;
+  }
+
+  // Snap the third-person camera to its ideal pose (used after spawn, respawn and teleports).
+  snapCamera() {
+    this._camInit = false;
+    this.syncCamera(0.016);
+  }
+
   nearestAimTarget(coneRad = 0.2, maxDist = 46) {
     if (!this.game.bots) return null;
     const cam = this.eyePos();
-    const pitch = this.pitch + this.camKickPitch, yaw = this.yaw + this.camKickYaw;
-    const fx = -Math.sin(yaw) * Math.cos(pitch), fy = Math.sin(pitch), fz = -Math.cos(yaw) * Math.cos(pitch);
+    const fwd = this.forwardVec();
     let best = null, bestAng = coneRad;
     for (const b of this.game.bots) {
       if (!b || b.dead || b.team === this.team) continue;
-      const dx = b.x - this.x, dz = b.z - this.z, dist = Math.hypot(dx, dz);
-      if (dist > maxDist || dist < 0.5) continue;
       const aimY = b.y + 1.15 * (b.model?.scale || 1) - (b.crouchBlend || 0) * 0.3;
-      const ty = aimY - cam.y;
-      const tl = Math.hypot(dx, ty, dz);
-      const dot = (dx * fx + ty * fy + dz * fz) / tl;
+      const dx = b.x - cam.x, dy = aimY - cam.y, dz = b.z - cam.z;
+      const dist = Math.hypot(dx, dy, dz);
+      if (dist > maxDist || dist < 0.5) continue;
+      const dot = (dx * fwd.x + dy * fwd.y + dz * fwd.z) / dist;
       const ang = Math.acos(Math.max(-1, Math.min(1, dot)));
       if (ang < bestAng) {
         if (this.game.map.rayBlocked(cam.x, cam.y, cam.z, b.x, aimY, b.z)) continue;
@@ -190,7 +307,7 @@ export class Player {
     // Gentle magnetism when the reticle is near a suspect. Works while moving the stick and while firing steady.
     if (target && ctl.aimAssist > 0.01) {
       const cam = this.eyePos();
-      const aimY = target.bot.y + 1.12 * (target.bot.model?.scale || 1) - (target.bot.crouchBlend || 0) * 0.3;
+      const aimY = target.bot.y + 1.15 * (target.bot.model?.scale || 1) - (target.bot.crouchBlend || 0) * 0.3;
       const dx = target.bot.x - cam.x, dz = target.bot.z - cam.z, dy = aimY - cam.y;
       const wantYaw = Math.atan2(-dx, -dz);
       const wantPitch = Math.atan2(dy, Math.hypot(dx, dz));
@@ -206,18 +323,46 @@ export class Player {
     this.pitch = clamp(this.pitch, -1.45, 1.45);
   }
 
+  // Keep the third-person avatar in sync with the controller state.
+  _syncModel(dt) {
+    const m = this.model;
+    if (!m || !m.group) return;
+    const g = this.game;
+    const driving = !!g.vehicles?.current;
+    m.group.visible = !driving;
+    if (driving) return;
+    m.group.position.set(this.x, this.y, this.z);
+    m.group.rotation.y = this.yaw;
+    m.update(dt, {
+      speed: this.speed, moving: this.speed > 0.25,
+      aiming: this.adsBlend > 0.25 || (g.time - this.lastFireTime) < 0.25,
+      crouch: this.crouchBlend, aimingPitch: this.pitch, dead: this.dead,
+      reloading: this.reloading, sprinting: this.sprinting, lean: this.lean,
+      throwT: this.throwT, harvesting: !!g.building?.harvesting, time: g.time,
+    });
+  }
+
   // ------------------------------------------------------------------ main update
   update(dt) {
     const g = this.game, input = g.input, ctl = g.settings.controls, map = g.map;
     if (this.dead) {
       this.deadT += dt;
       this.camKickPitch = damp(this.camKickPitch, 0, 6, dt);
+      this.bobAmt = damp(this.bobAmt, 0, 8, dt);
+      this._syncModel(dt);
       this.syncCamera(dt, true);
-      if (g.vm) g.vm.update(dt, { time: g.time, dead: 1, ads: 0 });
       return;
     }
     // driving a vehicle: the vehicle manager owns movement, aiming, weapons and the chase camera
-    if (g.vehicles?.current) { g.vehicles.updateDriving(dt); return; }
+    if (g.vehicles?.current) {
+      this._wasDriving = true;
+      if (this.model?.group) this.model.group.visible = false;
+      if (this.flashlight) this.flashlight.intensity = 0;
+      g.vehicles.updateDriving(dt);
+      return;
+    }
+    // Returning from a vehicle: snap the third-person camera instead of flying in from the chase cam.
+    if (this._wasDriving) { this._wasDriving = false; this._camInit = false; }
     // timers
     this.cooldown = Math.max(0, this.cooldown - dt);
     this.meleeCd = Math.max(0, this.meleeCd - dt);
@@ -229,6 +374,7 @@ export class Player {
     this.dmgPulse = Math.max(0, this.dmgPulse - dt * 1.15);
     this.hitDirT = Math.max(0, this.hitDirT - dt);
     this.landKick = damp(this.landKick, 0, 9, dt);
+    this.throwT = Math.max(0, this.throwT - dt * 2.2);
     this.swayX = damp(this.swayX, 0, 8, dt); this.swayY = damp(this.swayY, 0, 8, dt);
     this.shake = Math.max(0, this.shake - dt * 2.6);
     this.flashBlind = Math.max(0, this.flashBlind - dt);
@@ -424,22 +570,16 @@ export class Player {
     if (input.wasPressed('nightVision') && !padBuild) { this.nvOn = !this.nvOn; g.audio?.playUi('toggle'); }
     // medkit (H / touch MED)
     if (input.wasPressed('medkit') && !padBuild) this.useMedkit();
+    // squad order cycle (X / touch ORDER)
+    if (input.wasPressed('command') && !padBuild) g.cycleSquadOrder?.();
 
     // camera bob
     const speedNorm = clamp01(sp / 5.5);
     this.bobT += dt * (this.sprinting ? 12.5 : (this.crouching ? 6.4 : 8.8)) * (this.grounded ? 1 : 0.2);
     this.bobAmt = damp(this.bobAmt, this.grounded ? speedNorm * (1 - this.adsBlend * 0.6) : 0, 8, dt);
 
-    // viewmodel state
-    if (g.vm) {
-      const bc = g.settings.bodycam;
-      g.vm.update(dt, {
-        time: g.time, ads: this.adsBlend, sprint: this.sprintBlend, speed: speedNorm,
-        crouch: this.crouchBlend, lean: this.lean, dead: 0, grounded: this.grounded, landKick: this.landKick,
-        swayX: this.swayX, swayY: this.swayY, swayScale: bc.sway, bobScale: bc.cameraBob,
-      });
-    }
-
+    // Third-person avatar + camera. The first-person viewmodel stays hidden.
+    this._syncModel(dt);
     this.syncCamera(dt);
     this._updateFlashlight(dt);
     if (this.spotCd > 0 && (this.spotCd < 0.6 || Math.random() < dt * 2)) g.audio?.playCasings?.();
@@ -468,12 +608,14 @@ export class Player {
   _meleeStrike() {
     const g = this.game;
     const fwd = this.forwardVec();
+    const fl = Math.hypot(fwd.x, fwd.z) || 1;
+    const fx = fwd.x / fl, fz = fwd.z / fl;
     let best = null, bestD = 2.5;
     for (const b of g.bots) {
       if (!b || b.dead || b.team === this.team) continue;
       const dx = b.x - this.x, dz = b.z - this.z, d = Math.hypot(dx, dz);
       if (d > bestD) continue;
-      const dot = (dx * fwd.x + dz * fwd.z) / Math.max(0.001, d);
+      const dot = (dx * fx + dz * fz) / Math.max(0.001, d);
       if (dot < 0.3) continue;
       if (g.map.rayBlocked(this.x, 1.2 - this.crouchBlend * 0.4, this.z, b.x, 1.2, b.z)) continue;
       best = b; bestD = d;
@@ -481,8 +623,8 @@ export class Player {
     if (best) {
       const dmg = best.kind === 'boss' ? 48 : 70;
       const point = new THREE.Vector3(best.x, 1.15, best.z);
-      best.takeDamage(dmg, { from: this, attacker: 'player', team: this.team, part: 'body', headshot: false, melee: true, dir: { x: fwd.x, y: 0.1, z: fwd.z }, point, weapon: 'MELEE' });
-      g.effects?.bloodBurst(point, { x: fwd.x, y: 0.2, z: fwd.z }, false);
+      best.takeDamage(dmg, { from: this, attacker: 'player', team: this.team, part: 'body', headshot: false, melee: true, dir: { x: fx, y: 0.1, z: fz }, point, weapon: 'MELEE' });
+      g.effects?.bloodBurst(point, { x: fx, y: 0.2, z: fz }, false);
       g.audio?.playMeleeHit(); g.input.rumble(0.3, 0.3, 90);
       g.notifyHit?.({ headshot: false, kill: best.dead, melee: true, point, damage: dmg, target: best });
     }
@@ -535,6 +677,7 @@ export class Player {
       if (this.pendingSlot && (this.switchT <= this.switchDur * 0.5 || this.switchT <= 0)) {
         this.current = this.pendingSlot; this.pendingSlot = null;
         this.game.vm?.setWeapon(this.slot.id);
+        this.model?.setWeapon?.(this.slot.id);
         this.cooldown = Math.max(this.cooldown, 0.08);
       }
       if (this.switchT < 0) this.switchT = 0;
@@ -566,6 +709,9 @@ export class Player {
 
   fireShot(forcedDir = null, opts = {}) {
     const g = this.game, def = this.def, s = this.slot;
+    // Align the camera with the current look angles before tracing so the shot matches the crosshair.
+    this.syncCamera(0);
+    // Hit detection follows the third-person camera crosshair ray.
     const cam = this.eyePos();
     const basePitch = this.pitch + this.camKickPitch, baseYaw = this.yaw + this.camKickYaw;
     const ctl = g.settings.controls;
@@ -589,16 +735,22 @@ export class Player {
     }
 
     let anyHit = false, anyKill = false, anyHead = false, hitPoint = null, firstTarget = null;
-    const fwdBase = new THREE.Vector3(-Math.sin(baseYaw) * Math.cos(basePitch), Math.sin(basePitch), -Math.cos(baseYaw) * Math.cos(basePitch));
+    const fwdBase = this.forwardVec(new THREE.Vector3());
+    const rx = Math.cos(baseYaw), rz = -Math.sin(baseYaw);
+    const ux = Math.sin(baseYaw) * Math.sin(basePitch), uy = Math.cos(basePitch), uz = Math.cos(baseYaw) * Math.sin(basePitch);
+    // Tracers and muzzle flash come from the avatar's weapon, not the camera.
+    const prx = Math.cos(this.yaw), prz = -Math.sin(this.yaw);
+    const muzzlePos = new THREE.Vector3(
+      this.x + prx * 0.25 + fwdBase.x * 0.55,
+      this.y + 1.35 - this.crouchBlend * 0.35 + fwdBase.y * 0.55,
+      this.z + prz * 0.25 + fwdBase.z * 0.55
+    );
     for (let p = 0; p < def.pellets; p++) {
       const ang = Math.random() * Math.PI * 2;
       const rad = Math.sqrt(Math.random()) * spread * Math.PI / 180;
-      _right.set(Math.cos(baseYaw), 0, -Math.sin(baseYaw));
-      const upX = -Math.sin(baseYaw) * -Math.sin(basePitch) * 0, upY = 1, upZ = 0;
+      _right.set(rx, 0, rz);
       _dir.copy(fwdBase);
       // build spread offset in camera basis
-      const rx = Math.cos(baseYaw), rz = -Math.sin(baseYaw);
-      const ux = Math.sin(baseYaw) * Math.sin(basePitch), uy = Math.cos(basePitch), uz = Math.cos(baseYaw) * Math.sin(basePitch);
       _dir.x += (rx * Math.cos(ang) + ux * Math.sin(ang)) * rad;
       _dir.y += (uy * Math.sin(ang)) * rad;
       _dir.z += (rz * Math.cos(ang) + uz * Math.sin(ang)) * rad;
@@ -620,8 +772,8 @@ export class Player {
         if (h && h.t < hitT) { hitT = h.t; hitEntity = b; hitPart = h.part; }
       }
       _end.set(cam.x + _dir.x * (hitEntity ? hitT : maxT), cam.y + _dir.y * (hitEntity ? hitT : maxT), cam.z + _dir.z * (hitEntity ? hitT : maxT));
-      // tracer from near muzzle
-      _muzzle.set(cam.x + fwdBase.x * 0.75 + rx * 0.16, cam.y + fwdBase.y * 0.75 - 0.12, cam.z + fwdBase.z * 0.75 + rz * 0.16);
+      // tracer from the avatar muzzle
+      _muzzle.copy(muzzlePos);
       g.effects?.tracer(_muzzle, _end, def.tracer, def.sound === 'shotgun' ? 0.8 : 1);
       if (hitEntity) {
         const fall = falloffDamage(def, hitT);
@@ -657,8 +809,7 @@ export class Player {
     this.shake = Math.min(1.4, this.shake + def.shake * 0.07);
     g.vm?.fire({ strength: def.flash, side: (Math.random() * 2 - 1) });
     g.audio?.playGunshot(def.sound, { volume: 0.95 });
-    const vmx = _muzzle.set(cam.x + fwdBase.x * 0.9, cam.y + fwdBase.y * 0.9, cam.z + fwdBase.z * 0.9);
-    g.effects?.muzzleFlash(vmx, 0xffc27a, def.flash);
+    g.effects?.muzzleFlash(muzzlePos, 0xffc27a, def.flash);
     g.input.rumble(0.18 + 0.1 * def.flash, 0.1, 55);
     if (g.emitNoise) g.emitNoise(this.x, this.z, def.sound === 'shotgun' || def.sound === 'dmr' ? 34 : 26, 'alpha');
     g.mode?.onPlayerShot?.(this, def);
@@ -703,13 +854,14 @@ export class Player {
     if (this.flashbangs <= 0) { this.game.notify?.('NO FLASHBANGS', 'warn'); return; }
     this.flashbangs--;
     this.throwCd = 0.95;
-    const cam = this.eyePos();
+    this.throwT = 1;
     const fwd = this.forwardVec();
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshStandardMaterial({ color: 0x3d4248, metalness: 0.6, roughness: 0.4 }));
-    const x = cam.x + fwd.x * 0.45, y = cam.y - 0.05, z = cam.z + fwd.z * 0.45;
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    // Throw from the avatar's chest, not from the camera behind it.
+    const x = this.x + rx * 0.22 + fwd.x * 0.45, y = this.y + 1.35 - this.crouchBlend * 0.35, z = this.z + rz * 0.22 + fwd.z * 0.45;
     mesh.position.set(x, y, z);
     this.game.scene.add(mesh);
-    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
     this.nades.push({ mesh, x, y, z, vx: fwd.x * 12 + rx * 1.2, vy: fwd.y * 9 + 2.6, vz: fwd.z * 12 + rz * 1.2, fuse: 1.35 });
     this.game.audio?.playFlashbang(false);
     this.game.vm?.startMelee();
@@ -794,6 +946,7 @@ export class Player {
     this.health -= dmg;
     this.damageTaken += dmg;
     this.lastHurtTime = this.game.time;
+    this.model?.flash?.();
     this.dmgPulse = Math.min(1.5, this.dmgPulse + 0.35 + dmg / 55);
     this.shake = Math.min(2.2, this.shake + 0.3 + dmg / 60);
     this.game.audio?.playHurt(dmg);
@@ -822,10 +975,13 @@ export class Player {
     if (this.dead) return;
     this.game.vehicles?.handlePlayerDeath?.();
     this.dead = true; this.deadT = 0; this.deathInfo = opts;
-    this.sprinting = false; this.cancelReload(); this.reloading = false;
+    this.sprinting = false; this.adsBlend = 0; this.throwT = 0; this.cancelReload(); this.reloading = false;
     this.setLight(false);
     this.lean = 0;
+    this.model?.setTool?.(null);
     this.game.vm?.setVisible(false);
+    if (this.model?.group) this.model.group.visible = true;
+    this._syncModel(0);
     this.game.audio?.playStinger?.('heartSkip');
     this.game.onPlayerDeath?.(opts, this);
   }
@@ -837,45 +993,49 @@ export class Player {
     this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = true;
     this.health = this.maxHealth; this.armor = this.armorMax; this.stamina = 100; this.exhausted = false;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
+    this.sprintBlend = 0; this.lean = 0; this.adsBlend = 0; this.adsToggle = false; this.bobT = 0; this.bobAmt = 0; this.swayX = 0; this.swayY = 0;
+    this.landKick = 0; this.shake = 0; this.throwT = 0; this._wasDriving = false; this.reloadStage = 0;
+    this.medCd = 0; this.spotCd = 0; this.slideCd = 0; this.slideT = 0; this.slideDirX = 0; this.slideDirZ = 0; this.leanInput = 0;
+    this.camKickPitch = 0; this.camKickYaw = 0; this.meleeCd = 0; this.meleeHitT = -1; this.throwCd = 0; this.cooldown = 0; this.bloom = 0;
+    this.lastFireTime = -10; this.lastHurtTime = -10;
     this.medkits = 1; this.flashbangs = this.hasExtraFlash ? 3 : 2; this.autoInjectorUsed = false;
     this.slots.primary = this._makeSlot(this.primaryId); this.slots.sidearm = this._makeSlot('pistol');
-    this.current = 'primary'; this.adsToggle = false; this.game.vm?.setVisible(true); this.game.vm?.setWeapon(this.primaryId);
+    this.current = 'primary'; this.game.vm?.setVisible(false); this.game.vm?.setWeapon(this.primaryId); this.game.vm?.setFlashlight(false);
     this.cancelReload(); this.switchT = 0; this.pendingSlot = null; this.invulnT = 2.0; this.dmgPulse = 0; this.flashBlind = 0;
-    this.nvOn = false; this.setLight(false); this._clearNades();
-    this.syncCamera(0.016);
+    this.nvOn = false; this.nvBlend = 0; this.setLight(false); this._clearNades();
+    if (this.model) {
+      this.model.reset();
+      this.model.setWeapon?.(this.slot.id);
+      this.model.setChemLight?.(false);
+      this.model.group.visible = true;
+      this.model.group.position.set(this.x, this.y, this.z);
+      this.model.group.rotation.y = this.yaw;
+      this._syncModel(0);
+    }
+    this.snapCamera();
   }
 
   _updateFlashlight(dt) {
     if (!this.flashlight) return;
-    const cam = this.eyePos();
     const fwd = this.forwardVec();
+    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
+    // Light comes from the avatar's shoulder and points along the camera aim direction.
+    const hx = this.x + rx * 0.18, hy = this.cameraEyeY() - 0.12, hz = this.z + rz * 0.18;
     // Flicker slightly on low power/health for horror feel
     const flick = this.health < 30 ? (0.82 + 0.18 * Math.sin(this.game.time * 31) * Math.sin(this.game.time * 7)) : 1;
     this.flashlight.intensity = this.lightOn ? 95 * flick : 0;
-    this.flashlight.position.set(cam.x + fwd.x * 0.15 + Math.cos(this.yaw) * 0.16, cam.y - 0.12, cam.z + fwd.z * 0.15 - Math.sin(this.yaw) * 0.16);
-    this.flashlight.target.position.set(cam.x + fwd.x * 20, cam.y + fwd.y * 20 - 0.6, cam.z + fwd.z * 20);
+    this.flashlight.position.set(hx, hy, hz);
+    this.flashlight.target.position.set(hx + fwd.x * 20, hy + fwd.y * 20 - 0.6, hz + fwd.z * 20);
   }
 
   syncCamera(dt, deadPose = false) {
-    const g = this.game, cam = g.camera, bc = g.settings.bodycam;
-    const look = this.eyePos();
-    const rx = Math.cos(this.yaw), rz = -Math.sin(this.yaw);
-    const speedNorm = clamp01(this.speed / 5.5);
-    const bob = bc.cameraBob;
-    const adsCut = 1 - this.adsBlend * 0.72;
-    const bobY = Math.sin(this.bobT * 2) * 0.026 * this.bobAmt * bob * adsCut;
-    const bobX = Math.cos(this.bobT) * 0.014 * this.bobAmt * bob * adsCut;
-    const breathe = Math.sin(g.time * 1.35) * 0.006 * (this.crouching ? 1.5 : 1) * (bc.breathing ?? 0.8) * adsCut;
-    const lowHealth = this.health < 40 ? (1 - this.health / 40) : 0;
-    let camY = look.y + bobY + breathe - this.landKick * 0.22;
-    if (deadPose) {
-      const t = clamp01(this.deadT / 0.8);
-      const e = 1 - Math.pow(1 - t, 2.2);
-      camY = look.y * (1 - e * 0.82) + 0.22 * e;
-    }
-    const leanX = rx * this.lean * 0.36, leanZ = rz * this.lean * 0.36;
-    cam.position.set(this.x + leanX + bobX, camY, this.z + leanZ);
+    const g = this.game, cam = g.camera, bc = g.settings.bodycam || {};
+    this._computeCameraPos(this.camPos, deadPose, false, dt);
+    this._camInit = true;
+    cam.position.copy(this.camPos);
     const t = g.time;
+    const bob = bc.cameraBob ?? 0.85;
+    const lowHealth = this.health < 40 ? (1 - this.health / 40) : 0;
     const sh = this.shake * 0.018;
     const shP = Math.sin(t * 41 + 1.3) * sh, shY = Math.sin(t * 37) * sh * 0.8;
     let roll = -this.lean * 0.15 + Math.sin(this.bobT) * 0.006 * this.bobAmt * bob;

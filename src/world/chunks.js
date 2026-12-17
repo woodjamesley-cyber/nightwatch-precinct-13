@@ -44,15 +44,15 @@ export const HARVEST_TYPES = {
 };
 
 const STYLE = {
-  brick: { wall: 'brick', trim: 'concreteDark', tile: 3.0, lit: 0.22, accent: 'metalPainted' },
-  concrete: { wall: 'concrete', trim: 'concreteDark', tile: 3.2, lit: 0.18, accent: 'metalPainted' },
-  plaster: { wall: 'plaster', trim: 'concreteDark', tile: 3.0, lit: 0.24, accent: 'metalPainted' },
-  dark: { wall: 'concreteDark', trim: 'concreteDark', tile: 3.4, lit: 0.26, accent: 'metalPainted' },
-  glass: { wall: 'metalPainted', trim: 'concreteDark', tile: 3.6, lit: 0.3, accent: 'concreteDark' },
-  teal: { wall: 'metalPainted', trim: 'concreteDark', tile: 3.4, lit: 0.28, accent: 'metalPainted' },
-  industrial: { wall: 'corrugated', trim: 'concreteDark', tile: 3.0, lit: 0.1, accent: 'hazardYellow' },
-  hospital: { wall: 'concrete', trim: 'concreteDark', tile: 3.4, lit: 0.3, accent: 'metalPainted' },
-  campus: { wall: 'brick', trim: 'concreteDark', tile: 3.0, lit: 0.28, accent: 'concreteDark' },
+  brick: { wall: 'wallBrickWarm', trim: 'trimCream', roof: 'roofTerracotta', awning: 'awningRed', tile: 3.0, lit: 0.22, accent: 'awningGold' },
+  concrete: { wall: 'wallConcreteCream', trim: 'trimBlue', roof: 'roofGravel', awning: 'awningBlue', tile: 3.2, lit: 0.18, accent: 'awningTeal' },
+  plaster: { wall: 'wallPlasterCream', trim: 'trimGold', roof: 'roofCream', awning: 'awningTeal', tile: 3.0, lit: 0.24, accent: 'awningRed' },
+  dark: { wall: 'wallDarkBlue', trim: 'trimCream', roof: 'roofBlue', awning: 'awningGold', tile: 3.4, lit: 0.26, accent: 'awningBlue' },
+  glass: { wall: 'wallGlassBlue', trim: 'trimWhite', roof: 'roofMetal', awning: 'awningBlue', tile: 3.6, lit: 0.3, accent: 'awningGold' },
+  teal: { wall: 'wallTeal', trim: 'trimCream', roof: 'roofTeal', awning: 'awningGold', tile: 3.4, lit: 0.28, accent: 'awningRed' },
+  industrial: { wall: 'wallIndustrial', trim: 'trimBlue', roof: 'roofMetal', awning: 'awningGold', tile: 3.0, lit: 0.1, accent: 'hazardYellow' },
+  hospital: { wall: 'wallHospital', trim: 'trimBlue', roof: 'roofCream', awning: 'awningTeal', tile: 3.4, lit: 0.3, accent: 'awningBlue' },
+  campus: { wall: 'wallCampus', trim: 'trimCream', roof: 'roofTerracotta', awning: 'awningBlue', tile: 3.0, lit: 0.28, accent: 'awningGold' },
 };
 
 function hashSeed(ix, iz, salt = 0) {
@@ -113,6 +113,7 @@ export class ChunkManager {
     // Permanent base slab under the whole 1 km city; covers the outer districts.
     const base = new THREE.Mesh(new THREE.BoxGeometry(1040, 0.08, 1040), this.mat('asphalt'));
     base.position.set(0, -0.06, 0);
+    base.receiveShadow = true;
     base.matrixAutoUpdate = false; base.updateMatrix();
     this.ground = base;
     this.scene.add(base);
@@ -170,6 +171,7 @@ export class ChunkManager {
       const mesh = new THREE.Mesh(this.harvestGeo[w.type], this.harvestMats[w.type]);
       const ry = rnd() * Math.PI * 2;
       mesh.position.set(spot.x, 0.04, spot.z); mesh.rotation.y = ry;
+      mesh.castShadow = true; mesh.receiveShadow = true;
       map.root.add(mesh);
       const col = { minX: spot.x - rx, maxX: spot.x + rx, minZ: spot.z - rz, maxZ: spot.z + rz, minY: 0, maxY: h, tag: 'resource', active: true, solid: true, blocksNav: true };
       const node = {
@@ -208,26 +210,88 @@ export class ChunkManager {
   _initMaterials() {
     const M = this.M;
     const tex = this.map.texPack.tex;
+    const std = (o) => new THREE.MeshStandardMaterial(o);
     this.custom = {
-      grass: new THREE.MeshStandardMaterial({ map: tex.fabric, color: 0x33573b, roughness: 0.98, metalness: 0 }),
-      park: new THREE.MeshStandardMaterial({ map: tex.fabric, color: 0x3f6236, roughness: 0.98, metalness: 0 }),
-      sidewalk: new THREE.MeshStandardMaterial({ map: tex.concrete, color: 0x969a98, roughness: 0.92, metalness: 0.02 }),
-      lotPlaza: new THREE.MeshStandardMaterial({ map: tex.concrete, color: 0xb0aca0, roughness: 0.9, metalness: 0.02 }),
-      lotAsphalt: new THREE.MeshStandardMaterial({ map: tex.asphalt, color: 0x8b9198, roughness: 0.88, metalness: 0.06 }),
-      lotCommercial: new THREE.MeshStandardMaterial({ map: tex.concreteDark, color: 0xb2b0a8, roughness: 0.9, metalness: 0.02 }),
-      lotResidential: new THREE.MeshStandardMaterial({ map: tex.concreteDark, color: 0x8e928a, roughness: 0.92, metalness: 0.02 }),
-      lane: new THREE.MeshStandardMaterial({ color: 0xc8c3a6, roughness: 0.85, metalness: 0.05 }),
-      leaf: new THREE.MeshStandardMaterial({ color: 0x294f31, roughness: 1.0, metalness: 0 }),
-      leaf2: new THREE.MeshStandardMaterial({ color: 0x38633a, roughness: 1.0, metalness: 0 }),
-      pond: new THREE.MeshStandardMaterial({ color: 0x123544, roughness: 0.15, metalness: 0.45, emissive: 0x0a1c26, emissiveIntensity: 0.4 }),
-      rust: new THREE.MeshStandardMaterial({ color: 0x7c4b2e, roughness: 0.85, metalness: 0.45 }),
-      nodeWood: new THREE.MeshStandardMaterial({ map: tex.wood, color: 0xb48755, roughness: 0.82, metalness: 0.02 }),
-      nodeBrick: new THREE.MeshStandardMaterial({ map: tex.brick, color: 0xc2b39f, roughness: 0.93, metalness: 0 }),
-      nodeMetal: new THREE.MeshStandardMaterial({ map: tex.metal, color: 0xb4bcc4, roughness: 0.42, metalness: 0.78 }),
-      nodeLeaf: new THREE.MeshStandardMaterial({ color: 0x35603a, roughness: 1.0, metalness: 0 }),
-      nodeTrunk: new THREE.MeshStandardMaterial({ map: tex.wood, color: 0x6c5138, roughness: 0.9, metalness: 0.02 }),
-      flagAmber: new THREE.MeshStandardMaterial({ color: 0xe8a21a, roughness: 0.55, metalness: 0.1, emissive: 0x6b3f00, emissiveIntensity: 0.45, side: THREE.DoubleSide }),
-      flagWhite: new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.6, metalness: 0.05, side: THREE.DoubleSide }),
+      // ---- ground ----
+      grass: std({ map: tex.fabric, color: 0x74b84e, roughness: 0.96, metalness: 0 }),
+      park: std({ map: tex.fabric, color: 0x6fbd52, roughness: 0.96, metalness: 0 }),
+      sidewalk: std({ map: tex.concrete, color: 0xe4dccb, roughness: 0.9, metalness: 0.02 }),
+      lotPlaza: std({ map: tex.concrete, color: 0xeadcc2, roughness: 0.88, metalness: 0.02 }),
+      lotAsphalt: std({ map: tex.asphalt, color: 0xa3afbd, roughness: 0.86, metalness: 0.05 }),
+      lotCommercial: std({ map: tex.concreteDark, color: 0xdcd0bc, roughness: 0.88, metalness: 0.02 }),
+      lotResidential: std({ map: tex.concreteDark, color: 0xcfc7b6, roughness: 0.9, metalness: 0.02 }),
+      lane: std({ color: 0xfff0b8, roughness: 0.8, metalness: 0.04, emissive: 0x4a3a10, emissiveIntensity: 0.12 }),
+      // ---- foliage ----
+      leaf: std({ color: 0x3f9a4a, roughness: 0.95, metalness: 0 }),
+      leaf2: std({ color: 0x66bd5c, roughness: 0.95, metalness: 0 }),
+      leafBright: std({ color: 0x86d96c, roughness: 0.95, metalness: 0 }),
+      leafDeep: std({ color: 0x2f7f48, roughness: 0.95, metalness: 0 }),
+      hedge: std({ color: 0x4fa653, roughness: 0.95, metalness: 0 }),
+      pond: std({ color: 0x2aa7d6, roughness: 0.12, metalness: 0.35, emissive: 0x0b4a66, emissiveIntensity: 0.35 }),
+      rust: std({ color: 0xb86a3e, roughness: 0.82, metalness: 0.4 }),
+      // ---- harvest nodes ----
+      nodeWood: std({ map: tex.wood, color: 0xe0aa66, roughness: 0.8, metalness: 0.02 }),
+      nodeBrick: std({ map: tex.brick, color: 0xe6bea0, roughness: 0.9, metalness: 0 }),
+      nodeMetal: std({ map: tex.metal, color: 0xdbe4ee, roughness: 0.38, metalness: 0.72 }),
+      nodeLeaf: std({ color: 0x5cbb5e, roughness: 0.95, metalness: 0 }),
+      nodeTrunk: std({ map: tex.wood, color: 0x8f6a46, roughness: 0.88, metalness: 0.02 }),
+      // ---- flags ----
+      flagAmber: std({ color: 0xffc233, roughness: 0.5, metalness: 0.1, emissive: 0x8a4a00, emissiveIntensity: 0.35, side: THREE.DoubleSide }),
+      flagWhite: std({ color: 0xfff8e8, roughness: 0.55, metalness: 0.05, side: THREE.DoubleSide }),
+      // ---- colorful facades ----
+      wallBrickWarm: std({ map: tex.brick, color: 0xffd8bf, roughness: 0.88, metalness: 0.02 }),
+      wallBrickRed: std({ map: tex.brick, color: 0xffc4a8, roughness: 0.88, metalness: 0.02 }),
+      wallConcreteCream: std({ map: tex.concrete, color: 0xfff1d6, roughness: 0.86, metalness: 0.02 }),
+      wallConcreteCool: std({ map: tex.concrete, color: 0xd7e8ff, roughness: 0.86, metalness: 0.02 }),
+      wallPlasterCream: std({ map: tex.plaster, color: 0xfff2d2, roughness: 0.88, metalness: 0.02 }),
+      wallPlasterPeach: std({ map: tex.plaster, color: 0xffd7b5, roughness: 0.88, metalness: 0.02 }),
+      wallPlasterSky: std({ map: tex.plaster, color: 0xcfe8ff, roughness: 0.88, metalness: 0.02 }),
+      wallTeal: std({ map: tex.metalPainted, color: 0x5fd0d8, roughness: 0.62, metalness: 0.22 }),
+      wallBlue: std({ map: tex.metalPainted, color: 0x5f9df2, roughness: 0.62, metalness: 0.22 }),
+      wallGlassBlue: std({ map: tex.metalPainted, color: 0x6fb6e8, roughness: 0.5, metalness: 0.3 }),
+      wallDarkBlue: std({ map: tex.concreteDark, color: 0x8fa6d8, roughness: 0.78, metalness: 0.08 }),
+      wallIndustrial: std({ map: tex.corrugated, color: 0xd7e2ea, roughness: 0.68, metalness: 0.22 }),
+      wallHospital: std({ map: tex.concrete, color: 0xf4f8ff, roughness: 0.84, metalness: 0.02 }),
+      wallCampus: std({ map: tex.brick, color: 0xffe0c2, roughness: 0.88, metalness: 0.02 }),
+      // ---- trim / roofs ----
+      trimCream: std({ map: tex.concrete, color: 0xfff4dc, roughness: 0.82, metalness: 0.02 }),
+      trimBlue: std({ map: tex.metalPainted, color: 0x4f8fe8, roughness: 0.55, metalness: 0.25 }),
+      trimGold: std({ map: tex.metalPainted, color: 0xffc84a, roughness: 0.5, metalness: 0.35 }),
+      trimWhite: std({ color: 0xfff8ec, roughness: 0.8, metalness: 0.02 }),
+      roofGravel: std({ map: tex.concreteDark, color: 0xb8b2a4, roughness: 0.92, metalness: 0.02 }),
+      roofBlue: std({ map: tex.metalPainted, color: 0x4f8fe8, roughness: 0.55, metalness: 0.3 }),
+      roofTeal: std({ map: tex.metalPainted, color: 0x3fb8b8, roughness: 0.55, metalness: 0.3 }),
+      roofTerracotta: std({ map: tex.brick, color: 0xf08a5a, roughness: 0.82, metalness: 0.04 }),
+      roofCream: std({ map: tex.concrete, color: 0xf0e2c4, roughness: 0.88, metalness: 0.02 }),
+      roofGreen: std({ map: tex.metalPainted, color: 0x5fae6a, roughness: 0.6, metalness: 0.2 }),
+      roofMetal: std({ map: tex.metal, color: 0xcbd6e0, roughness: 0.45, metalness: 0.55 }),
+      roofVent: std({ color: 0xb8c4d0, roughness: 0.5, metalness: 0.5 }),
+      solar: std({ color: 0x1f4f9a, roughness: 0.22, metalness: 0.55, emissive: 0x0a1f4a, emissiveIntensity: 0.25 }),
+      solarFrame: std({ color: 0xd9e2ec, roughness: 0.4, metalness: 0.6 }),
+      // ---- awnings / planters / flowers ----
+      awningRed: std({ color: 0xe8483e, roughness: 0.72, metalness: 0.04 }),
+      awningBlue: std({ color: 0x2f7fe8, roughness: 0.72, metalness: 0.04 }),
+      awningGold: std({ color: 0xffb52e, roughness: 0.72, metalness: 0.04 }),
+      awningTeal: std({ color: 0x2fb8b0, roughness: 0.72, metalness: 0.04 }),
+      awningWhite: std({ color: 0xfff6e6, roughness: 0.72, metalness: 0.04 }),
+      planter: std({ map: tex.concrete, color: 0xe6d8bd, roughness: 0.88, metalness: 0.02 }),
+      flowerRed: std({ color: 0xff5a5a, roughness: 0.8, metalness: 0.02 }),
+      flowerYellow: std({ color: 0xffd84a, roughness: 0.8, metalness: 0.02 }),
+      flowerPink: std({ color: 0xff8ac2, roughness: 0.8, metalness: 0.02 }),
+      flowerPurple: std({ color: 0xb07aff, roughness: 0.8, metalness: 0.02 }),
+      // ---- clean windows ----
+      glassClean: std({ color: 0x8fd4ff, roughness: 0.12, metalness: 0.55, emissive: 0x1a4a6a, emissiveIntensity: 0.25 }),
+      glassWarm: std({ color: 0xffd27a, roughness: 0.2, metalness: 0.2, emissive: 0xffa63a, emissiveIntensity: 0.55 }),
+      glassCool: std({ color: 0x9fe0ff, roughness: 0.2, metalness: 0.2, emissive: 0x4aa6e8, emissiveIntensity: 0.45 }),
+      // ---- bright cars ----
+      carRed: std({ color: 0xe8483e, roughness: 0.36, metalness: 0.45 }),
+      carBlue: std({ color: 0x2f7fe8, roughness: 0.36, metalness: 0.45 }),
+      carYellow: std({ color: 0xffc233, roughness: 0.36, metalness: 0.45 }),
+      carTeal: std({ color: 0x2fb8b0, roughness: 0.36, metalness: 0.45 }),
+      carWhite: std({ color: 0xf4f2ea, roughness: 0.38, metalness: 0.35 }),
+      carOrange: std({ color: 0xff8a2e, roughness: 0.36, metalness: 0.45 }),
+      carGreen: std({ color: 0x55b86a, roughness: 0.36, metalness: 0.45 }),
+      lampGlow: std({ color: 0xfff0b0, roughness: 0.3, metalness: 0.1, emissive: 0xffc84a, emissiveIntensity: 1.1 }),
     };
     // Material lookup by short plan key.
     this.matTable = {
@@ -255,7 +319,10 @@ export class ChunkManager {
     if (m) return m;
     const w = 768, h = 192, c = document.createElement('canvas'); c.width = w; c.height = h;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#0c1218'; ctx.fillRect(0, 0, w, h);
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+    bgGrad.addColorStop(0, '#1f5fb8'); bgGrad.addColorStop(1, '#123a78');
+    ctx.fillStyle = bgGrad; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(0, 0, w, h * 0.42);
     ctx.strokeStyle = accent; ctx.lineWidth = 6; roundRect(ctx, 8, 8, w - 16, h - 16, 14); ctx.stroke();
     ctx.fillStyle = accent; ctx.fillRect(26, h - 38, w - 52, 5);
     ctx.fillStyle = '#f3f0e6'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -464,6 +531,7 @@ export class ChunkManager {
       const mesh = new THREE.Mesh(merged, this.mat(matKey));
       mesh.matrixAutoUpdate = false; mesh.name = `c-${matKey}`;
       mesh.frustumCulled = true;
+      mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
     }
     // Landmark signs (cached materials, unique plane geometry).
@@ -497,6 +565,7 @@ export class ChunkManager {
       const mesh = new THREE.Mesh(geo, this.harvestMats[h.type]);
       mesh.position.set(h.x, 0.04, h.z); mesh.rotation.y = h.ry || 0; mesh.scale.setScalar(h.s || 1);
       mesh.matrixAutoUpdate = true;
+      mesh.castShadow = true; mesh.receiveShadow = true;
       group.add(mesh);
       const node = {
         type: h.type, def, name: def.name, resource: def.resource, hp: def.hp, maxHp: def.hp,
@@ -604,27 +673,37 @@ export class ChunkManager {
     plan.trees.push({ x, z, s, ry });
   }
   _addLamp(plan, x, z) {
-    this._cyl(plan, 'metalBlack', 0.08, 0.13, 5.4, 6, x, 2.7, z);
-    this._box(plan, 'metalBlack', 0.56, 0.1, 0.56, x, 5.42, z);
-    this._box(plan, 'emitWarm', 0.38, 0.2, 0.38, x, 5.3, z);
+    this._cyl(plan, 'trimBlue', 0.09, 0.15, 5.4, 6, x, 2.7, z);
+    this._box(plan, 'trimBlue', 0.62, 0.12, 0.62, x, 5.42, z);
+    this._box(plan, 'lampGlow', 0.42, 0.22, 0.42, x, 5.3, z);
     this._col(plan, x - 0.2, x + 0.2, z - 0.2, z + 0.2, 5.4, { tag: 'outer', blocksNav: true });
   }
   _addBench(plan, x, z, ry = 0) {
-    this._box(plan, 'woodDark', 1.9, 0.1, 0.5, x, 0.48, z, ry);
-    this._box(plan, 'woodDark', 1.9, 0.46, 0.1, x - Math.sin(ry) * 0.24, 0.72, z - Math.cos(ry) * 0.24, ry);
-    this._box(plan, 'metalBlack', 0.12, 0.46, 0.42, x + Math.cos(ry) * 0.75, 0.25, z - Math.sin(ry) * 0.75, ry);
-    this._box(plan, 'metalBlack', 0.12, 0.46, 0.42, x - Math.cos(ry) * 0.75, 0.25, z + Math.sin(ry) * 0.75, ry);
+    this._box(plan, 'wood', 1.9, 0.1, 0.5, x, 0.48, z, ry);
+    this._box(plan, 'wood', 1.9, 0.46, 0.1, x - Math.sin(ry) * 0.24, 0.72, z - Math.cos(ry) * 0.24, ry);
+    this._box(plan, 'trimBlue', 0.12, 0.46, 0.42, x + Math.cos(ry) * 0.75, 0.25, z - Math.sin(ry) * 0.75, ry);
+    this._box(plan, 'trimBlue', 0.12, 0.46, 0.42, x - Math.cos(ry) * 0.75, 0.25, z + Math.sin(ry) * 0.75, ry);
     this._col(plan, x - 1.0, x + 1.0, z - 0.5, z + 0.5, 0.95, { tag: 'bench' });
   }
   _addCar(plan, x, z, ry = 0, color = 'metalPainted', collide = true) {
     const c = Math.abs(Math.cos(ry)) > 0.7;
     const w = c ? 4.3 : 1.85, d = c ? 1.85 : 4.3;
-    this._box(plan, color, w * 0.96, 0.62, d * 0.96, x, 0.66, z, 0);
-    this._box(plan, color, c ? 2.2 : 1.62, 0.62, c ? 1.62 : 2.2, x, 1.26, z, 0);
-    this._box(plan, 'glassDark', c ? 1.9 : 1.68, 0.45, c ? 1.68 : 1.9, x, 1.3, z, 0);
+    // Map generic paint keys to a bright stylized car palette so streets feel colorful.
+    const palette = ['carRed', 'carBlue', 'carYellow', 'carTeal', 'carWhite', 'carOrange', 'carGreen'];
+    const generic = color === 'metalPainted' || color === 'metalBlack' || color === 'plasticBlue' || color === 'metalWhite';
+    const paint = generic ? palette[Math.abs(Math.round(x * 7 + z * 13)) % palette.length] : color;
+    this._box(plan, paint, w * 0.96, 0.62, d * 0.96, x, 0.66, z, 0);
+    this._box(plan, paint, c ? 2.2 : 1.62, 0.62, c ? 1.62 : 2.2, x, 1.26, z, 0);
+    this._box(plan, 'glassClean', c ? 1.9 : 1.68, 0.45, c ? 1.68 : 1.9, x, 1.3, z, 0);
+    // Bumpers, headlights and roof trim.
+    this._box(plan, 'trimWhite', c ? 0.28 : w * 0.9, 0.18, c ? d * 0.9 : 0.28, x + (c ? w * 0.48 : 0), 0.52, z + (c ? 0 : d * 0.48), 0);
+    this._box(plan, 'trimWhite', c ? 0.28 : w * 0.9, 0.18, c ? d * 0.9 : 0.28, x - (c ? w * 0.48 : 0), 0.52, z - (c ? 0 : d * 0.48), 0);
+    this._box(plan, 'lampGlow', c ? 0.16 : 0.42, 0.2, c ? 0.42 : 0.16, x + (c ? w * 0.49 : 0), 0.78, z + (c ? 0 : d * 0.49), 0);
+    this._box(plan, 'emitRed', c ? 0.16 : 0.42, 0.18, c ? 0.42 : 0.16, x - (c ? w * 0.49 : 0), 0.78, z - (c ? 0 : d * 0.49), 0);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
       const wx = x + (c ? sx * w * 0.32 : sx * w * 0.46), wz = z + (c ? sz * d * 0.46 : sz * d * 0.32);
       this._box(plan, 'rubber', c ? 0.68 : 0.28, 0.66, c ? 0.28 : 0.68, wx, 0.34, wz);
+      this._box(plan, 'trimWhite', c ? 0.36 : 0.16, 0.36, c ? 0.16 : 0.36, wx, 0.34, wz);
     }
     if (collide) this._col(plan, x - w / 2, x + w / 2, z - d / 2, z + d / 2, 1.55, { tag: 'car' });
   }
@@ -704,6 +783,19 @@ export class ChunkManager {
     this._addLamp(plan, x0 + 57.4, z0 + 52.5);
     if (rng() < 0.65) this._addLamp(plan, x0 + 52.5, z0 + 6.6);
     if (rng() < 0.65) this._addLamp(plan, x0 + 11.5, z0 + 57.4);
+    // Bright street trees in planters along the sidewalks (cheap, merged with the chunk).
+    const streetTrees = [
+      [x0 + 6.6, z0 + 21.5], [x0 + 57.4, z0 + 42.5], [x0 + 21.5, z0 + 6.6], [x0 + 42.5, z0 + 57.4],
+    ];
+    for (const [tx, tz] of streetTrees) {
+      if (rng() < 0.25 || !this._freeAt(plan, tx, tz, 0.85)) continue;
+      this._box(plan, 'planter', 1.5, 0.42, 1.5, tx, 0.24, tz, 0, 2.0);
+      this._box(plan, 'hedge', 1.25, 0.3, 1.25, tx, 0.58, tz, 0, 0);
+      this._box(plan, rng() < 0.5 ? 'flowerYellow' : 'flowerPink', 0.28, 0.2, 0.28, tx - 0.32, 0.8, tz + 0.2, 0, 0);
+      this._box(plan, rng() < 0.5 ? 'flowerRed' : 'flowerPurple', 0.28, 0.2, 0.28, tx + 0.32, 0.8, tz - 0.2, 0, 0);
+      // Visual-only street tree: no new collider, so collision data stays unchanged.
+      plan.trees.push({ x: tx, z: tz, s: 0.72 + rng() * 0.18, ry: rng() * 6.28 });
+    }
     this._planHarvestables(plan, rng);
     return plan;
   }
@@ -714,10 +806,13 @@ export class ChunkManager {
     const rng = mulberry32(b.seed || 1);
     const { x, z, w, d, h } = b;
     const trim = st.trim;
+    const roof = st.roof || 'roofGravel';
     emit(st.wall, w, h, d, x, h / 2, z, 0, st.tile);
     emit(trim, w + 0.36, 0.6, d + 0.36, x, 0.3, z, 0, 2.4);
-    // Cornice, parapets and corner pilasters.
+    // Colored roof slab + bright parapet cap.
+    emit(roof, w - 0.5, 0.2, d - 0.5, x, h + 0.14, z, 0, 2.0);
     emit(trim, w + 0.34, 0.34, d + 0.34, x, h + 0.08, z, 0, 2.4);
+    emit(roof, w + 0.44, 0.16, d + 0.44, x, h + 0.78, z, 0, 2.0);
     emit(trim, w + 0.2, 0.62, 0.3, x, h + 0.45, z + d / 2 - 0.05, 0, 2.0);
     emit(trim, w + 0.2, 0.62, 0.3, x, h + 0.45, z - d / 2 + 0.05, 0, 2.0);
     emit(trim, 0.3, 0.62, d + 0.2, x + w / 2 - 0.05, h + 0.45, z, 0, 2.0);
@@ -741,51 +836,98 @@ export class ChunkManager {
       if (y > h - 1.3) break;
       for (let c = 0; c < colsW; c++) {
         const px = x - w / 2 + (c + 0.5) * (w / colsW), pw = (w / colsW) * 0.62;
-        const mat = rng() < st.lit ? 'glassLitWarm' : rng() < 0.035 ? 'glassLitRed' : 'glassDark';
+        const mat = rng() < st.lit ? 'glassWarm' : rng() < 0.12 ? 'glassCool' : 'glassClean';
         emit(mat, pw, paneH, 0.1, px, y, z + d / 2 + 0.035, 0, 0);
-        const mat2 = rng() < st.lit ? 'glassLitWarm' : rng() < 0.035 ? 'glassLitRed' : 'glassDark';
+        const mat2 = rng() < st.lit ? 'glassWarm' : rng() < 0.12 ? 'glassCool' : 'glassClean';
         emit(mat2, pw, paneH, 0.1, px, y, z - d / 2 - 0.035, 0, 0);
       }
       for (let c = 0; c < colsD; c++) {
         const pz = z - d / 2 + (c + 0.5) * (d / colsD), pd = (d / colsD) * 0.62;
-        const mat = rng() < st.lit ? 'glassLitWarm' : rng() < 0.035 ? 'glassLitRed' : 'glassDark';
+        const mat = rng() < st.lit ? 'glassWarm' : rng() < 0.12 ? 'glassCool' : 'glassClean';
         emit(mat, 0.1, paneH, pd, x + w / 2 + 0.035, y, pz, 0, 0);
-        const mat2 = rng() < st.lit ? 'glassLitWarm' : rng() < 0.035 ? 'glassLitRed' : 'glassDark';
+        const mat2 = rng() < st.lit ? 'glassWarm' : rng() < 0.12 ? 'glassCool' : 'glassClean';
         emit(mat2, 0.1, paneH, pd, x - w / 2 - 0.035, y, pz, 0, 0);
       }
+      // Clean bright sills under each window row.
+      emit(trim, w + 0.1, 0.14, 0.22, x, y - paneH / 2 - 0.14, z + d / 2 + 0.08, 0, 0);
+      emit(trim, w + 0.1, 0.14, 0.22, x, y - paneH / 2 - 0.14, z - d / 2 - 0.08, 0, 0);
     }
     // ---- ground floor frontage (+Z faces the road) ----
+    const frontZ = z + d / 2;
     if (b.style === 'industrial') {
-      emit('metalWhite', 5.2, 4.4, 0.16, x + w * 0.18, 2.25, z + d / 2 + 0.05, 0, 0);
-      emit('hazardYellow', 5.5, 0.24, 0.2, x + w * 0.18, 4.55, z + d / 2 + 0.06, 0, 0);
-      emit('glassLitWarm', 2.0, 1.15, 0.1, x - w * 0.28, 2.5, z + d / 2 + 0.04, 0, 0);
-      emit('concreteDark', 5.6, 0.5, 3.2, x + w * 0.18, 0.25, z + d / 2 + 1.35, 0, 2.2);
+      emit('trimBlue', 5.2, 4.4, 0.16, x + w * 0.18, 2.25, frontZ + 0.05, 0, 0);
+      emit('hazardYellow', 5.5, 0.24, 0.2, x + w * 0.18, 4.55, frontZ + 0.06, 0, 0);
+      emit('glassWarm', 2.0, 1.15, 0.1, x - w * 0.28, 2.5, frontZ + 0.04, 0, 0);
+      emit('trimCream', 5.6, 0.5, 3.2, x + w * 0.18, 0.25, frontZ + 1.35, 0, 2.2);
+      emit('awningGold', 2.4, 0.16, 1.2, x - w * 0.28, 3.25, frontZ + 0.55, 0, 0);
     } else if (b.style === 'concrete' && b.institution) {
-      // Hospital / institutional entrance: canopy on columns, glass doors, red emergency light.
-      emit('glassDark', w * 0.34, 2.7, 0.12, x, 1.95, z + d / 2 + 0.05, 0, 0);
-      emit('glassLitWarm', w * 0.12, 2.4, 0.12, x - w * 0.1, 1.9, z + d / 2 + 0.07, 0, 0);
-      emit(trim, w * 0.56, 0.32, 2.6, x, 3.7, z + d / 2 + 1.2, 0, 2.2);
-      for (const sx of [-1, 1]) emit('metalPainted', 0.32, 3.6, 0.32, x + sx * w * 0.25, 1.8, z + d / 2 + 2.3, 0, 0);
-      emit('emitRed', 0.4, 0.3, 0.16, x, 3.36, z + d / 2 + 0.12, 0, 0);
+      // Hospital / institutional entrance: bright canopy on columns, clean glass doors, red emergency light.
+      emit('glassClean', w * 0.34, 2.7, 0.12, x, 1.95, frontZ + 0.05, 0, 0);
+      emit('glassWarm', w * 0.12, 2.4, 0.12, x - w * 0.1, 1.9, frontZ + 0.07, 0, 0);
+      emit('awningTeal', w * 0.56, 0.32, 2.6, x, 3.7, frontZ + 1.2, 0, 2.2);
+      emit('trimWhite', w * 0.56, 0.12, 0.18, x, 3.52, frontZ + 2.45, 0, 0);
+      for (const sx of [-1, 1]) emit('trimBlue', 0.32, 3.6, 0.32, x + sx * w * 0.25, 1.8, frontZ + 2.3, 0, 0);
+      emit('emitRed', 0.4, 0.3, 0.16, x, 3.36, frontZ + 0.12, 0, 0);
+      for (const sx of [-1, 1]) {
+        emit('planter', 1.5, 0.55, 0.8, x + sx * (w * 0.34), 0.3, frontZ + 1.1, 0, 0);
+        emit('hedge', 1.3, 0.5, 0.65, x + sx * (w * 0.34), 0.8, frontZ + 1.1, 0, 0);
+        emit('flowerYellow', 0.3, 0.22, 0.3, x + sx * (w * 0.34) - 0.35, 1.08, frontZ + 1.1, 0, 0);
+        emit('flowerPink', 0.3, 0.22, 0.3, x + sx * (w * 0.34) + 0.35, 1.08, frontZ + 1.1, 0, 0);
+      }
     } else {
       const gw = Math.min(4.2, w * 0.26);
-      emit('glassDark', gw, 2.5, 0.12, x - w * 0.25, 1.85, z + d / 2 + 0.05, 0, 0);
-      emit('glassLitWarm', gw, 2.5, 0.12, x + w * 0.25, 1.85, z + d / 2 + 0.05, 0, 0);
-      emit('plasticDark', 1.15, 2.35, 0.14, x, 1.7, z + d / 2 + 0.06, 0, 0);
-      emit(st.accent, Math.min(w * 0.7, 11), 0.28, 1.15, x, 3.35, z + d / 2 + 0.52, 0, 0);
+      emit('glassClean', gw, 2.5, 0.12, x - w * 0.25, 1.85, frontZ + 0.05, 0, 0);
+      emit('glassWarm', gw, 2.5, 0.12, x + w * 0.25, 1.85, frontZ + 0.05, 0, 0);
+      emit('trimBlue', 1.15, 2.35, 0.14, x, 1.7, frontZ + 0.06, 0, 0);
+      emit('lampGlow', 0.3, 0.3, 0.16, x, 2.55, frontZ + 0.14, 0, 0);
+      // Striped awning over the storefront.
+      const aw = Math.min(w * 0.72, 11.5), ax = x, az = frontZ + 0.62;
+      emit(st.accent, aw, 0.2, 1.35, ax, 3.38, az, 0, 0);
+      emit('awningWhite', aw * 0.34, 0.21, 1.37, ax - aw * 0.28, 3.38, az, 0, 0);
+      emit('awningWhite', aw * 0.34, 0.21, 1.37, ax + aw * 0.28, 3.38, az, 0, 0);
+      emit('trimWhite', aw, 0.16, 0.12, ax, 3.22, az + 0.68, 0, 0);
+      // Flower boxes under the shop windows.
+      for (const sx of [-1, 1]) {
+        const fx = x + sx * w * 0.25;
+        emit('planter', gw * 0.86, 0.3, 0.42, fx, 0.62, frontZ + 0.3, 0, 0);
+        emit('leafBright', gw * 0.78, 0.22, 0.34, fx, 0.86, frontZ + 0.3, 0, 0);
+        emit(sx < 0 ? 'flowerRed' : 'flowerYellow', 0.28, 0.2, 0.28, fx - gw * 0.22, 1.02, frontZ + 0.3, 0, 0);
+        emit(sx < 0 ? 'flowerPink' : 'flowerPurple', 0.28, 0.2, 0.28, fx + gw * 0.22, 1.02, frontZ + 0.3, 0, 0);
+      }
     }
-    // ---- roof plant ----
+    // ---- roof plant + colorful rooftop details ----
     if (b.roofPlant !== false) {
       const n = h > 25 ? 3 : 2;
       for (let i = 0; i < n; i++) {
         const bw = 1.8 + rng() * 2.6, bd = 1.8 + rng() * 2.4, bh = 1.0 + rng() * 2.2;
         const bx = x + (rng() - 0.5) * (w - bw - 3.2), bz = z + (rng() - 0.5) * (d - bd - 3.2);
-        emit(i === 0 ? 'metalPainted' : 'concreteDark', bw, bh, bd, bx, h + 0.15 + bh / 2, bz, 0, 2.0);
+        emit(i === 0 ? 'trimBlue' : 'roofVent', bw, bh, bd, bx, h + 0.15 + bh / 2, bz, 0, 2.0);
+        emit('trimCream', bw + 0.18, 0.16, bd + 0.18, bx, h + 0.15 + bh + 0.08, bz, 0, 0);
+      }
+      // Solar panel array on the sunny side of the roof.
+      const panels = 2 + ((rng() * 3) | 0);
+      for (let i = 0; i < panels; i++) {
+        const px = x - w * 0.28 + i * 1.75, pz = z - d * 0.24;
+        emit('solarFrame', 1.55, 0.12, 1.05, px, h + 0.42, pz, 0, 0);
+        emit('solar', 1.42, 0.08, 0.92, px, h + 0.5, pz, 0, 0);
+      }
+      // Rooftop water tank / access hut.
+      if (rng() < 0.55) {
+        const tx = x + w * 0.24, tz = z + d * 0.18;
+        emit('roofVent', 1.5, 1.1, 1.5, tx, h + 0.7, tz, 0, 0);
+        emit('trimBlue', 1.7, 0.18, 1.7, tx, h + 1.32, tz, 0, 0);
+        emit('trimCream', 0.9, 0.7, 0.9, tx, h + 1.7, tz, 0, 0);
+      }
+      // Roof vents.
+      for (let i = 0; i < 2; i++) {
+        const vx = x + (rng() - 0.5) * (w * 0.5), vz = z + (rng() - 0.5) * (d * 0.5);
+        emit('roofVent', 0.5, 0.7, 0.5, vx, h + 0.5, vz, 0, 0);
+        emit('trimBlue', 0.72, 0.12, 0.72, vx, h + 0.9, vz, 0, 0);
       }
     }
     if (h > 20) {
       const ax = x + (w * 0.24), az = z - (d * 0.2);
-      emit('metalBlack', 0.16, 6.5, 0.16, ax, h + 3.25, az, 0, 0);
+      emit('trimBlue', 0.16, 6.5, 0.16, ax, h + 3.25, az, 0, 0);
       emit('emitRed', 0.3, 0.3, 0.3, ax, h + 6.6, az, 0, 0);
     }
   }
@@ -864,10 +1006,18 @@ export class ChunkManager {
     this._col(plan, px - 5.2, px + 5.2, pz - 5.2, pz + 5.2, 0.3, { tag: 'pond' });
     // Gazebo on the east side.
     const gx = cx + 12.8, gz = cz - 11.8;
-    this._box(plan, 'woodDark', 4.8, 0.3, 4.8, gx, 0.2, gz, 0, 2.0);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this._box(plan, 'wood', 0.26, 2.9, 0.26, gx + sx * 1.95, 1.75, gz + sz * 1.95, 0, 1.6);
-    this._cyl(plan, 'woodDark', 0.08, 3.1, 1.5, 8, gx, 3.95, gz, Math.PI / 8, 1.8);
+    this._box(plan, 'wood', 4.8, 0.3, 4.8, gx, 0.2, gz, 0, 2.0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) this._box(plan, 'trimCream', 0.26, 2.9, 0.26, gx + sx * 1.95, 1.75, gz + sz * 1.95, 0, 1.6);
+    this._cyl(plan, 'roofTeal', 0.08, 3.1, 1.5, 8, gx, 3.95, gz, Math.PI / 8, 1.8);
+    this._box(plan, 'trimGold', 0.36, 0.36, 0.36, gx, 4.78, gz, 0, 0);
     this._col(plan, gx - 2.3, gx + 2.3, gz - 2.3, gz + 2.3, 3.2, { tag: 'gazebo' });
+    // Bright flower beds around the pond.
+    for (const [fx, fz, fm] of [[px - 8.2, pz + 2.0, 'flowerPink'], [px + 8.0, pz - 2.4, 'flowerYellow'], [px - 2.0, pz + 8.2, 'flowerRed'], [px + 2.6, pz - 8.0, 'flowerPurple']]) {
+      this._box(plan, 'planter', 2.2, 0.36, 1.1, fx, 0.22, fz, 0, 0);
+      this._box(plan, 'hedge', 1.9, 0.26, 0.85, fx, 0.5, fz, 0, 0);
+      this._box(plan, fm, 0.34, 0.22, 0.34, fx - 0.5, 0.72, fz, 0, 0);
+      this._box(plan, 'flowerYellow', 0.34, 0.22, 0.34, fx + 0.5, 0.72, fz, 0, 0);
+    }
     // Entrance sign.
     const sy = cz - 19.5;
     for (const sx of [-1, 1]) {

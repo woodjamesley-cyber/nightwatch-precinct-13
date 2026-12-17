@@ -309,6 +309,7 @@ export class Bot {
     this.model.update(dt, {
       speed: this.speedNow, moving: this.moving, aiming: this.aimBlend > 0.35, crouch: this.crouchBlend,
       aimingPitch: this.aimPitch, dead: false, stunned: 0, reloading: this.reloading || this.reloadT > 0,
+      sprinting: this.speedNow > 4.4 && this.aimBlend < 0.35 && this.crouchBlend < 0.2,
       time: game.time,
     });
   }

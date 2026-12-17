@@ -70,47 +70,57 @@ function drips(ctx, w, h, rng, count, color = 'rgba(10,12,10,0.22)') {
 // ---------------------------------------------------------------------------
 function texAsphalt() {
   const s = 512, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(101);
-  ctx.fillStyle = '#1d2024'; ctx.fillRect(0, 0, s, s);
-  blotch(ctx, s, s, rng, 'rgba(8,10,13,ALPHA)', 26, 30, 130, 0.15, 0.4);
-  blotch(ctx, s, s, rng, 'rgba(75,82,90,ALPHA)', 18, 20, 90, 0.05, 0.16);
+  // Clean blue-grey city asphalt with a stylised, readable aggregate.
+  ctx.fillStyle = '#3c434d'; ctx.fillRect(0, 0, s, s);
+  blotch(ctx, s, s, rng, 'rgba(24,30,40,ALPHA)', 22, 30, 130, 0.1, 0.24);
+  blotch(ctx, s, s, rng, 'rgba(150,164,180,ALPHA)', 20, 24, 100, 0.06, 0.18);
+  blotch(ctx, s, s, rng, 'rgba(92,104,118,ALPHA)', 14, 40, 140, 0.05, 0.14);
   // aggregate stones
   for (let i = 0; i < 5200; i++) {
-    const g = 70 + rng() * 80;
-    ctx.fillStyle = `rgba(${g},${g + 4},${g + 8},${0.1 + rng() * 0.28})`;
+    const g = 120 + rng() * 95;
+    ctx.fillStyle = `rgba(${g},${g + 5},${g + 12},${0.12 + rng() * 0.3})`;
     const r = 0.5 + rng() * 1.7;
     ctx.beginPath(); ctx.arc(rng() * s, rng() * s, r, 0, 7); ctx.fill();
   }
-  // tar patches
-  ctx.fillStyle = 'rgba(8,9,11,0.35)';
+  // repaired tar patches, lighter than the base so they read as paint/sealant
+  ctx.fillStyle = 'rgba(30,36,44,0.28)';
   ctx.fillRect(40 + rng() * 60, 290 + rng() * 40, 170, 46);
-  cracks(ctx, s, s, rng, 14, 'rgba(3,4,5,0.7)', 130);
-  cracks(ctx, s, s, rng, 8, 'rgba(75,85,95,0.14)', 80);
-  noise(ctx, s, s, rng, 13);
+  ctx.strokeStyle = 'rgba(160,174,190,0.14)'; ctx.lineWidth = 2;
+  ctx.strokeRect(40 + rng() * 60, 290 + rng() * 40, 170, 46);
+  cracks(ctx, s, s, rng, 10, 'rgba(18,22,28,0.5)', 120);
+  cracks(ctx, s, s, rng, 8, 'rgba(170,184,198,0.16)', 80);
+  noise(ctx, s, s, rng, 10);
   return c;
 }
-function texConcrete(base = [82, 86, 88], seed = 2) {
+function texConcrete(base = [150, 154, 156], seed = 2) {
   const s = 512, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(seed);
   ctx.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; ctx.fillRect(0, 0, s, s);
-  blotch(ctx, s, s, rng, 'rgba(18,20,18,ALPHA)', 22, 30, 150, 0.1, 0.34);
-  blotch(ctx, s, s, rng, 'rgba(150,148,136,ALPHA)', 12, 20, 100, 0.04, 0.12);
-  drips(ctx, s, s, rng, 14);
-  cracks(ctx, s, s, rng, 7, 'rgba(12,12,12,0.55)', 120);
-  // form seams
-  ctx.strokeStyle = 'rgba(15,16,16,0.35)'; ctx.lineWidth = 2;
+  // Soft sun-bleached mottling and warm bounce light.
+  blotch(ctx, s, s, rng, 'rgba(92,100,108,ALPHA)', 20, 30, 150, 0.08, 0.22);
+  blotch(ctx, s, s, rng, 'rgba(232,226,208,ALPHA)', 16, 24, 110, 0.06, 0.18);
+  blotch(ctx, s, s, rng, 'rgba(160,176,190,ALPHA)', 10, 40, 130, 0.04, 0.12);
+  drips(ctx, s, s, rng, 10, 'rgba(90,96,100,0.16)');
+  cracks(ctx, s, s, rng, 5, 'rgba(86,92,98,0.42)', 110);
+  // form seams with a light bevel so panels read cleanly in daylight
+  ctx.strokeStyle = 'rgba(72,78,84,0.32)'; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(0, 256); ctx.lineTo(s, 256); ctx.moveTo(256, 0); ctx.lineTo(256, s); ctx.stroke();
-  scratches(ctx, s, s, rng, 26);
-  noise(ctx, s, s, rng, 11);
+  ctx.strokeStyle = 'rgba(255,250,236,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, 258); ctx.lineTo(s, 258); ctx.moveTo(258, 0); ctx.lineTo(258, s); ctx.stroke();
+  scratches(ctx, s, s, rng, 22, 'rgba(255,252,240,0.16)');
+  noise(ctx, s, s, rng, 8);
   return c;
 }
 function texPlaster(seed = 4) {
   const s = 512, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(seed);
-  ctx.fillStyle = '#696c62'; ctx.fillRect(0, 0, s, s);
-  blotch(ctx, s, s, rng, 'rgba(120,110,82,ALPHA)', 16, 40, 150, 0.08, 0.3);
-  blotch(ctx, s, s, rng, 'rgba(30,34,28,ALPHA)', 20, 20, 120, 0.1, 0.32);
-  // peeling patches
-  for (let i = 0; i < 10; i++) {
+  // Warm cream stucco with soft stylised patches.
+  ctx.fillStyle = '#d6cdb8'; ctx.fillRect(0, 0, s, s);
+  blotch(ctx, s, s, rng, 'rgba(255,244,214,ALPHA)', 18, 40, 150, 0.08, 0.24);
+  blotch(ctx, s, s, rng, 'rgba(168,146,112,ALPHA)', 16, 24, 120, 0.06, 0.2);
+  blotch(ctx, s, s, rng, 'rgba(190,204,214,ALPHA)', 8, 30, 110, 0.04, 0.12);
+  // peeling patches, kept light and painterly
+  for (let i = 0; i < 9; i++) {
     const x = rng() * s, y = rng() * s, rx = 8 + rng() * 28, ry = 6 + rng() * 22;
-    ctx.fillStyle = 'rgba(64,62,56,0.7)';
+    ctx.fillStyle = 'rgba(176,158,132,0.55)';
     ctx.beginPath();
     for (let a = 0; a < 12; a++) {
       const ang = (a / 12) * Math.PI * 2, rr = 0.6 + rng() * 0.5;
@@ -118,37 +128,45 @@ function texPlaster(seed = 4) {
       if (a === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
     ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = 'rgba(180,178,165,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,246,224,0.5)'; ctx.lineWidth = 1.5; ctx.stroke();
   }
-  drips(ctx, s, s, rng, 16, 'rgba(30,28,20,0.26)');
-  cracks(ctx, s, s, rng, 5, 'rgba(30,28,24,0.5)', 90);
-  noise(ctx, s, s, rng, 10);
+  drips(ctx, s, s, rng, 12, 'rgba(120,104,78,0.16)');
+  cracks(ctx, s, s, rng, 4, 'rgba(112,98,78,0.4)', 80);
+  noise(ctx, s, s, rng, 7);
   return c;
 }
 function texBrick() {
   const s = 512, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(7);
-  ctx.fillStyle = '#252422'; ctx.fillRect(0, 0, s, s);
+  // Warm terracotta brick with pale mortar for a bright, semi-realistic facade.
+  ctx.fillStyle = '#d8c8b2'; ctx.fillRect(0, 0, s, s);
   const rows = 16, bh = s / rows, bw = s / 8;
   for (let r = 0; r < rows; r++) {
     const off = (r % 2) * bw * 0.5;
     for (let i = -1; i < 9; i++) {
       const x = i * bw + off + 2, y = r * bh + 2, w = bw - 4, h = bh - 4;
-      const hue = 8 + rng() * 14, sat = 26 + rng() * 22, lum = 21 + rng() * 13;
+      const hue = 8 + rng() * 16, sat = 44 + rng() * 22, lum = 40 + rng() * 15;
       ctx.fillStyle = `hsl(${hue},${sat}%,${lum}%)`;
       ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = `rgba(255,200,160,${0.04 + rng() * 0.06})`;
-      ctx.fillRect(x, y, w, 2);
-      ctx.fillStyle = 'rgba(0,0,0,0.24)';
-      ctx.fillRect(x, y + h - 2, w, 2);
-      if (rng() < 0.35) {
-        ctx.fillStyle = `rgba(12,10,8,${0.15 + rng() * 0.2})`;
-        ctx.fillRect(x + rng() * w * 0.4, y + rng() * h * 0.4, w * (0.2 + rng() * 0.5), h * (0.2 + rng() * 0.5));
+      // top-left sunlit bevel and bottom-right shade
+      ctx.fillStyle = `rgba(255,224,190,${0.16 + rng() * 0.12})`;
+      ctx.fillRect(x, y, w, 2.5);
+      ctx.fillRect(x, y, 2, h);
+      ctx.fillStyle = 'rgba(92,42,28,0.28)';
+      ctx.fillRect(x, y + h - 2.5, w, 2.5);
+      ctx.fillRect(x + w - 2, y, 2, h);
+      if (rng() < 0.4) {
+        ctx.fillStyle = `rgba(255,196,140,${0.08 + rng() * 0.12})`;
+        ctx.fillRect(x + rng() * w * 0.3, y + rng() * h * 0.3, w * (0.25 + rng() * 0.45), h * (0.2 + rng() * 0.35));
+      }
+      if (rng() < 0.22) {
+        ctx.fillStyle = `rgba(110,48,32,${0.12 + rng() * 0.14})`;
+        ctx.fillRect(x + rng() * w * 0.4, y + rng() * h * 0.4, w * (0.2 + rng() * 0.4), h * (0.2 + rng() * 0.3));
       }
     }
   }
-  blotch(ctx, s, s, rng, 'rgba(6,7,6,ALPHA)', 16, 40, 150, 0.14, 0.38);
-  blotch(ctx, s, s, rng, 'rgba(95,110,80,ALPHA)', 8, 20, 70, 0.06, 0.16);
-  noise(ctx, s, s, rng, 12);
+  blotch(ctx, s, s, rng, 'rgba(255,226,190,ALPHA)', 12, 40, 150, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(110,120,86,ALPHA)', 6, 20, 70, 0.04, 0.1);
+  noise(ctx, s, s, rng, 8);
   return c;
 }
 function texBrickBump() {
@@ -167,32 +185,38 @@ function texTiles(name) {
   const lobby = name === 'lobby';
   const n = lobby ? 4 : 8;
   const cell = s / n;
-  ctx.fillStyle = lobby ? '#2a2b28' : '#1f2a29'; ctx.fillRect(0, 0, s, s);
+  // Lobby: warm cream stone with blue accent tiles. Morgue: clean aqua clinical tile.
+  ctx.fillStyle = lobby ? '#b9ad98' : '#9fc4c2'; ctx.fillRect(0, 0, s, s);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const v = rng();
-    const base = lobby ? [128 + v * 20, 126 + v * 18, 116 + v * 15] : [108 + v * 22, 128 + v * 22, 124 + v * 20];
+    const accent = lobby && ((x + y) % 4 === 0);
+    const base = lobby
+      ? (accent ? [74 + v * 18, 122 + v * 20, 178 + v * 22] : [226 + v * 16, 216 + v * 14, 194 + v * 14])
+      : [188 + v * 24, 224 + v * 20, 220 + v * 20];
     ctx.fillStyle = `rgb(${base[0] | 0},${base[1] | 0},${base[2] | 0})`;
     ctx.fillRect(x * cell + 3, y * cell + 3, cell - 6, cell - 6);
-    // bevel highlight
-    ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fillRect(x * cell + 3, y * cell + 3, cell - 6, 2);
-    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.fillRect(x * cell + 3, y * cell + cell - 5, cell - 6, 2);
-    if (rng() < 0.16) {
-      ctx.strokeStyle = 'rgba(20,20,18,0.5)'; ctx.lineWidth = 1;
+    // glossy bevel highlight and soft shade
+    ctx.fillStyle = 'rgba(255,255,255,0.34)'; ctx.fillRect(x * cell + 3, y * cell + 3, cell - 6, 3);
+    ctx.fillRect(x * cell + 3, y * cell + 3, 3, cell - 6);
+    ctx.fillStyle = 'rgba(60,72,84,0.2)'; ctx.fillRect(x * cell + 3, y * cell + cell - 6, cell - 6, 3);
+    ctx.fillRect(x * cell + cell - 6, y * cell + 3, 3, cell - 6);
+    if (rng() < 0.12) {
+      ctx.strokeStyle = 'rgba(90,100,108,0.3)'; ctx.lineWidth = 1;
       let px = x * cell + rng() * cell, py = y * cell + 3;
       ctx.beginPath(); ctx.moveTo(px, py);
       for (let k = 0; k < 4; k++) { px += (rng() - 0.5) * 30; py += cell / 5; ctx.lineTo(px, py); }
       ctx.stroke();
     }
   }
-  blotch(ctx, s, s, rng, 'rgba(25,22,15,ALPHA)', 20, 30, 140, 0.1, 0.32);
-  blotch(ctx, s, s, rng, 'rgba(60,20,12,ALPHA)', lobby ? 3 : 6, 10, 50, 0.12, 0.3);
-  // scuff marks
-  for (let i = 0; i < 22; i++) {
-    ctx.strokeStyle = `rgba(15,15,15,${0.08 + rng() * 0.15})`; ctx.lineWidth = 1 + rng() * 3;
+  blotch(ctx, s, s, rng, 'rgba(255,250,232,ALPHA)', 16, 30, 140, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(120,130,140,ALPHA)', 12, 20, 100, 0.04, 0.12);
+  // light scuff marks
+  for (let i = 0; i < 16; i++) {
+    ctx.strokeStyle = `rgba(70,78,86,${0.06 + rng() * 0.1})`; ctx.lineWidth = 1 + rng() * 2;
     const x = rng() * s, y = rng() * s;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rng() - 0.5) * 80, y + (rng() - 0.5) * 30); ctx.stroke();
   }
-  noise(ctx, s, s, rng, 8);
+  noise(ctx, s, s, rng, 6);
   return c;
 }
 function texTileBump(n = 4) {
@@ -205,51 +229,56 @@ function texTileBump(n = 4) {
 }
 function texCeiling() {
   const s = 512, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(17);
-  ctx.fillStyle = '#25241f'; ctx.fillRect(0, 0, s, s);
+  ctx.fillStyle = '#b8b2a2'; ctx.fillRect(0, 0, s, s);
   const n = 4, cell = s / n;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const v = rng() * 14;
-    ctx.fillStyle = `rgb(${128 + v | 0},${126 + v | 0},${113 + v | 0})`;
+    ctx.fillStyle = `rgb(${226 + v | 0},${220 + v | 0},${204 + v | 0})`;
     ctx.fillRect(x * cell + 4, y * cell + 4, cell - 8, cell - 8);
+    ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(x * cell + 4, y * cell + 4, cell - 8, 3);
+    ctx.fillStyle = 'rgba(90,86,74,0.16)'; ctx.fillRect(x * cell + 4, y * cell + cell - 7, cell - 8, 3);
     // pin holes
-    ctx.fillStyle = 'rgba(40,36,28,0.35)';
-    for (let k = 0; k < 40; k++) ctx.fillRect(x * cell + 8 + rng() * (cell - 16), y * cell + 8 + rng() * (cell - 16), 1.5, 1.5);
-    if (rng() < 0.35) {
-      // water stain
+    ctx.fillStyle = 'rgba(110,104,90,0.3)';
+    for (let k = 0; k < 34; k++) ctx.fillRect(x * cell + 8 + rng() * (cell - 16), y * cell + 8 + rng() * (cell - 16), 1.5, 1.5);
+    if (rng() < 0.22) {
+      // faint warm water stain
       const g = ctx.createRadialGradient(x * cell + cell * 0.5, y * cell + cell * 0.55, 2, x * cell + cell * 0.5, y * cell + cell * 0.55, cell * 0.5);
-      g.addColorStop(0, 'rgba(78,56,25,0.5)'); g.addColorStop(0.65, 'rgba(92,72,38,0.28)'); g.addColorStop(1, 'rgba(90,70,35,0)');
+      g.addColorStop(0, 'rgba(176,140,86,0.32)'); g.addColorStop(0.65, 'rgba(190,158,108,0.16)'); g.addColorStop(1, 'rgba(190,158,108,0)');
       ctx.fillStyle = g; ctx.fillRect(x * cell, y * cell, cell, cell);
     }
   }
-  noise(ctx, s, s, rng, 7);
+  noise(ctx, s, s, rng, 5);
   return c;
 }
 function texCarpet() {
   const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(19);
-  ctx.fillStyle = '#1c2531'; ctx.fillRect(0, 0, s, s);
-  // weave
+  // Royal-blue office carpet with a visible woven texture.
+  ctx.fillStyle = '#35558f'; ctx.fillRect(0, 0, s, s);
   for (let y = 0; y < s; y += 3) {
-    ctx.fillStyle = `rgba(255,255,255,${0.018 + rng() * 0.035})`; ctx.fillRect(0, y, s, 1);
+    ctx.fillStyle = `rgba(255,255,255,${0.035 + rng() * 0.05})`; ctx.fillRect(0, y, s, 1);
   }
   for (let x = 0; x < s; x += 3) {
-    ctx.fillStyle = `rgba(0,0,0,${0.05 + rng() * 0.06})`; ctx.fillRect(x, 0, 1, s);
+    ctx.fillStyle = `rgba(12,24,48,${0.08 + rng() * 0.08})`; ctx.fillRect(x, 0, 1, s);
   }
-  blotch(ctx, s, s, rng, 'rgba(5,8,12,ALPHA)', 16, 20, 90, 0.12, 0.35);
-  noise(ctx, s, s, rng, 15);
+  blotch(ctx, s, s, rng, 'rgba(120,160,220,ALPHA)', 12, 20, 90, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(18,30,58,ALPHA)', 12, 20, 90, 0.06, 0.18);
+  noise(ctx, s, s, rng, 10);
   return c;
 }
-function texMetal(seed = 21, base = [34, 38, 42]) {
+function texMetal(seed = 21, base = [128, 138, 148]) {
   const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(seed);
   ctx.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; ctx.fillRect(0, 0, s, s);
+  // Brushed-metal streaks with a cool sky reflection.
   for (let i = 0; i < 350; i++) {
-    ctx.strokeStyle = `rgba(${rng() > 0.5 ? '200,210,220' : '0,0,0'},${0.03 + rng() * 0.07})`;
+    ctx.strokeStyle = `rgba(${rng() > 0.45 ? '240,248,255' : '40,48,58'},${0.04 + rng() * 0.08})`;
     ctx.lineWidth = 0.6 + rng();
     const y = rng() * s, x = rng() * s, l = 20 + rng() * 90;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + l, y + (rng() - 0.5) * 2); ctx.stroke();
   }
-  blotch(ctx, s, s, rng, 'rgba(92,54,22,ALPHA)', 8, 5, 30, 0.12, 0.32);
-  scratches(ctx, s, s, rng, 30, 'rgba(220,225,230,0.14)');
-  noise(ctx, s, s, rng, 7);
+  blotch(ctx, s, s, rng, 'rgba(255,255,255,ALPHA)', 8, 20, 70, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(150,92,48,ALPHA)', 5, 5, 24, 0.08, 0.2);
+  scratches(ctx, s, s, rng, 26, 'rgba(255,255,255,0.2)');
+  noise(ctx, s, s, rng, 6);
   return c;
 }
 function texCorrugated() {
@@ -257,21 +286,23 @@ function texCorrugated() {
   for (let x = 0; x < s; x++) {
     const t = (x % 16) / 16;
     const v = Math.sin(t * Math.PI);
-    const g = 44 + v * 44;
-    ctx.fillStyle = `rgb(${g | 0},${g + 3 | 0},${g + 6 | 0})`;
+    const g = 92 + v * 78;
+    ctx.fillStyle = `rgb(${g | 0},${g + 8 | 0},${g + 18 | 0})`;
     ctx.fillRect(x, 0, 1, s);
   }
-  blotch(ctx, s, s, rng, 'rgba(95,52,22,ALPHA)', 12, 6, 36, 0.15, 0.36);
-  blotch(ctx, s, s, rng, 'rgba(0,0,0,ALPHA)', 8, 10, 50, 0.1, 0.25);
-  noise(ctx, s, s, rng, 8);
+  blotch(ctx, s, s, rng, 'rgba(255,255,255,ALPHA)', 8, 10, 50, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(150,92,48,ALPHA)', 8, 6, 30, 0.08, 0.22);
+  blotch(ctx, s, s, rng, 'rgba(40,52,68,ALPHA)', 6, 10, 50, 0.06, 0.16);
+  noise(ctx, s, s, rng, 6);
   return c;
 }
 function texWood() {
   const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(29);
-  ctx.fillStyle = '#5a3f2b'; ctx.fillRect(0, 0, s, s);
+  // Warm honey oak with clean, readable grain.
+  ctx.fillStyle = '#b07a48'; ctx.fillRect(0, 0, s, s);
   for (let i = 0; i < 90; i++) {
     const y = rng() * s;
-    ctx.strokeStyle = rng() > 0.5 ? `rgba(28,17,9,${0.1 + rng() * 0.25})` : `rgba(150,112,75,${0.06 + rng() * 0.16})`;
+    ctx.strokeStyle = rng() > 0.5 ? `rgba(92,52,24,${0.12 + rng() * 0.22})` : `rgba(255,214,158,${0.08 + rng() * 0.18})`;
     ctx.lineWidth = 0.6 + rng() * 1.8;
     ctx.beginPath(); ctx.moveTo(0, y);
     for (let x = 0; x <= s; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.035 + i) * 4 + (rng() - 0.5) * 2);
@@ -279,17 +310,18 @@ function texWood() {
   }
   for (let i = 0; i < 3; i++) {
     const x = rng() * s, y = rng() * s;
-    ctx.strokeStyle = 'rgba(25,14,8,0.5)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(86,46,22,0.45)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.ellipse(x, y, 9, 5, 0, 0, 7); ctx.stroke();
   }
-  blotch(ctx, s, s, rng, 'rgba(10,8,6,ALPHA)', 6, 8, 40, 0.1, 0.25);
-  noise(ctx, s, s, rng, 9);
+  blotch(ctx, s, s, rng, 'rgba(255,220,170,ALPHA)', 8, 10, 50, 0.05, 0.14);
+  blotch(ctx, s, s, rng, 'rgba(80,44,20,ALPHA)', 5, 8, 36, 0.06, 0.16);
+  noise(ctx, s, s, rng, 7);
   return c;
 }
 function texChainlink() {
   const s = 128, c = C(s, s), ctx = c.getContext('2d');
   ctx.clearRect(0, 0, s, s);
-  ctx.strokeStyle = 'rgba(150,160,168,0.9)'; ctx.lineWidth = 2.2;
+  ctx.strokeStyle = 'rgba(214,224,234,0.95)'; ctx.lineWidth = 2.2;
   for (let i = -s; i < s * 2; i += 20) {
     ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + s, s); ctx.stroke();
     ctx.beginPath(); ctx.moveTo(i + s, 0); ctx.lineTo(i, s); ctx.stroke();
@@ -298,24 +330,24 @@ function texChainlink() {
 }
 function texFabric() {
   const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(33);
-  ctx.fillStyle = '#262b31'; ctx.fillRect(0, 0, s, s);
+  ctx.fillStyle = '#5b6f92'; ctx.fillRect(0, 0, s, s);
   for (let i = 0; i < 600; i++) {
-    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.1)';
+    ctx.fillStyle = rng() > 0.5 ? 'rgba(255,255,255,0.08)' : 'rgba(20,30,50,0.12)';
     ctx.fillRect(rng() * s, rng() * s, 2, 1);
   }
-  noise(ctx, s, s, rng, 12);
+  noise(ctx, s, s, rng, 9);
   return c;
 }
 
 // ---------------------------------------------------------------------------
 // Signs, posters, screens, decals
 // ---------------------------------------------------------------------------
-function texSign({ w = 512, h = 192, bg = '#0d1013', fg = '#e7e5dc', accent = '#f2b705', lines = [], border = true, transparent = false, wear = 0.25, seed = 1, stripe = 'left' }) {
+function texSign({ w = 512, h = 192, bg = '#1c4a8a', fg = '#fff8e8', accent = '#ffc928', lines = [], border = true, transparent = false, wear = 0.25, seed = 1, stripe = 'left' }) {
   const c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(seed);
   if (!transparent) {
     ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
     const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, 'rgba(255,255,255,0.045)'); g.addColorStop(0.5, 'rgba(255,255,255,0)'); g.addColorStop(1, 'rgba(0,0,0,0.3)');
+    g.addColorStop(0, 'rgba(255,255,255,0.16)'); g.addColorStop(0.45, 'rgba(255,255,255,0.02)'); g.addColorStop(1, 'rgba(0,18,48,0.22)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
   }
   if (border) {
@@ -341,67 +373,68 @@ function texSign({ w = 512, h = 192, bg = '#0d1013', fg = '#e7e5dc', accent = '#
     try { ctx.letterSpacing = '0px'; } catch (e) { /* ignore */ }
   }
   if (wear > 0) {
-    for (let i = 0; i < 26 * wear * 4; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${0.06 + rng() * 0.12})`;
-      ctx.beginPath(); ctx.arc(rng() * w, rng() * h, 1 + rng() * 9, 0, 7); ctx.fill();
+    for (let i = 0; i < 18 * wear * 4; i++) {
+      ctx.fillStyle = `rgba(8,18,34,${0.04 + rng() * 0.08})`;
+      ctx.beginPath(); ctx.arc(rng() * w, rng() * h, 1 + rng() * 7, 0, 7); ctx.fill();
     }
-    scratches(ctx, w, h, rng, 12 * wear * 3, 'rgba(220,215,200,0.12)');
-    blotch(ctx, w, h, rng, 'rgba(20,16,10,ALPHA)', 6, 20, 70, 0.06, 0.2);
+    scratches(ctx, w, h, rng, 10 * wear * 3, 'rgba(255,250,232,0.18)');
+    blotch(ctx, w, h, rng, 'rgba(255,240,200,ALPHA)', 5, 20, 70, 0.04, 0.12);
   }
   return c;
 }
 
 function texPosterMissing() {
   const w = 300, h = 440, c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(41);
-  ctx.fillStyle = '#d9d4c2'; ctx.fillRect(0, 0, w, h);
-  blotch(ctx, w, h, rng, 'rgba(95,72,34,ALPHA)', 12, 20, 110, 0.08, 0.3);
-  ctx.fillStyle = '#171614'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#f6efdc'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#ffc928'; ctx.fillRect(0, 0, w, 12);
+  blotch(ctx, w, h, rng, 'rgba(190,150,86,ALPHA)', 10, 20, 110, 0.06, 0.2);
+  ctx.fillStyle = '#1b2c4c'; ctx.textAlign = 'center';
   ctx.font = `900 64px ${SANS}`; ctx.fillText('MISSING', w / 2, 70);
   ctx.font = `600 15px ${MONO}`; ctx.fillText('PRECINCT 13 — CASE 0413', w / 2, 95);
   // portrait box
-  ctx.fillStyle = '#2a2b2a'; ctx.fillRect(60, 112, 180, 190);
+  ctx.fillStyle = '#3d6aa8'; ctx.fillRect(60, 112, 180, 190);
   const g = ctx.createRadialGradient(w / 2, 200, 10, w / 2, 220, 130);
-  g.addColorStop(0, 'rgba(150,160,166,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0.1)');
+  g.addColorStop(0, 'rgba(190,220,250,0.55)'); g.addColorStop(1, 'rgba(20,44,84,0.12)');
   ctx.fillStyle = g; ctx.fillRect(60, 112, 180, 190);
-  ctx.fillStyle = '#0d0e0f';
+  ctx.fillStyle = '#1b2a44';
   ctx.beginPath(); ctx.ellipse(w / 2, 195, 38, 46, 0, 0, 7); ctx.fill(); // head
   ctx.beginPath(); ctx.moveTo(88, 302); ctx.quadraticCurveTo(150, 225, 212, 302); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(220,220,215,0.85)'; ctx.fillRect(95, 183, 22, 5); ctx.fillRect(135, 183, 22, 5);
-  ctx.fillStyle = '#171614'; ctx.font = `800 25px ${SANS}`; ctx.fillText('DET. MARCUS HALE', w / 2, 334);
-  ctx.font = `500 14px ${MONO}`; ctx.fillText('LAST SEEN: 12TH & VINE — 01:40', w / 2, 355);
-  ctx.font = `500 13px ${MONO}`; ctx.fillText('IF SEEN DO NOT APPROACH', w / 2, 374);
-  ctx.font = `600 12px ${MONO}`; ctx.fillText('HE MAY NOT BE ALONE', w / 2, 392);
+  ctx.fillStyle = 'rgba(255,244,214,0.9)'; ctx.fillRect(95, 183, 22, 5); ctx.fillRect(135, 183, 22, 5);
+  ctx.fillStyle = '#1b2c4c'; ctx.font = `800 25px ${SANS}`; ctx.fillText('DET. MARCUS HALE', w / 2, 334);
+  ctx.font = `600 14px ${MONO}`; ctx.fillText('LAST SEEN: 12TH & VINE — 01:40', w / 2, 355);
+  ctx.font = `600 13px ${MONO}`; ctx.fillText('IF SEEN DO NOT APPROACH', w / 2, 374);
+  ctx.font = `700 12px ${MONO}`; ctx.fillStyle = '#b3261e'; ctx.fillText('HE MAY NOT BE ALONE', w / 2, 392);
   // tear tabs
-  ctx.strokeStyle = '#5b584f'; ctx.lineWidth = 1;
+  ctx.strokeStyle = '#8f8a7a'; ctx.lineWidth = 1;
   for (let i = 0; i < 9; i++) {
     ctx.strokeRect(10 + i * 31.5, 405, 31.5, 30);
-    ctx.save(); ctx.translate(25 + i * 31.5, 428); ctx.fillStyle = '#3a3832'; ctx.font = `600 8px ${MONO}`; ctx.fillText('x4413', 0, 0); ctx.restore();
+    ctx.save(); ctx.translate(25 + i * 31.5, 428); ctx.fillStyle = '#3a4a62'; ctx.font = `600 8px ${MONO}`; ctx.fillText('x4413', 0, 0); ctx.restore();
   }
-  noise(ctx, w, h, rng, 7);
+  noise(ctx, w, h, rng, 5);
   return c;
 }
 function texPosterCurfew() {
   const w = 360, h = 480, c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(43);
-  ctx.fillStyle = '#c8c3af'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#1a222c'; ctx.fillRect(0, 0, w, 92);
-  ctx.fillStyle = '#f2b705'; ctx.fillRect(0, 92, w, 9);
-  ctx.fillStyle = '#ece9df'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#f4edd9'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1d4f91'; ctx.fillRect(0, 0, w, 92);
+  ctx.fillStyle = '#ffc928'; ctx.fillRect(0, 92, w, 9);
+  ctx.fillStyle = '#fff8e8'; ctx.textAlign = 'center';
   ctx.font = `900 44px ${SANS}`; ctx.fillText('CITY OF CALDER', w / 2, 46);
   ctx.font = `600 15px ${MONO}`; ctx.fillText('OFFICE OF EMERGENCY MANAGEMENT', w / 2, 74);
-  ctx.fillStyle = '#151718'; ctx.font = `900 52px ${SANS}`; ctx.fillText('CURFEW', w / 2, 166);
+  ctx.fillStyle = '#1b2c4c'; ctx.font = `900 52px ${SANS}`; ctx.fillText('CURFEW', w / 2, 166);
   ctx.font = `800 24px ${SANS}`; ctx.fillText('SECTOR 13 — 22:00 TO 06:00', w / 2, 203);
-  ctx.font = `500 16px ${MONO}`;
+  ctx.font = `600 16px ${MONO}`;
   const lines = ['All residents must remain indoors.', 'Do not open your door after dark.', 'If you hear knocking, do not answer.', 'If a voice you know asks to enter,', 'verify the number of shadows first.', '', 'REPORT SUSPICIOUS LIGHT SOURCES', 'TO THE 13TH PRECINCT BY RADIO.'];
-  lines.forEach((l, i) => { ctx.fillStyle = l === 'verify the number of shadows first.' ? '#7b1717' : '#232527'; ctx.fillText(l, w / 2, 248 + i * 24); });
-  ctx.strokeStyle = '#232527'; ctx.lineWidth = 2; ctx.strokeRect(22, 22, w - 44, h - 44);
-  blotch(ctx, w, h, rng, 'rgba(70,50,25,ALPHA)', 10, 20, 100, 0.08, 0.25);
-  noise(ctx, w, h, rng, 6);
+  lines.forEach((l, i) => { ctx.fillStyle = l === 'verify the number of shadows first.' ? '#c92a2a' : '#26364e'; ctx.fillText(l, w / 2, 248 + i * 24); });
+  ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 3; ctx.strokeRect(22, 22, w - 44, h - 44);
+  blotch(ctx, w, h, rng, 'rgba(190,150,86,ALPHA)', 8, 20, 100, 0.05, 0.16);
+  noise(ctx, w, h, rng, 5);
   return c;
 }
 function texPosterBiohazard() {
   const w = 320, h = 320, c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(47);
-  ctx.fillStyle = '#d5aa0f'; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = '#16140c'; ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1a1a14'; ctx.textAlign = 'center';
   ctx.font = `900 82px ${SANS}`; ctx.fillText('BIOHAZARD', w / 2, 92);
   ctx.fillRect(28, 112, w - 56, 5);
   // biohazard-ish trefoil
@@ -409,8 +442,8 @@ function texPosterBiohazard() {
   for (let i = 0; i < 3; i++) {
     ctx.rotate((Math.PI * 2) / 3);
     ctx.beginPath(); ctx.arc(0, -29, 34, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#d5aa0f'; ctx.beginPath(); ctx.arc(0, -34, 17, 0, 7); ctx.fill();
-    ctx.fillStyle = '#16140c';
+    ctx.fillStyle = '#ffd23f'; ctx.beginPath(); ctx.arc(0, -34, 17, 0, 7); ctx.fill();
+    ctx.fillStyle = '#1a1a14';
   }
   ctx.beginPath(); ctx.arc(0, 0, 16, 0, 7); ctx.fill();
   ctx.restore();
@@ -420,7 +453,7 @@ function texPosterBiohazard() {
   noise(ctx, w, h, rng, 7);
   return c;
 }
-function texGraffiti(text, { w = 1024, h = 320, color = '#6e0c0c', size = 160, seed = 51, sub = '' } = {}) {
+function texGraffiti(text, { w = 1024, h = 320, color = '#e63946', size = 160, seed = 51, sub = '' } = {}) {
   const c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(seed);
   ctx.clearRect(0, 0, w, h);
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -444,7 +477,7 @@ function texGraffiti(text, { w = 1024, h = 320, color = '#6e0c0c', size = 160, s
   for (let i = 0; i < 16; i++) {
     const x = w * 0.1 + rng() * w * 0.8, y = h * (0.45 + rng() * 0.4);
     const g = ctx.createLinearGradient(0, y, 0, y + 30 + rng() * 70);
-    g.addColorStop(0, color); g.addColorStop(1, 'rgba(60,5,5,0)');
+    g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.globalAlpha = 0.6; ctx.fillRect(x, y, 3 + rng() * 7, 30 + rng() * 80);
   }
   return c;
@@ -455,7 +488,7 @@ function texHandprints() {
   for (let k = 0; k < 4; k++) {
     const x = 70 + k * 115 + rng() * 20, y = 120 + rng() * 50, rot = (rng() - 0.5) * 0.7;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
-    ctx.fillStyle = `rgba(${90 + rng() * 30 | 0},${10 + rng() * 8 | 0},${8 | 0},0.82)`;
+    ctx.fillStyle = `rgba(${170 + rng() * 40 | 0},${24 + rng() * 12 | 0},${20 | 0},0.82)`;
     ctx.beginPath(); ctx.ellipse(0, 0, 28, 34, 0, 0, 7); ctx.fill();
     for (let f = 0; f < 4; f++) {
       ctx.beginPath(); ctx.ellipse(-21 + f * 14, -44 - (f === 1 || f === 2 ? 6 : 0), 7, 22, (f - 1.5) * 0.1, 0, 7); ctx.fill();
@@ -463,7 +496,7 @@ function texHandprints() {
     ctx.beginPath(); ctx.ellipse(-34, 4, 8, 17, -0.8, 0, 7); ctx.fill();
     // drag streak
     const g = ctx.createLinearGradient(0, 30, 0, 170);
-    g.addColorStop(0, 'rgba(95,12,10,0.55)'); g.addColorStop(1, 'rgba(95,12,10,0)');
+    g.addColorStop(0, 'rgba(180,28,22,0.55)'); g.addColorStop(1, 'rgba(180,28,22,0)');
     ctx.fillStyle = g; ctx.fillRect(-30, 28, 12 + rng() * 20, 100 + rng() * 40);
     ctx.restore();
   }
@@ -472,7 +505,7 @@ function texHandprints() {
 function texTally() {
   const w = 512, h = 256, c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(61);
   ctx.clearRect(0, 0, w, h);
-  ctx.strokeStyle = 'rgba(105,16,12,0.8)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(180,28,22,0.85)'; ctx.lineWidth = 7; ctx.lineCap = 'round';
   for (let g = 0; g < 5; g++) {
     for (let i = 0; i < 4; i++) {
       const x = 40 + g * 92 + i * 15 + (rng() - 0.5) * 4, y = 60 + rng() * 16;
@@ -490,13 +523,13 @@ function texBloodSplat(seed = 71) {
   for (let i = 0; i < 16; i++) {
     const x = cx + (rng() - 0.5) * 70, y = cy + (rng() - 0.5) * 70, r = 10 + rng() * 36;
     const g = ctx.createRadialGradient(x, y, r * 0.2, x, y, r);
-    g.addColorStop(0, `rgba(${72 + rng() * 26 | 0},${7 + rng() * 6 | 0},6,0.92)`);
-    g.addColorStop(0.7, 'rgba(48,5,5,0.75)'); g.addColorStop(1, 'rgba(40,4,4,0)');
+    g.addColorStop(0, `rgba(${132 + rng() * 34 | 0},${14 + rng() * 8 | 0},10,0.92)`);
+    g.addColorStop(0.7, 'rgba(92,10,8,0.75)'); g.addColorStop(1, 'rgba(80,8,6,0)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(x, y, r * (0.8 + rng() * 0.7), r * (0.7 + rng() * 0.6), rng() * 3, 0, 7); ctx.fill();
   }
   for (let i = 0; i < 38; i++) {
     const a = rng() * 7, d = 32 + rng() * 82, r = 1.5 + rng() * 7.5;
-    ctx.fillStyle = `rgba(${60 + rng() * 25 | 0},7,6,${0.5 + rng() * 0.4})`;
+    ctx.fillStyle = `rgba(${120 + rng() * 35 | 0},14,10,${0.5 + rng() * 0.4})`;
     ctx.beginPath(); ctx.ellipse(cx + Math.cos(a) * d, cy + Math.sin(a) * d, r * 1.5, r * 0.8, a, 0, 7); ctx.fill();
   }
   return c;
@@ -512,45 +545,45 @@ function texBulletHole() {
 function texScreen(type) {
   const w = 512, h = 320, c = C(w, h), ctx = c.getContext('2d'), rng = mulberry32(type === 'emergency' ? 81 : type === 'cctv' ? 83 : 87);
   if (type === 'emergency') {
-    ctx.fillStyle = '#05080c'; ctx.fillRect(0, 0, w, h);
-    const bars = ['#c8c8c8', '#c8c80e', '#0ec8c8', '#0ec80e', '#c80ec8', '#c80e0e', '#0e0ec8'];
+    ctx.fillStyle = '#0c2a58'; ctx.fillRect(0, 0, w, h);
+    const bars = ['#f2f2f2', '#ffe14a', '#3fe0e0', '#4be06a', '#e86ae8', '#ff5a4a', '#4a7bff'];
     bars.forEach((b, i) => { ctx.fillStyle = b; ctx.fillRect(i * (w / 7), 0, w / 7 + 1, 48); });
-    ctx.fillStyle = '#0c1c3d'; ctx.fillRect(0, 48, w, 210);
-    ctx.fillStyle = '#e9e9e2'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#1a4f9c'; ctx.fillRect(0, 48, w, 210);
+    ctx.fillStyle = '#fff8e8'; ctx.textAlign = 'center';
     ctx.font = `900 46px ${SANS}`; ctx.fillText('EMERGENCY BROADCAST', w / 2, 112);
-    ctx.font = `800 32px ${SANS}`; ctx.fillStyle = '#f2b705'; ctx.fillText('REMAIN INDOORS', w / 2, 158);
-    ctx.font = `600 17px ${MONO}`; ctx.fillStyle = '#e9e9e2'; ctx.fillText('SECTOR 13 IS UNDER QUARANTINE', w / 2, 200);
-    ctx.fillStyle = '#7b1717'; ctx.fillRect(0, 258, w, 62);
-    ctx.fillStyle = '#f1e8dd'; ctx.font = `800 24px ${MONO}`; ctx.fillText('DO NOT OPEN THE CELLS', w / 2, 297);
-    for (let y = 0; y < h; y += 4) { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, y, w, 1); }
+    ctx.font = `800 32px ${SANS}`; ctx.fillStyle = '#ffc928'; ctx.fillText('REMAIN INDOORS', w / 2, 158);
+    ctx.font = `600 17px ${MONO}`; ctx.fillStyle = '#fff8e8'; ctx.fillText('SECTOR 13 IS UNDER QUARANTINE', w / 2, 200);
+    ctx.fillStyle = '#c92a2a'; ctx.fillRect(0, 258, w, 62);
+    ctx.fillStyle = '#fff3e0'; ctx.font = `800 24px ${MONO}`; ctx.fillText('DO NOT OPEN THE CELLS', w / 2, 297);
+    for (let y = 0; y < h; y += 4) { ctx.fillStyle = 'rgba(0,10,30,0.16)'; ctx.fillRect(0, y, w, 1); }
     // glitch bands
-    for (let i = 0; i < 7; i++) { const y = rng() * h; ctx.fillStyle = `rgba(255,255,255,${0.05 + rng() * 0.1})`; ctx.fillRect(rng() * 180 - 100, y, 200 + rng() * 300, 2 + rng() * 6); }
+    for (let i = 0; i < 7; i++) { const y = rng() * h; ctx.fillStyle = `rgba(255,255,255,${0.06 + rng() * 0.12})`; ctx.fillRect(rng() * 180 - 100, y, 200 + rng() * 300, 2 + rng() * 6); }
   } else if (type === 'cctv') {
-    ctx.fillStyle = '#070b09'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#0d1c18'; ctx.fillRect(0, 0, w, h);
     const names = ['CAM 04 — LOBBY', 'CAM 07 — HOLDING', 'CAM 11 — MORGUE', 'CAM 13 — CORRIDOR'];
     for (let i = 0; i < 4; i++) {
       const x = (i % 2) * 256, y = Math.floor(i / 2) * 160;
-      ctx.fillStyle = '#0d1512'; ctx.fillRect(x + 4, y + 4, 248, 152);
+      ctx.fillStyle = '#16302a'; ctx.fillRect(x + 4, y + 4, 248, 152);
       // garbled shapes
       for (let k = 0; k < 22; k++) {
-        ctx.fillStyle = `rgba(${90 + rng() * 70 | 0},${110 + rng() * 80 | 0},${90 + rng() * 50 | 0},${0.05 + rng() * 0.18})`;
+        ctx.fillStyle = `rgba(${130 + rng() * 80 | 0},${160 + rng() * 70 | 0},${130 + rng() * 60 | 0},${0.08 + rng() * 0.2})`;
         ctx.fillRect(x + 8 + rng() * 214, y + 18 + rng() * 118, 8 + rng() * 55, 2 + rng() * 18);
       }
       // figure
-      ctx.fillStyle = 'rgba(4,6,5,0.9)';
+      ctx.fillStyle = 'rgba(8,16,14,0.88)';
       ctx.beginPath(); ctx.ellipse(x + 80 + i * 32, y + 92, 13, 16, 0, 0, 7); ctx.fill();
       ctx.fillRect(x + 64 + i * 32, y + 106, 32, 40);
-      ctx.fillStyle = '#a9e2c8'; ctx.font = `600 13px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText(names[i], x + 12, y + 24);
-      if (i !== 0) { ctx.fillStyle = '#f2b705'; ctx.textAlign = 'right'; ctx.fillText('SIGNAL LOST', x + 244, y + 146); }
-      for (let sy = 0; sy < 152; sy += 3) { ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(x + 4, y + 4 + sy, 248, 1); }
+      ctx.fillStyle = '#c8ffe6'; ctx.font = `600 13px ${MONO}`; ctx.textAlign = 'left'; ctx.fillText(names[i], x + 12, y + 24);
+      if (i !== 0) { ctx.fillStyle = '#ffc928'; ctx.textAlign = 'right'; ctx.fillText('SIGNAL LOST', x + 244, y + 146); }
+      for (let sy = 0; sy < 152; sy += 3) { ctx.fillStyle = 'rgba(0,0,0,0.14)'; ctx.fillRect(x + 4, y + 4 + sy, 248, 1); }
     }
   } else {
     // server terminal
-    ctx.fillStyle = '#03100b'; ctx.fillRect(0, 0, w, h);
-    ctx.fillStyle = '#69f0ae'; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'left';
+    ctx.fillStyle = '#062018'; ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#7dffc0'; ctx.font = `600 17px ${MONO}`; ctx.textAlign = 'left';
     const rows = ['NW13 RELAY // NODE 07', '> LINK: DEGRADED', '> CARRIER: 02:13:07', '> VOICE PATTERN: UNKNOWN', '> PLAYBACK: [11m 06s]', '  "...it is still recording..."', '> UPLINK ......... STANDBY', '> DO NOT DISCONNECT', '> _'];
-    rows.forEach((r, i) => { ctx.fillStyle = i === 5 ? '#f2b705' : '#69f0ae'; ctx.fillText(r, 26, 42 + i * 31); });
-    for (let y = 0; y < h; y += 4) { ctx.fillStyle = 'rgba(0,0,0,0.28)'; ctx.fillRect(0, y, w, 1); }
+    rows.forEach((r, i) => { ctx.fillStyle = i === 5 ? '#ffc928' : '#7dffc0'; ctx.fillText(r, 26, 42 + i * 31); });
+    for (let y = 0; y < h; y += 4) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(0, y, w, 1); }
   }
   return c;
 }
@@ -631,10 +664,10 @@ export function createWorldTextures(renderer) {
   };
 
   const canvases = {
-    asphalt: texAsphalt(), concrete: texConcrete([86, 90, 92], 2), concreteDark: texConcrete([48, 52, 56], 3),
+    asphalt: texAsphalt(), concrete: texConcrete([156, 160, 162], 2), concreteDark: texConcrete([112, 118, 124], 3),
     plaster: texPlaster(4), plasterDark: texPlaster(6), brick: texBrick(), brickBump: texBrickBump(),
     lobbyTile: texTiles('lobby'), morgueTile: texTiles('morgue'), tileBump4: texTileBump(4), tileBump8: texTileBump(8),
-    ceiling: texCeiling(), carpet: texCarpet(), metal: texMetal(21), metalPainted: texMetal(25, [44, 58, 56]),
+    ceiling: texCeiling(), carpet: texCarpet(), metal: texMetal(21), metalPainted: texMetal(25, [78, 128, 134]),
     corrugated: texCorrugated(), wood: texWood(), chainlink: texChainlink(), fabric: texFabric(),
   };
   // darken plaster texture for dark walls via variant
@@ -660,29 +693,29 @@ export function createWorldTextures(renderer) {
   const signs = {};
   const makeSignTex = (key, opts, repeat = false) => { signs[key] = u(texSign(opts), { srgb: true, repeat }); return signs[key]; };
 
-  makeSignTex('precinct', { w: 1024, h: 300, bg: '#10151a', fg: '#e8e3d2', accent: '#d7a51a', lines: [
-    { text: 'CALDER POLICE DEPARTMENT', y: 0.23, size: 32, color: '#9ba1a6', spacing: 4, mono: true, weight: 600 },
+  makeSignTex('precinct', { w: 1024, h: 300, bg: '#1a4a8c', fg: '#fff8e8', accent: '#ffc928', lines: [
+    { text: 'CALDER POLICE DEPARTMENT', y: 0.23, size: 32, color: '#cfe4ff', spacing: 4, mono: true, weight: 600 },
     { text: 'PRECINCT 13', y: 0.62, size: 150, spacing: 4 },
-    { text: 'NIGHT WATCH — SECTOR 13', y: 0.86, size: 26, color: '#d7a51a', spacing: 5, mono: true, weight: 600 },
-  ], border: true, wear: 0.35, seed: 200 });
-  makeSignTex('lobby', { w: 512, h: 144, bg: '#12171c', accent: '#f2b705', lines: [{ text: 'LOBBY', y: 0.52, size: 82, spacing: 8 }] }, true);
-  makeSignTex('bullpen', { w: 512, h: 144, bg: '#12171c', accent: '#f2b705', lines: [{ text: 'BULLPEN', y: 0.52, size: 78, spacing: 6 }] }, true);
-  makeSignTex('evidence', { w: 512, h: 144, bg: '#12171c', accent: '#f2b705', lines: [{ text: 'EVIDENCE LOCKUP', y: 0.52, size: 60, spacing: 3 }] });
-  makeSignTex('briefing', { w: 512, h: 144, bg: '#12171c', accent: '#f2b705', lines: [{ text: 'BRIEFING ROOM', y: 0.52, size: 60, spacing: 3 }] });
-  makeSignTex('holding', { w: 512, h: 144, bg: '#12171c', accent: '#b3432e', lines: [{ text: 'HOLDING BLOCK', y: 0.52, size: 64, spacing: 3 }] });
-  makeSignTex('morgue', { w: 512, h: 144, bg: '#12171c', accent: '#9fc4c4', lines: [{ text: 'MORGUE', y: 0.52, size: 74, spacing: 7 }] });
-  makeSignTex('armory', { w: 512, h: 144, bg: '#12171c', accent: '#f2b705', lines: [{ text: 'ARMORY', y: 0.52, size: 80, spacing: 7 }] });
-  makeSignTex('archive', { w: 512, h: 144, bg: '#12171c', accent: '#7fd4b8', lines: [{ text: 'ARCHIVE / SERVERS', y: 0.52, size: 55, spacing: 3 }] });
-  makeSignTex('exit', { w: 384, h: 128, bg: '#0b3a22', fg: '#d9ffe8', accent: '#7dffb2', lines: [{ text: 'EXIT  →', y: 0.52, size: 76, spacing: 4 }], wear: 0.1 });
-  makeSignTex('authorized', { w: 512, h: 112, bg: '#e3dfd1', fg: '#1a1b1c', accent: '#8b1a14', lines: [{ text: 'AUTHORIZED PERSONNEL ONLY', y: 0.52, size: 46, spacing: 1 }], wear: 0.35, border: true, seed: 206 });
-  makeSignTex('curfewSmall', { w: 512, h: 120, bg: '#f2b705', fg: '#131313', accent: '#131313', lines: [{ text: 'CURFEW IN EFFECT — 22:00', y: 0.5, size: 46, spacing: 1 }], wear: 0.25, border: false });
-  makeSignTex('noEntry', { w: 512, h: 144, bg: '#7a1712', fg: '#f2e8dd', accent: '#160b0a', lines: [{ text: 'DO NOT ENTER', y: 0.52, size: 74, spacing: 3 }], wear: 0.4 });
-  makeSignTex('containment', { w: 600, h: 220, bg: '#0d1013', fg: '#e7e5dc', accent: '#d7a51a', lines: [
-    { text: 'CITY OF CALDER — OFFICE OF EMERGENCY MANAGEMENT', y: 0.24, size: 24, mono: true, weight: 600, color: '#a9b0b5', spacing: 2 },
+    { text: 'NIGHT WATCH — SECTOR 13', y: 0.86, size: 26, color: '#ffc928', spacing: 5, mono: true, weight: 600 },
+  ], border: true, wear: 0.25, seed: 200 });
+  makeSignTex('lobby', { w: 512, h: 144, bg: '#1d4f91', accent: '#ffc928', lines: [{ text: 'LOBBY', y: 0.52, size: 82, spacing: 8 }] }, true);
+  makeSignTex('bullpen', { w: 512, h: 144, bg: '#1d4f91', accent: '#ffc928', lines: [{ text: 'BULLPEN', y: 0.52, size: 78, spacing: 6 }] }, true);
+  makeSignTex('evidence', { w: 512, h: 144, bg: '#1d4f91', accent: '#ffc928', lines: [{ text: 'EVIDENCE LOCKUP', y: 0.52, size: 60, spacing: 3 }] });
+  makeSignTex('briefing', { w: 512, h: 144, bg: '#1d4f91', accent: '#ffc928', lines: [{ text: 'BRIEFING ROOM', y: 0.52, size: 60, spacing: 3 }] });
+  makeSignTex('holding', { w: 512, h: 144, bg: '#8a3a2a', accent: '#ffb347', lines: [{ text: 'HOLDING BLOCK', y: 0.52, size: 64, spacing: 3 }] });
+  makeSignTex('morgue', { w: 512, h: 144, bg: '#1f6a78', accent: '#9ff3ee', lines: [{ text: 'MORGUE', y: 0.52, size: 74, spacing: 7 }] });
+  makeSignTex('armory', { w: 512, h: 144, bg: '#3a4a2a', accent: '#ffc928', lines: [{ text: 'ARMORY', y: 0.52, size: 80, spacing: 7 }] });
+  makeSignTex('archive', { w: 512, h: 144, bg: '#1f5a6a', accent: '#8ff5d0', lines: [{ text: 'ARCHIVE / SERVERS', y: 0.52, size: 55, spacing: 3 }] });
+  makeSignTex('exit', { w: 384, h: 128, bg: '#147a4a', fg: '#f0fff6', accent: '#9dffc8', lines: [{ text: 'EXIT  →', y: 0.52, size: 76, spacing: 4 }], wear: 0.08 });
+  makeSignTex('authorized', { w: 512, h: 112, bg: '#f4eedc', fg: '#1b2c4c', accent: '#c92a2a', lines: [{ text: 'AUTHORIZED PERSONNEL ONLY', y: 0.52, size: 46, spacing: 1 }], wear: 0.25, border: true, seed: 206 });
+  makeSignTex('curfewSmall', { w: 512, h: 120, bg: '#ffc928', fg: '#1b2c4c', accent: '#1b2c4c', lines: [{ text: 'CURFEW IN EFFECT — 22:00', y: 0.5, size: 46, spacing: 1 }], wear: 0.2, border: false });
+  makeSignTex('noEntry', { w: 512, h: 144, bg: '#c92a2a', fg: '#fff3e0', accent: '#7a1512', lines: [{ text: 'DO NOT ENTER', y: 0.52, size: 74, spacing: 3 }], wear: 0.3 });
+  makeSignTex('containment', { w: 600, h: 220, bg: '#1a3f78', fg: '#fff8e8', accent: '#ffc928', lines: [
+    { text: 'CITY OF CALDER — OFFICE OF EMERGENCY MANAGEMENT', y: 0.24, size: 24, mono: true, weight: 600, color: '#cfe4ff', spacing: 2 },
     { text: 'SECTOR 13 QUARANTINE', y: 0.56, size: 74, spacing: 3 },
-    { text: 'NO ENTRY WITHOUT SRT ESCORT', y: 0.82, size: 24, mono: true, weight: 600, color: '#d7a51a', spacing: 3 },
-  ], wear: 0.3, seed: 208 });
-  makeSignTex('calder', { w: 768, h: 150, bg: '#1a3a5c', fg: '#e9edf1', accent: '#f2b705', lines: [{ text: 'CALDER POLICE DEPARTMENT', y: 0.52, size: 66, spacing: 4 }], wear: 0.45, border: false, seed: 210 });
+    { text: 'NO ENTRY WITHOUT SRT ESCORT', y: 0.82, size: 24, mono: true, weight: 600, color: '#ffc928', spacing: 3 },
+  ], wear: 0.22, seed: 208 });
+  makeSignTex('calder', { w: 768, h: 150, bg: '#1f5aa8', fg: '#fff8e8', accent: '#ffc928', lines: [{ text: 'CALDER POLICE DEPARTMENT', y: 0.52, size: 66, spacing: 4 }], wear: 0.3, border: false, seed: 210 });
 
   const poster = {
     missing: u(texPosterMissing(), { srgb: true }),
@@ -695,11 +728,11 @@ export function createWorldTextures(renderer) {
     server: u(texScreen('server'), { srgb: true }),
   };
   const graff = {
-    noOneLeaves: u(texGraffiti('NO ONE LEAVES\nAFTER MIDNIGHT', { seed: 111, color: '#761010', size: 140 }), { srgb: true }),
-    theyHear: u(texGraffiti('THEY HEAR\nthe light'.toUpperCase(), { seed: 113, color: '#6a0d0d', size: 150 }), { srgb: true }),
-    thirteen: u(texGraffiti('13', { w: 512, h: 320, seed: 115, color: '#7d1010', size: 260 }), { srgb: true }),
-    stillRecording: u(texGraffiti('IT IS STILL\nRECORDING', { seed: 117, color: '#6f0f0f', size: 140 }), { srgb: true }),
-    wakeUp: u(texGraffiti('WAKE UP', { w: 768, h: 256, seed: 119, color: '#7a1111', size: 200 }), { srgb: true }),
+    noOneLeaves: u(texGraffiti('NO ONE LEAVES\nAFTER MIDNIGHT', { seed: 111, color: '#e63946', size: 140 }), { srgb: true }),
+    theyHear: u(texGraffiti('THEY HEAR\nthe light'.toUpperCase(), { seed: 113, color: '#ff5a36', size: 150 }), { srgb: true }),
+    thirteen: u(texGraffiti('13', { w: 512, h: 320, seed: 115, color: '#ffb703', size: 260 }), { srgb: true }),
+    stillRecording: u(texGraffiti('IT IS STILL\nRECORDING', { seed: 117, color: '#ff4d6d', size: 140 }), { srgb: true }),
+    wakeUp: u(texGraffiti('WAKE UP', { w: 768, h: 256, seed: 119, color: '#f72585', size: 200 }), { srgb: true }),
     handprints: u(texHandprints(), { srgb: true }),
     tally: u(texTally(), { srgb: true }),
   };
@@ -709,48 +742,48 @@ export function createWorldTextures(renderer) {
   // -------------------------------------------------------------------------
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const mats = {
-    asphalt: std({ map: tex.asphalt, roughness: 0.86, metalness: 0.08, color: 0x9aa0a8 }),
-    concrete: std({ map: tex.concrete, roughness: 0.9, metalness: 0.02, color: 0xa7aaab }),
-    concreteDark: std({ map: tex.concreteDark, roughness: 0.92, metalness: 0.02, color: 0x9a9da0 }),
-    concreteWall: std({ map: tex.concrete, roughness: 0.94, metalness: 0.02, color: 0x6f7477 }),
-    plaster: std({ map: tex.plaster, roughness: 0.92, metalness: 0.0, color: 0x9a9b93 }),
-    plasterDark: std({ map: tex.plasterDark, roughness: 0.94, metalness: 0.0, color: 0x6d7370 }),
-    brick: std({ map: tex.brick, bumpMap: tex.brickBump, bumpScale: 1.4, roughness: 0.93, metalness: 0.0, color: 0xb9b4ae }),
-    lobbyFloor: std({ map: tex.lobbyTile, bumpMap: tex.tileBump4, bumpScale: 0.8, roughness: 0.55, metalness: 0.08, color: 0xb8bab4 }),
-    morgueFloor: std({ map: tex.morgueTile, bumpMap: tex.tileBump8, bumpScale: 0.7, roughness: 0.46, metalness: 0.1, color: 0xa8b4b2 }),
-    ceiling: std({ map: tex.ceiling, roughness: 0.95, metalness: 0.0, color: 0x9b9a90 }),
-    carpet: std({ map: tex.carpet, roughness: 1.0, metalness: 0.0, color: 0xa9b2be }),
-    metal: std({ map: tex.metal, roughness: 0.45, metalness: 0.75, color: 0xa6adb5 }),
-    metalBlack: std({ color: 0x171a1e, roughness: 0.46, metalness: 0.7 }),
-    metalWhite: std({ color: 0x9ba0a2, roughness: 0.52, metalness: 0.35 }),
-    metalPainted: std({ map: tex.metalPainted, roughness: 0.62, metalness: 0.35, color: 0xb0bdb9 }),
-    corrugated: std({ map: tex.corrugated, roughness: 0.58, metalness: 0.55, color: 0xa3acb5 }),
-    wood: std({ map: tex.wood, roughness: 0.72, metalness: 0.02, color: 0xb9a58f }),
-    woodDark: std({ map: tex.wood, roughness: 0.78, metalness: 0.02, color: 0x6a5d51 }),
-    fabric: std({ map: tex.fabric, roughness: 0.95, metalness: 0, color: 0x9aa0aa }),
-    fabricDark: std({ color: 0x121519, roughness: 0.96, metalness: 0 }),
-    fabricTan: std({ color: 0x6b5b43, roughness: 0.92, metalness: 0 }),
-    fabricTanDark: std({ color: 0x453b2e, roughness: 0.92, metalness: 0 }),
-    plasticDark: std({ color: 0x15181b, roughness: 0.7, metalness: 0.05 }),
-    plasticTan: std({ color: 0x8c7a5a, roughness: 0.75, metalness: 0.03 }),
-    plasticWhite: std({ color: 0xc7c8c1, roughness: 0.6, metalness: 0.02 }),
-    plasticBlue: std({ color: 0x27425e, roughness: 0.55, metalness: 0.05 }),
-    plasticRed: std({ color: 0x7c1d18, roughness: 0.55, metalness: 0.05 }),
-    rubber: std({ color: 0x0d0e10, roughness: 0.95, metalness: 0 }),
-    glassDark: std({ color: 0x0a1218, roughness: 0.12, metalness: 0.65, transparent: true, opacity: 0.72, emissive: 0x0b1a24, emissiveIntensity: 0.35 }),
-    glassLitWarm: std({ color: 0x4b371c, roughness: 0.2, metalness: 0.2, emissive: 0xffb45e, emissiveIntensity: 0.55 }),
-    glassLitRed: std({ color: 0x3b1210, roughness: 0.2, metalness: 0.2, emissive: 0xff3a22, emissiveIntensity: 0.5 }),
-    paper: std({ color: 0xbcb8a8, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
-    paperYellow: std({ color: 0xc9a21c, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
-    cardboard: std({ color: 0x7a6247, roughness: 0.95, metalness: 0 }),
-    chainlink: new THREE.MeshBasicMaterial({ map: tex.chainlink, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0x99a3ab, fog: true }),
-    glassBottle: std({ color: 0x1d3a2f, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6 }),
-    orange: std({ color: 0xc84b12, roughness: 0.7, metalness: 0.0 }),
-    blueTarp: std({ color: 0x1c3f63, roughness: 0.85, metalness: 0 }),
-    hazardYellow: std({ color: 0xc49b12, roughness: 0.7, metalness: 0.1 }),
-    white: std({ color: 0xd6d5cd, roughness: 0.65, metalness: 0.02 }),
-    blood: std({ color: 0x3a0808, roughness: 0.35, metalness: 0.1 }),
-    skin: std({ color: 0x7b5b48, roughness: 0.82, metalness: 0 }),
+    asphalt: std({ map: tex.asphalt, roughness: 0.86, metalness: 0.08, color: 0xc8d0dc }),
+    concrete: std({ map: tex.concrete, roughness: 0.9, metalness: 0.02, color: 0xdfe2e4 }),
+    concreteDark: std({ map: tex.concreteDark, roughness: 0.92, metalness: 0.02, color: 0xc2c8ce }),
+    concreteWall: std({ map: tex.concrete, roughness: 0.94, metalness: 0.02, color: 0xb8c0c6 }),
+    plaster: std({ map: tex.plaster, roughness: 0.92, metalness: 0.0, color: 0xf0ead8 }),
+    plasterDark: std({ map: tex.plasterDark, roughness: 0.94, metalness: 0.0, color: 0xc8cfc8 }),
+    brick: std({ map: tex.brick, bumpMap: tex.brickBump, bumpScale: 1.4, roughness: 0.93, metalness: 0.0, color: 0xf2d8c4 }),
+    lobbyFloor: std({ map: tex.lobbyTile, bumpMap: tex.tileBump4, bumpScale: 0.8, roughness: 0.55, metalness: 0.08, color: 0xf0ede4 }),
+    morgueFloor: std({ map: tex.morgueTile, bumpMap: tex.tileBump8, bumpScale: 0.7, roughness: 0.46, metalness: 0.1, color: 0xd8ecea }),
+    ceiling: std({ map: tex.ceiling, roughness: 0.95, metalness: 0.0, color: 0xe8e2d4 }),
+    carpet: std({ map: tex.carpet, roughness: 1.0, metalness: 0.0, color: 0x8fa8d8 }),
+    metal: std({ map: tex.metal, roughness: 0.45, metalness: 0.75, color: 0xc8d2dc }),
+    metalBlack: std({ color: 0x2a3038, roughness: 0.46, metalness: 0.7 }),
+    metalWhite: std({ color: 0xe2e6e8, roughness: 0.52, metalness: 0.35 }),
+    metalPainted: std({ map: tex.metalPainted, roughness: 0.62, metalness: 0.35, color: 0x9ad0cc }),
+    corrugated: std({ map: tex.corrugated, roughness: 0.58, metalness: 0.55, color: 0xc8d6e2 }),
+    wood: std({ map: tex.wood, roughness: 0.72, metalness: 0.02, color: 0xe0b888 }),
+    woodDark: std({ map: tex.wood, roughness: 0.78, metalness: 0.02, color: 0xa88868 }),
+    fabric: std({ map: tex.fabric, roughness: 0.95, metalness: 0, color: 0xb8c4d8 }),
+    fabricDark: std({ color: 0x2a3340, roughness: 0.96, metalness: 0 }),
+    fabricTan: std({ color: 0xb89a70, roughness: 0.92, metalness: 0 }),
+    fabricTanDark: std({ color: 0x7a6650, roughness: 0.92, metalness: 0 }),
+    plasticDark: std({ color: 0x2c3440, roughness: 0.7, metalness: 0.05 }),
+    plasticTan: std({ color: 0xc4aa80, roughness: 0.75, metalness: 0.03 }),
+    plasticWhite: std({ color: 0xf0f0ea, roughness: 0.6, metalness: 0.02 }),
+    plasticBlue: std({ color: 0x3f7fc4, roughness: 0.55, metalness: 0.05 }),
+    plasticRed: std({ color: 0xd63a32, roughness: 0.55, metalness: 0.05 }),
+    rubber: std({ color: 0x22262c, roughness: 0.95, metalness: 0 }),
+    glassDark: std({ color: 0x1c3a52, roughness: 0.12, metalness: 0.65, transparent: true, opacity: 0.72, emissive: 0x2a5a7a, emissiveIntensity: 0.35 }),
+    glassLitWarm: std({ color: 0xffd28a, roughness: 0.2, metalness: 0.2, emissive: 0xffb45e, emissiveIntensity: 0.55 }),
+    glassLitRed: std({ color: 0xff6a4a, roughness: 0.2, metalness: 0.2, emissive: 0xff3a22, emissiveIntensity: 0.5 }),
+    paper: std({ color: 0xf2eedf, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
+    paperYellow: std({ color: 0xffd23f, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
+    cardboard: std({ color: 0xc49a6c, roughness: 0.95, metalness: 0 }),
+    chainlink: new THREE.MeshBasicMaterial({ map: tex.chainlink, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xd0d8e0, fog: true }),
+    glassBottle: std({ color: 0x3a8a6a, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6 }),
+    orange: std({ color: 0xff7a1a, roughness: 0.7, metalness: 0.0 }),
+    blueTarp: std({ color: 0x2f6fb5, roughness: 0.85, metalness: 0 }),
+    hazardYellow: std({ color: 0xffc928, roughness: 0.7, metalness: 0.1 }),
+    white: std({ color: 0xf5f3ea, roughness: 0.65, metalness: 0.02 }),
+    blood: std({ color: 0x8a1414, roughness: 0.35, metalness: 0.1 }),
+    skin: std({ color: 0xc08a6a, roughness: 0.82, metalness: 0 }),
     // emissive materials (no real lights, but read as light sources)
     emitWarm: new THREE.MeshBasicMaterial({ color: 0xffe2ad, toneMapped: false }),
     emitCool: new THREE.MeshBasicMaterial({ color: 0xbfe9ff, toneMapped: false }),
@@ -758,10 +791,10 @@ export function createWorldTextures(renderer) {
     emitGreen: new THREE.MeshBasicMaterial({ color: 0x62ffa6, toneMapped: false }),
     emitAmber: new THREE.MeshBasicMaterial({ color: 0xffae2b, toneMapped: false }),
     emitBlue: new THREE.MeshBasicMaterial({ color: 0x3e8bff, toneMapped: false }),
-    emitDimWarm: new THREE.MeshBasicMaterial({ color: 0x6a5339, toneMapped: false }),
-    emitDimCool: new THREE.MeshBasicMaterial({ color: 0x3a4c55, toneMapped: false }),
-    emitWhite: new THREE.MeshBasicMaterial({ color: 0xf2f0e8, toneMapped: false }),
-    emitOff: new THREE.MeshBasicMaterial({ color: 0x1c1f21, toneMapped: false }),
+    emitDimWarm: new THREE.MeshBasicMaterial({ color: 0x9a7a52, toneMapped: false }),
+    emitDimCool: new THREE.MeshBasicMaterial({ color: 0x5a7484, toneMapped: false }),
+    emitWhite: new THREE.MeshBasicMaterial({ color: 0xfffaf0, toneMapped: false }),
+    emitOff: new THREE.MeshBasicMaterial({ color: 0x2a3038, toneMapped: false }),
     emitSirenRed: new THREE.MeshBasicMaterial({ color: 0xff2418, toneMapped: false }),
     emitSirenBlue: new THREE.MeshBasicMaterial({ color: 0x1f6dff, toneMapped: false }),
     emitHeadlight: new THREE.MeshBasicMaterial({ color: 0xffe9c2, toneMapped: false }),

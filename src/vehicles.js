@@ -65,22 +65,66 @@ export class VehicleManager {
     const T = this.game.map.T, U = this.game.map.texPack.U;
     const std = (o) => new THREE.MeshStandardMaterial(o), basic = (c) => new THREE.MeshBasicMaterial({ color: c });
     this.baseMats = {
-      tire: std({ color: 0x0b0c0e, roughness: 0.96, metalness: 0.0 }),
-      hub: std({ color: 0x343b42, roughness: 0.5, metalness: 0.65 }),
-      glass: std({ color: 0x0b1620, roughness: 0.12, metalness: 0.62, emissive: 0x0b1822, emissiveIntensity: 0.55 }),
-      dark: std({ color: 0x15191d, roughness: 0.62, metalness: 0.5 }),
-      steel: std({ color: 0x444b53, roughness: 0.5, metalness: 0.62 }),
-      gun: std({ color: 0x14181c, roughness: 0.42, metalness: 0.78 }),
-      olive: std({ map: T.metalPainted, color: 0x667052, roughness: 0.7, metalness: 0.25 }),
-      oliveDark: std({ color: 0x343b2d, roughness: 0.78, metalness: 0.2 }),
-      tan: std({ map: T.metalPainted, color: 0xa39272, roughness: 0.72, metalness: 0.22 }),
-      tanDark: std({ color: 0x5f5746, roughness: 0.82, metalness: 0.18 }),
-      apcGreen: std({ map: T.metalPainted, color: 0x67705e, roughness: 0.68, metalness: 0.3 }),
-      tankTan: std({ map: T.metalPainted, color: 0x8a8068, roughness: 0.7, metalness: 0.3 }),
-      light: basic(0xfff0c9), tail: basic(0xff2a1e), amber: basic(0xffb02e),
+      tire: std({ color: 0x15171b, roughness: 0.94, metalness: 0.02 }),
+      tireTread: std({ color: 0x0b0d10, roughness: 0.98, metalness: 0.0 }),
+      rim: std({ color: 0xd9e3ec, roughness: 0.26, metalness: 0.86 }),
+      rimDark: std({ color: 0x4b5866, roughness: 0.4, metalness: 0.7 }),
+      hub: std({ color: 0x4b5866, roughness: 0.42, metalness: 0.72 }),
+      glass: std({ color: 0x4aa3d8, roughness: 0.08, metalness: 0.48, emissive: 0x1a4f78, emissiveIntensity: 0.38 }),
+      glassDark: std({ color: 0x1c3f5c, roughness: 0.12, metalness: 0.55, emissive: 0x0d2438, emissiveIntensity: 0.3 }),
+      dark: std({ color: 0x1c232c, roughness: 0.62, metalness: 0.45 }),
+      rubber: std({ color: 0x22272e, roughness: 0.9, metalness: 0.05 }),
+      steel: std({ color: 0x9aa7b4, roughness: 0.42, metalness: 0.72 }),
+      chrome: std({ color: 0xe6edf3, roughness: 0.18, metalness: 0.92 }),
+      gun: std({ color: 0x2b323b, roughness: 0.34, metalness: 0.8 }),
+      gunDark: std({ color: 0x171c22, roughness: 0.42, metalness: 0.75 }),
+      olive: std({ map: T.metalPainted, color: 0x86b34a, roughness: 0.66, metalness: 0.22 }),
+      oliveDark: std({ color: 0x3f5a2e, roughness: 0.76, metalness: 0.2 }),
+      tan: std({ map: T.metalPainted, color: 0xe0a64a, roughness: 0.68, metalness: 0.2 }),
+      tanDark: std({ color: 0x7a5a2e, roughness: 0.8, metalness: 0.18 }),
+      apcGreen: std({ map: T.metalPainted, color: 0x3f8fb8, roughness: 0.64, metalness: 0.28 }),
+      tankTan: std({ map: T.metalPainted, color: 0xc2a85e, roughness: 0.66, metalness: 0.28 }),
+      accentOrange: std({ color: 0xff8a1f, roughness: 0.45, metalness: 0.25, emissive: 0x5a2600, emissiveIntensity: 0.35 }),
+      accentYellow: std({ color: 0xffd23f, roughness: 0.42, metalness: 0.22, emissive: 0x5a3d00, emissiveIntensity: 0.35 }),
+      accentCyan: std({ color: 0x35d7ff, roughness: 0.35, metalness: 0.3, emissive: 0x0b5f7a, emissiveIntensity: 0.7 }),
+      accentRed: std({ color: 0xff4b3e, roughness: 0.42, metalness: 0.25, emissive: 0x6a120a, emissiveIntensity: 0.5 }),
+      accentBlue: std({ color: 0x2f7de1, roughness: 0.45, metalness: 0.3, emissive: 0x0a2a5a, emissiveIntensity: 0.35 }),
+      white: std({ color: 0xf2f6fa, roughness: 0.5, metalness: 0.1 }),
+      canvas: std({ color: 0x8f9a6a, roughness: 0.9, metalness: 0.02 }),
+      crate: std({ color: 0x6f8f4a, roughness: 0.72, metalness: 0.12 }),
+      exhaust: std({ color: 0x5a636d, roughness: 0.55, metalness: 0.7 }),
+      light: basic(0xfff4c8), tail: basic(0xff3b2f), amber: basic(0xffb52e), cyanLight: basic(0x7fe9ff),
     };
     const glow = (color, opacity) => new THREE.SpriteMaterial({ map: U.glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
-    this.glowWarm = glow(0xffe0ac, 0.4); this.glowRed = glow(0xff3a22, 0.26); this.glowAmber = glow(0xffb02e, 0.34);
+    this.glowWarm = glow(0xffe0ac, 0.42); this.glowRed = glow(0xff3a22, 0.3); this.glowAmber = glow(0xffb02e, 0.36); this.glowCyan = glow(0x5fe4ff, 0.32);
+    // Crisp unit markings painted on the vehicles (skipped in headless/Node environments).
+    this.decal13 = this._makeDecalMat('13', '#ffffff', null);
+    this.decalSRT = this._makeDecalMat('SRT', '#ffd23f', null);
+    this.decalUnit = this._makeDecalMat('PRECINCT 13', '#ffffff', 'rgba(18,42,92,0.88)', 512, 128);
+    this.decalTank = this._makeDecalMat('SRT-7', '#ffd23f', 'rgba(30,36,28,0.82)', 384, 128);
+  }
+  _makeDecalMat(text, fg, bg, w = 256, h = 128) {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, w, h);
+    if (bg) { ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h); }
+    ctx.fillStyle = fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 ${Math.floor(h * 0.62)}px "Arial Narrow", Arial, sans-serif`;
+    ctx.fillText(text, w / 2, h * 0.52);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    return new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide });
+  }
+  _decal(parent, mat, w, h, x, y, z, rx = 0, ry = 0, rz = 0) {
+    if (!mat) return null;
+    const key = `p|${w.toFixed(2)}|${h.toFixed(2)}`;
+    let geo = this._geo.get(key);
+    if (!geo) { geo = new THREE.PlaneGeometry(w, h); this._geo.set(key, geo); }
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, y, z); m.rotation.set(rx, ry, rz);
+    m.castShadow = false; m.receiveShadow = false; m.renderOrder = 2;
+    parent.add(m); return m;
   }
   _gBox(w, h, d) {
     const key = `b|${w.toFixed(2)}|${h.toFixed(2)}|${d.toFixed(2)}`;
@@ -90,185 +134,606 @@ export class VehicleManager {
     const key = `c|${rt.toFixed(2)}|${rb.toFixed(2)}|${h.toFixed(2)}|${seg}`;
     let g = this._geo.get(key); if (!g) { g = new THREE.CylinderGeometry(rt, rb, h, seg); this._geo.set(key, g); } return g;
   }
+  _gSphere(r, ws = 12, hs = 8) {
+    const key = `s|${r.toFixed(2)}|${ws}|${hs}`;
+    let g = this._geo.get(key); if (!g) { g = new THREE.SphereGeometry(r, ws, hs); this._geo.set(key, g); } return g;
+  }
+  _gCapsule(r, len, radial = 8) {
+    const key = `k|${r.toFixed(2)}|${len.toFixed(2)}|${radial}`;
+    let g = this._geo.get(key); if (!g) { g = new THREE.CapsuleGeometry(r, len, 4, radial); this._geo.set(key, g); } return g;
+  }
   _b(parent, mat, w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) {
-    const m = new THREE.Mesh(this._gBox(w, h, d), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
+    const m = new THREE.Mesh(this._gBox(w, h, d), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   _c(parent, mat, rt, rb, h, seg, x, y, z, rx = 0, ry = 0, rz = 0) {
-    const m = new THREE.Mesh(this._gCyl(rt, rb, h, seg), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); parent.add(m); return m;
+    const m = new THREE.Mesh(this._gCyl(rt, rb, h, seg), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+  }
+  _s(parent, mat, r, x, y, z, sx = 1, sy = 1, sz = 1, ws = 12, hs = 8) {
+    const m = new THREE.Mesh(this._gSphere(r, ws, hs), mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
+  }
+  _cap(parent, mat, r, len, x, y, z, rx = 0, ry = 0, rz = 0, radial = 8) {
+    const m = new THREE.Mesh(this._gCapsule(r, len, radial), mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
   }
   _sprite(parent, mat, x, y, z, sx, sy) {
     const s = new THREE.Sprite(mat); s.position.set(x, y, z); s.scale.set(sx, sy, 1); parent.add(s); return s;
   }
   _wheel(g, wheels, matTire, matHub, x, y, z, r, w) {
-    const wm = this._c(g, matTire, r, r, w, 14, x, y, z, 0, 0, Math.PI / 2);
-    this._c(g, matHub, r * 0.48, r * 0.48, w + 0.03, 10, x + Math.sign(x) * 0.015, y, z, 0, 0, Math.PI / 2);
-    wheels.push(wm); return wm;
+    const wg = new THREE.Group(); wg.position.set(x, y, z); g.add(wg);
+    const tire = new THREE.Mesh(this._gCyl(r, r, w, 16), matTire); tire.rotation.z = Math.PI / 2; tire.castShadow = true; tire.receiveShadow = true; wg.add(tire);
+    for (const side of [-1, 1]) {
+      const rim = new THREE.Mesh(this._gCyl(r * 0.62, r * 0.62, 0.04, 12), this.baseMats.rim); rim.rotation.z = Math.PI / 2; rim.position.x = side * (w * 0.5 + 0.012); rim.castShadow = true; wg.add(rim);
+      const hub = new THREE.Mesh(this._gCyl(r * 0.24, r * 0.24, 0.06, 10), matHub); hub.rotation.z = Math.PI / 2; hub.position.x = side * (w * 0.5 + 0.03); hub.castShadow = true; wg.add(hub);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const bolt = new THREE.Mesh(this._gBox(r * 0.11, r * 0.11, 0.04), this.baseMats.chrome);
+        bolt.position.set(side * (w * 0.5 + 0.045), Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4); bolt.castShadow = true; wg.add(bolt);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const tb = new THREE.Mesh(this._gBox(w * 0.96, r * 0.16, r * 0.34), this.baseMats.tireTread);
+      tb.position.set(0, Math.cos(a) * r * 0.96, Math.sin(a) * r * 0.96); tb.rotation.x = a; tb.castShadow = true; wg.add(tb);
+    }
+    wheels.push(wg); return wg;
   }
 
   // ---------------------------------------------------------------- model builders
   _buildHumvee(spec, body) {
     const B = this.baseMats, g = new THREE.Group(), wheels = [];
-    this._b(g, B.dark, 2.26, 0.24, 4.72, 0, 0.62, 0);
-    this._b(g, body, 2.25, 0.6, 4.66, 0, 0.98, 0);
-    this._b(g, body, 2.12, 0.46, 1.35, 0, 1.34, -1.7);
-    this._b(g, B.dark, 1.72, 0.36, 0.07, 0, 1.24, -2.4);
-    for (const sx of [-0.55, 0, 0.55]) this._b(g, B.steel, 0.1, 0.3, 0.05, sx, 1.24, -2.44);
-    this._b(g, B.dark, 2.24, 0.24, 0.22, 0, 0.74, -2.4);
-    this._b(g, B.dark, 2.24, 0.24, 0.22, 0, 0.74, 2.4);
-    this._b(g, body, 2.12, 0.52, 2.72, 0, 1.44, 0.28);
-    this._b(g, body, 2.06, 0.8, 2.52, 0, 2.02, 0.36);
-    this._b(g, body, 2.1, 0.1, 2.68, 0, 2.44, 0.36);
-    this._b(g, B.glass, 1.86, 0.64, 0.06, 0, 2.02, -1.0, -0.3);
+    // chassis + belly armor
+    this._b(g, B.dark, 2.18, 0.22, 4.62, 0, 0.62, 0);
+    this._b(g, B.steel, 1.9, 0.12, 3.9, 0, 0.5, 0);
+    // lower body + hood
+    this._b(g, body, 2.26, 0.6, 4.62, 0, 0.98, 0);
+    this._b(g, B.dark, 2.3, 0.14, 4.7, 0, 0.72, 0);
+    this._b(g, body, 2.12, 0.42, 1.42, 0, 1.34, -1.72, -0.05);
+    this._b(g, body, 1.35, 0.1, 1.1, 0, 1.57, -1.68);
+    this._b(g, B.oliveDark, 0.9, 0.06, 0.7, 0, 1.63, -1.68);
+    for (const sx of [-0.28, 0, 0.28]) this._b(g, B.dark, 0.12, 0.04, 0.55, sx, 1.67, -1.68);
+    // front grille, bumper, winch, tow hooks
+    this._b(g, B.dark, 1.62, 0.46, 0.1, 0, 1.22, -2.36);
+    for (let i = -3; i <= 3; i++) this._b(g, B.steel, 0.07, 0.36, 0.06, i * 0.2, 1.22, -2.42);
+    this._cap(g, B.steel, 0.14, 1.9, 0, 0.8, -2.44, 0, 0, Math.PI / 2);
+    this._b(g, B.dark, 2.1, 0.14, 0.36, 0, 0.64, -2.42);
+    for (const sx of [-0.72, 0.72]) {
+      this._c(g, B.accentOrange, 0.07, 0.07, 0.16, 8, sx, 0.72, -2.62, Math.PI / 2);
+      this._c(g, B.steel, 0.1, 0.1, 0.12, 10, sx, 0.86, -2.6, Math.PI / 2);
+    }
+    this._c(g, B.steel, 0.13, 0.13, 0.5, 10, 0, 0.98, -2.5, 0, 0, Math.PI / 2);
+    // bumper hazard stripes, plate, tow cable
+    for (let i = -4; i <= 4; i++) this._b(g, i % 2 === 0 ? B.accentYellow : B.dark, 0.2, 0.1, 0.04, i * 0.22, 0.64, -2.61);
+    this._b(g, B.white, 0.44, 0.16, 0.04, 0, 0.9, -2.63);
+    this._b(g, B.dark, 0.3, 0.05, 0.05, 0, 0.9, -2.65);
+    this._c(g, B.steel, 0.025, 0.025, 1.5, 6, 0, 0.56, -2.58, 0, 0, Math.PI / 2);
+    // headlights + guards + signals
+    for (const sx of [-0.78, 0.78]) {
+      this._c(g, B.dark, 0.2, 0.2, 0.1, 12, sx, 1.32, -2.38, Math.PI / 2);
+      this._c(g, B.light, 0.155, 0.155, 0.06, 12, sx, 1.32, -2.44, Math.PI / 2);
+      this._b(g, B.steel, 0.04, 0.36, 0.04, sx - 0.16, 1.32, -2.47);
+      this._b(g, B.steel, 0.04, 0.36, 0.04, sx + 0.16, 1.32, -2.47);
+      this._b(g, B.steel, 0.36, 0.04, 0.04, sx, 1.48, -2.47);
+      this._b(g, B.amber, 0.12, 0.08, 0.05, sx * 1.18, 1.18, -2.4);
+      this._sprite(g, this.glowWarm, sx, 1.32, -2.58, 1.45, 1.0);
+    }
+    // fenders, running boards, side armor
+    for (const sx of [-1.08, 1.08]) {
+      for (const wz of [-1.5, 1.45]) {
+        this._cap(g, body, 0.16, 1.1, sx, 1.24, wz, Math.PI / 2);
+        this._b(g, B.dark, 0.38, 0.12, 1.5, sx, 1.08, wz);
+        this._b(g, B.rubber, 0.3, 0.34, 0.08, sx, 0.86, wz + 0.72);
+      }
+      this._b(g, B.steel, 0.1, 0.14, 2.5, sx * 1.06, 0.74, 0.02);
+      this._b(g, B.accentOrange, 0.04, 0.08, 2.2, sx * 1.12, 0.74, 0.02);
+      this._b(g, B.dark, 0.06, 0.34, 1.1, sx * 1.14, 1.24, 0.0);
+      this._b(g, B.accentYellow, 0.04, 0.08, 0.8, sx * 1.18, 1.24, 0.0);
+      // side unit number + rear door jerry can
+      this._decal(g, this.decal13, 0.62, 0.32, sx * 1.075, 1.52, 0.95, 0, sx * Math.PI / 2, 0);
+      this._b(g, B.oliveDark, 0.18, 0.36, 0.14, sx * 0.82, 1.55, 1.82);
+      this._b(g, B.accentOrange, 0.19, 0.06, 0.15, sx * 0.82, 1.7, 1.82);
+      this._b(g, B.dark, 0.06, 0.12, 0.1, sx * 0.82, 1.74, 1.82);
+    }
+    // hood marking + windshield wipers
+    this._decal(g, this.decalSRT, 0.5, 0.22, 0, 1.695, -2.1, -Math.PI / 2, 0, 0);
+    for (const sx of [-0.36, 0.36]) this._b(g, B.dark, 0.035, 0.4, 0.03, sx, 1.98, -1.05, -0.3, 0, sx < 0 ? 0.32 : -0.32);
+    // cabin + roof
+    this._b(g, body, 2.12, 0.62, 2.66, 0, 1.5, 0.28);
+    this._b(g, body, 2.06, 0.82, 2.52, 0, 2.02, 0.36);
+    this._b(g, body, 2.14, 0.16, 2.74, 0, 2.46, 0.36);
+    this._b(g, B.dark, 2.18, 0.08, 2.8, 0, 2.36, 0.36);
+    // windshield + frame
+    this._b(g, B.glass, 1.84, 0.62, 0.06, 0, 2.02, -1.0, -0.3);
+    this._b(g, B.dark, 1.96, 0.08, 0.1, 0, 2.34, -1.12, -0.3);
+    this._b(g, B.dark, 1.96, 0.08, 0.1, 0, 1.7, -0.88, -0.3);
+    for (const sx of [-0.94, 0.94]) this._b(g, B.dark, 0.08, 0.72, 0.1, sx, 2.02, -1.0, -0.3);
+    this._b(g, B.dark, 0.07, 0.68, 0.08, 0, 2.02, -1.0, -0.3);
+    // side windows, doors, mirrors
     for (const sx of [-1.035, 1.035]) {
       this._b(g, B.glass, 0.05, 0.5, 0.78, sx, 2.06, -0.26);
       this._b(g, B.glass, 0.05, 0.5, 0.74, sx, 2.06, 0.68);
-      this._b(g, B.dark, 0.09, 0.12, 0.16, sx * 1.06, 1.96, -1.02); // mirrors
-      this._b(g, B.steel, 0.04, 0.42, 0.08, sx * 1.07, 1.62, -0.26); // door handle strips
+      this._b(g, B.dark, 0.07, 0.06, 1.7, sx, 2.32, 0.2);
+      this._b(g, B.dark, 0.07, 0.06, 1.7, sx, 1.8, 0.2);
+      this._b(g, B.dark, 0.07, 0.56, 0.07, sx, 2.06, 0.2);
+      this._b(g, B.dark, 0.07, 0.56, 0.07, sx, 2.06, -0.7);
+      this._b(g, B.dark, 0.07, 0.56, 0.07, sx, 2.06, 1.1);
+      this._b(g, B.steel, 0.06, 0.12, 0.22, sx * 1.04, 1.86, 0.16);
+      this._b(g, B.accentOrange, 0.05, 0.1, 0.22, sx * 1.04, 1.86, 0.16);
+      this._b(g, B.dark, 0.1, 0.14, 0.18, sx * 1.1, 2.0, -1.04);
+      this._b(g, B.glassDark, 0.08, 0.24, 0.16, sx * 1.18, 2.02, -1.06);
+      this._b(g, B.steel, 0.04, 0.42, 0.08, sx * 1.07, 1.62, -0.26);
     }
-    this._b(g, body, 2.06, 1.2, 0.1, 0, 1.7, 1.68);
+    // rear cabin + door + spare tire
+    this._b(g, body, 2.06, 1.08, 0.12, 0, 1.74, 1.68);
     this._b(g, B.glass, 1.5, 0.46, 0.06, 0, 2.06, 1.72);
-    this._b(g, B.dark, 1.72, 0.08, 1.25, 0, 2.52, 1.08);
-    this._b(g, B.oliveDark, 1.25, 0.3, 0.72, 0, 2.68, 1.2);
-    this._b(g, B.steel, 0.08, 0.2, 4.3, 1.15, 0.82, 0);
-    this._b(g, B.steel, 0.08, 0.2, 4.3, -1.15, 0.82, 0);
-    for (const sx of [-1.08, 1.08]) for (const wz of [-1.5, 1.45]) this._b(g, B.dark, 0.3, 0.12, 1.3, sx, 1.16, wz);
-    for (const sx of [-1.04, 1.04]) for (const wz of [-1.5, 1.45]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.56, wz, 0.56, 0.4);
-    for (const sx of [-0.78, 0.78]) {
-      this._b(g, B.light, 0.32, 0.16, 0.06, sx, 1.3, -2.37);
-      this._b(g, B.tail, 0.28, 0.14, 0.06, sx, 1.26, 2.36);
-      this._sprite(g, this.glowWarm, sx, 1.3, -2.56, 1.35, 0.95);
-      this._sprite(g, this.glowRed, sx, 1.26, 2.5, 0.7, 0.5);
+    this._b(g, B.dark, 1.62, 0.06, 0.08, 0, 2.3, 1.74);
+    this._b(g, B.steel, 0.08, 0.3, 0.08, 0.72, 1.86, 1.76);
+    this._c(g, B.tire, 0.42, 0.42, 0.22, 14, 0, 1.72, 1.86, Math.PI / 2);
+    this._c(g, B.rim, 0.24, 0.24, 0.24, 12, 0, 1.72, 1.86, Math.PI / 2);
+    this._c(g, B.rimDark, 0.1, 0.1, 0.26, 10, 0, 1.72, 1.86, Math.PI / 2);
+    // rear bumper + lights
+    this._cap(g, B.dark, 0.13, 1.9, 0, 0.76, 2.42, 0, 0, Math.PI / 2);
+    this._b(g, B.steel, 2.0, 0.1, 0.12, 0, 0.62, 2.46);
+    for (const sx of [-0.84, 0.84]) {
+      this._b(g, B.tail, 0.24, 0.18, 0.06, sx, 1.24, 2.34);
+      this._b(g, B.amber, 0.12, 0.1, 0.06, sx * 1.22, 1.24, 2.34);
+      this._sprite(g, this.glowRed, sx, 1.24, 2.48, 0.75, 0.55);
     }
+    // roof rack + cargo + light bar
+    this._b(g, B.dark, 1.86, 0.08, 2.5, 0, 2.58, 0.36);
+    for (const sx of [-0.9, 0.9]) {
+      this._b(g, B.steel, 0.06, 0.16, 2.5, sx, 2.66, 0.36);
+      for (const wz of [-0.8, 0, 0.8, 1.55]) this._b(g, B.steel, 0.08, 0.18, 0.08, sx, 2.62, wz);
+    }
+    this._b(g, B.crate, 0.72, 0.3, 0.62, -0.42, 2.82, 1.05);
+    this._b(g, B.accentOrange, 0.74, 0.06, 0.64, -0.42, 2.95, 1.05);
+    this._b(g, B.canvas, 0.62, 0.26, 0.72, 0.42, 2.8, 0.95);
+    this._b(g, B.accentYellow, 0.64, 0.05, 0.74, 0.42, 2.92, 0.95);
+    this._b(g, B.oliveDark, 0.46, 0.3, 0.42, 0.42, 2.8, 0.1);
+    this._b(g, B.dark, 1.3, 0.12, 0.16, 0, 2.62, -0.92);
+    for (const sx of [-0.45, 0, 0.45]) {
+      this._b(g, B.light, 0.22, 0.1, 0.06, sx, 2.62, -1.01);
+      this._sprite(g, this.glowWarm, sx, 2.62, -1.12, 0.8, 0.55);
+    }
+    this._c(g, B.dark, 0.09, 0.11, 0.18, 10, 0.62, 2.7, -0.55, Math.PI / 2);
+    this._c(g, B.light, 0.075, 0.075, 0.04, 10, 0.62, 2.7, -0.65, Math.PI / 2);
     this._c(g, B.dark, 0.015, 0.015, 2.0, 5, -0.86, 3.2, 1.35);
-    this._b(g, B.dark, 0.5, 0.1, 0.22, 0, 2.55, -0.35); // lens bar mount
+    this._b(g, B.accentOrange, 0.06, 0.08, 0.06, -0.86, 4.2, 1.35);
+    // roof marker lights + flag
+    for (const sx of [-0.6, 0, 0.6]) this._b(g, B.amber, 0.12, 0.05, 0.08, sx, 2.56, -1.02);
+    this._b(g, B.accentBlue, 0.02, 0.28, 0.42, -0.86, 3.95, 1.56);
+    this._b(g, B.accentOrange, 0.022, 0.1, 0.42, -0.86, 3.88, 1.56);
+    // wheels
+    for (const sx of [-1.1, 1.1]) for (const wz of [-1.5, 1.45]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.56, wz, 0.56, 0.42);
+    // turret
     const turret = new THREE.Group(); turret.position.set(0, 2.5, 0.15); g.add(turret);
-    this._c(turret, B.steel, 0.5, 0.55, 0.14, 12, 0, 0.08, 0);
-    this._b(turret, B.oliveDark, 0.36, 0.34, 0.42, 0, 0.32, 0.08);
-    this._b(turret, body, 1.22, 0.5, 0.07, 0, 0.62, -0.24, 0.1);
-    this._b(turret, B.gun, 0.22, 0.24, 1.15, 0, 0.68, -0.48);
-    this._c(turret, B.gun, 0.06, 0.07, 1.95, 9, 0, 0.7, -1.7, Math.PI / 2);
-    this._c(turret, B.gun, 0.095, 0.095, 0.28, 9, 0, 0.7, -2.55, Math.PI / 2);
-    this._b(turret, B.oliveDark, 0.34, 0.3, 0.36, -0.33, 0.56, -0.08);
-    this._b(turret, B.dark, 0.34, 0.08, 0.08, 0, 0.68, 0.26);
-    for (const sx of [-0.12, 0.12]) this._b(turret, B.dark, 0.06, 0.2, 0.06, sx, 0.58, 0.26);
+    this._c(turret, B.steel, 0.5, 0.56, 0.16, 14, 0, 0.08, 0);
+    this._c(turret, B.dark, 0.42, 0.46, 0.12, 12, 0, 0.2, 0);
+    this._b(turret, B.oliveDark, 0.4, 0.34, 0.46, 0, 0.36, 0.08);
+    this._b(turret, body, 1.24, 0.52, 0.08, 0, 0.64, -0.24, 0.1);
+    this._b(turret, B.steel, 1.3, 0.08, 0.12, 0, 0.92, -0.26, 0.1);
+    this._b(turret, B.accentYellow, 0.7, 0.08, 0.04, 0, 0.66, -0.29, 0.1);
+    this._b(turret, B.gun, 0.24, 0.26, 1.18, 0, 0.7, -0.5);
+    this._b(turret, B.gunDark, 0.18, 0.18, 0.5, 0, 0.7, -1.05);
+    this._c(turret, B.gun, 0.06, 0.07, 1.95, 10, 0, 0.7, -1.7, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.1, 0.1, 0.3, 10, 0, 0.7, -2.55, Math.PI / 2);
+    for (const sx of [-0.12, 0.12]) this._c(turret, B.gunDark, 0.04, 0.04, 0.22, 8, sx, 0.7, -2.68, Math.PI / 2);
+    this._b(turret, B.oliveDark, 0.36, 0.32, 0.38, -0.36, 0.58, -0.08);
+    this._b(turret, B.accentYellow, 0.38, 0.06, 0.4, -0.36, 0.76, -0.08);
+    this._b(turret, B.dark, 0.36, 0.08, 0.08, 0, 0.7, 0.28);
+    for (const sx of [-0.13, 0.13]) this._b(turret, B.dark, 0.06, 0.22, 0.06, sx, 0.6, 0.28);
+    this._b(turret, B.dark, 0.16, 0.12, 0.2, 0.26, 0.88, -0.1);
+    this._b(turret, B.cyanLight, 0.1, 0.07, 0.04, 0.26, 0.9, -0.21);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.7, -2.7); turret.add(muzzle);
     return { group: g, turret, muzzle, wheels };
   }
 
   _buildTechnical(spec, body) {
     const B = this.baseMats, g = new THREE.Group(), wheels = [];
-    this._b(g, B.dark, 1.86, 0.22, 4.55, 0, 0.56, 0);
-    this._b(g, body, 1.92, 0.52, 4.5, 0, 0.9, 0);
-    this._b(g, body, 1.82, 0.42, 1.35, 0, 1.28, -1.55);
-    this._b(g, B.dark, 1.45, 0.28, 0.07, 0, 1.2, -2.26);
-    this._b(g, B.dark, 1.95, 0.2, 0.2, 0, 0.66, -2.28); this._b(g, B.dark, 1.95, 0.2, 0.2, 0, 0.68, 2.28);
-    // cab
-    this._b(g, body, 1.82, 0.86, 1.55, 0, 1.57, -0.92);
-    this._b(g, body, 1.84, 0.1, 1.64, 0, 2.03, -0.9);
-    this._b(g, B.glass, 1.58, 0.56, 0.06, 0, 1.68, -1.7, -0.25);
-    this._b(g, B.glass, 0.05, 0.46, 0.82, 0.915, 1.68, -0.92); this._b(g, B.glass, 0.05, 0.46, 0.82, -0.915, 1.68, -0.92);
-    this._b(g, B.glass, 1.45, 0.42, 0.05, 0, 1.7, -0.14);
-    // bed
-    this._b(g, B.tanDark, 1.82, 0.38, 2.15, 0, 1.12, 1.04);
-    this._b(g, body, 0.08, 0.42, 2.2, 0.9, 1.42, 1.04); this._b(g, body, 0.08, 0.42, 2.2, -0.9, 1.42, 1.04);
-    this._b(g, body, 1.86, 0.42, 0.08, 0, 1.42, 2.1);
-    this._b(g, B.dark, 1.7, 0.09, 0.09, 0, 2.36, -0.26); // roll bar top
-    for (const sx of [-0.82, 0.82]) { this._b(g, B.dark, 0.08, 0.74, 0.08, sx, 2.14, -0.3); this._b(g, B.dark, 0.08, 0.08, 0.7, sx, 2.3, -0.02, 0.35); }
-    for (const sx of [-0.97, 0.97]) for (const wz of [-1.42, 1.36]) this._b(g, B.dark, 0.26, 0.1, 1.08, sx, 1.0, wz);
-    for (const sx of [-0.92, 0.92]) for (const wz of [-1.42, 1.36]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.44, wz, 0.44, 0.32);
-    for (const sx of [-0.66, 0.66]) {
-      this._b(g, B.light, 0.28, 0.15, 0.06, sx, 1.16, -2.23);
-      this._b(g, B.tail, 0.24, 0.14, 0.06, sx, 1.14, 2.24);
-      this._sprite(g, this.glowWarm, sx, 1.16, -2.4, 1.2, 0.85);
-      this._sprite(g, this.glowRed, sx, 1.14, 2.36, 0.6, 0.45);
+    // chassis + lower body + hood
+    this._b(g, B.dark, 1.84, 0.22, 4.5, 0, 0.56, 0);
+    this._b(g, B.steel, 1.6, 0.12, 3.8, 0, 0.46, 0);
+    this._b(g, body, 1.94, 0.52, 4.5, 0, 0.9, 0);
+    this._b(g, B.dark, 1.98, 0.14, 4.56, 0, 0.66, 0);
+    this._b(g, body, 1.84, 0.4, 1.36, 0, 1.28, -1.55, -0.04);
+    this._b(g, body, 1.1, 0.1, 1.05, 0, 1.5, -1.52);
+    this._b(g, B.dark, 0.7, 0.05, 0.6, 0, 1.56, -1.52);
+    for (const sx of [-0.2, 0, 0.2]) this._b(g, B.steel, 0.08, 0.04, 0.5, sx, 1.59, -1.52);
+    // grille, bumper, bull bar
+    this._b(g, B.dark, 1.42, 0.34, 0.1, 0, 1.18, -2.24);
+    for (let i = -2; i <= 2; i++) this._b(g, B.chrome, 0.08, 0.26, 0.06, i * 0.24, 1.18, -2.3);
+    this._cap(g, B.steel, 0.12, 1.7, 0, 0.7, -2.32, 0, 0, Math.PI / 2);
+    this._b(g, B.dark, 1.8, 0.12, 0.3, 0, 0.56, -2.3);
+    for (const sx of [-0.62, 0.62]) {
+      this._b(g, B.dark, 0.08, 0.56, 0.08, sx, 1.12, -2.46);
+      this._b(g, B.accentOrange, 0.06, 0.1, 0.1, sx, 0.7, -2.48);
     }
+    this._b(g, B.dark, 1.36, 0.08, 0.08, 0, 1.38, -2.46);
+    this._b(g, B.dark, 1.36, 0.08, 0.08, 0, 0.96, -2.46);
+    // bumper hazard stripes, plate, winch
+    for (let i = -3; i <= 3; i++) this._b(g, i % 2 === 0 ? B.accentYellow : B.dark, 0.22, 0.09, 0.04, i * 0.24, 0.56, -2.46);
+    this._b(g, B.white, 0.42, 0.15, 0.04, 0, 0.82, -2.48);
+    this._b(g, B.dark, 0.28, 0.05, 0.05, 0, 0.82, -2.5);
+    this._c(g, B.steel, 0.09, 0.09, 0.34, 10, 0, 0.86, -2.42, 0, 0, Math.PI / 2);
+    // headlights + signals
+    for (const sx of [-0.66, 0.66]) {
+      this._b(g, B.dark, 0.34, 0.24, 0.08, sx, 1.16, -2.26);
+      this._b(g, B.light, 0.26, 0.16, 0.06, sx, 1.16, -2.31);
+      this._b(g, B.amber, 0.1, 0.08, 0.06, sx * 1.25, 1.16, -2.3);
+      this._sprite(g, this.glowWarm, sx, 1.16, -2.44, 1.3, 0.9);
+    }
+    // fenders, steps, side stripes
+    for (const sx of [-0.97, 0.97]) {
+      for (const wz of [-1.42, 1.36]) {
+        this._cap(g, body, 0.14, 0.95, sx, 1.1, wz, Math.PI / 2);
+        this._b(g, B.dark, 0.34, 0.1, 1.28, sx, 0.96, wz);
+        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx, 0.76, wz + 0.62);
+      }
+      this._b(g, B.steel, 0.1, 0.1, 1.9, sx * 0.98, 0.64, 0.0);
+      this._b(g, B.accentOrange, 0.04, 0.06, 1.7, sx * 1.03, 0.64, 0.0);
+    }
+    // cab + roof
+    this._b(g, body, 1.84, 0.86, 1.56, 0, 1.56, -0.92);
+    this._b(g, body, 1.86, 0.12, 1.66, 0, 2.04, -0.9);
+    this._b(g, B.dark, 1.9, 0.07, 1.7, 0, 1.96, -0.9);
+    // windshield + frame
+    this._b(g, B.glass, 1.58, 0.56, 0.06, 0, 1.68, -1.7, -0.25);
+    this._b(g, B.dark, 1.7, 0.07, 0.1, 0, 1.98, -1.8, -0.25);
+    this._b(g, B.dark, 1.7, 0.07, 0.1, 0, 1.38, -1.6, -0.25);
+    for (const sx of [-0.82, 0.82]) this._b(g, B.dark, 0.07, 0.64, 0.1, sx, 1.68, -1.7, -0.25);
+    // side windows, doors, mirrors
+    for (const sx of [-0.925, 0.925]) {
+      this._b(g, B.glass, 0.05, 0.46, 0.82, sx, 1.68, -0.92);
+      this._b(g, B.dark, 0.07, 0.06, 0.9, sx, 1.94, -0.92);
+      this._b(g, B.dark, 0.07, 0.06, 0.9, sx, 1.42, -0.92);
+      this._b(g, B.dark, 0.07, 0.52, 0.07, sx, 1.68, -1.38);
+      this._b(g, B.dark, 0.07, 0.52, 0.07, sx, 1.68, -0.46);
+      this._b(g, B.steel, 0.06, 0.1, 0.2, sx * 1.01, 1.5, -0.62);
+      this._b(g, B.accentOrange, 0.05, 0.08, 0.2, sx * 1.01, 1.5, -0.62);
+      this._b(g, B.dark, 0.1, 0.12, 0.16, sx * 1.02, 1.72, -1.62);
+      this._b(g, B.glassDark, 0.08, 0.2, 0.14, sx * 1.1, 1.74, -1.64);
+      // door unit number
+      this._decal(g, this.decal13, 0.5, 0.24, sx * 0.945, 1.3, -0.92, 0, sx * Math.PI / 2, 0);
+    }
+    // wipers + roof marker lights
+    for (const sx of [-0.32, 0.32]) this._b(g, B.dark, 0.03, 0.36, 0.03, sx, 1.68, -1.73, -0.25, 0, sx < 0 ? 0.3 : -0.3);
+    for (const sx of [-0.55, 0, 0.55]) this._b(g, B.amber, 0.12, 0.05, 0.08, sx, 2.12, -1.62);
+    this._b(g, B.glass, 1.42, 0.42, 0.05, 0, 1.7, -0.14);
+    this._b(g, B.dark, 1.54, 0.06, 0.08, 0, 1.94, -0.12);
+    // bed + tailgate
+    this._b(g, B.dark, 1.8, 0.2, 2.15, 0, 1.08, 1.04);
+    this._b(g, B.steel, 1.7, 0.04, 2.0, 0, 1.19, 1.04);
+    for (const sx of [-0.9, 0.9]) {
+      this._b(g, body, 0.1, 0.46, 2.2, sx, 1.42, 1.04);
+      this._b(g, B.dark, 0.12, 0.08, 2.24, sx, 1.66, 1.04);
+      this._b(g, B.accentOrange, 0.04, 0.08, 1.8, sx * 1.06, 1.42, 1.04);
+    }
+    this._b(g, body, 1.88, 0.46, 0.1, 0, 1.42, 2.1);
+    this._b(g, B.steel, 0.3, 0.1, 0.06, 0, 1.5, 2.16);
+    this._decal(g, this.decalSRT, 0.72, 0.24, 0, 1.32, 2.16, 0, 0, 0);
+    // bed cargo
+    this._b(g, B.crate, 0.62, 0.36, 0.62, -0.42, 1.4, 1.62);
+    this._b(g, B.accentYellow, 0.64, 0.06, 0.64, -0.42, 1.6, 1.62);
+    this._b(g, B.oliveDark, 0.5, 0.3, 0.5, 0.42, 1.36, 1.72);
+    this._b(g, B.accentOrange, 0.52, 0.05, 0.52, 0.42, 1.53, 1.72);
+    // jerry cans + ammo box in the bed
+    for (const z of [0.95, 1.22]) {
+      this._b(g, B.oliveDark, 0.2, 0.38, 0.16, -0.62, 1.4, z);
+      this._b(g, B.accentOrange, 0.21, 0.06, 0.17, -0.62, 1.56, z);
+      this._b(g, B.dark, 0.06, 0.12, 0.1, -0.62, 1.6, z);
+    }
+    this._b(g, B.oliveDark, 0.34, 0.22, 0.24, 0.55, 1.3, 1.25);
+    this._b(g, B.accentYellow, 0.35, 0.05, 0.25, 0.55, 1.42, 1.25);
+    this._c(g, B.tire, 0.34, 0.34, 0.2, 14, 0.38, 1.53, 0.72, Math.PI / 2);
+    this._c(g, B.rim, 0.18, 0.18, 0.22, 12, 0.38, 1.53, 0.72, Math.PI / 2);
+    // roll bar + spotlights
+    this._b(g, B.dark, 1.72, 0.09, 0.09, 0, 2.36, -0.26);
+    for (const sx of [-0.82, 0.82]) {
+      this._b(g, B.dark, 0.09, 0.74, 0.09, sx, 2.14, -0.3);
+      this._b(g, B.dark, 0.09, 0.09, 0.72, sx, 2.3, -0.02, 0.35);
+      this._b(g, B.accentOrange, 0.11, 0.08, 0.11, sx, 2.36, -0.3);
+    }
+    for (const sx of [-0.45, 0.45]) {
+      this._c(g, B.dark, 0.1, 0.11, 0.16, 10, sx, 2.5, -0.3, Math.PI / 2);
+      this._c(g, B.light, 0.08, 0.08, 0.04, 10, sx, 2.5, -0.39, Math.PI / 2);
+      this._sprite(g, this.glowWarm, sx, 2.5, -0.5, 0.9, 0.65);
+    }
+    // rear bumper + lights
+    this._cap(g, B.dark, 0.11, 1.7, 0, 0.68, 2.3, 0, 0, Math.PI / 2);
+    this._b(g, B.steel, 1.7, 0.1, 0.12, 0, 0.56, 2.34);
+    for (const sx of [-0.7, 0.7]) {
+      this._b(g, B.tail, 0.24, 0.16, 0.06, sx, 1.16, 2.24);
+      this._b(g, B.amber, 0.1, 0.1, 0.06, sx * 1.3, 1.16, 2.24);
+      this._sprite(g, this.glowRed, sx, 1.16, 2.38, 0.7, 0.5);
+    }
+    this._c(g, B.dark, 0.015, 0.015, 1.7, 5, -0.86, 2.9, 1.9);
+    this._b(g, B.accentOrange, 0.06, 0.08, 0.06, -0.86, 3.76, 1.9);
+    // flag
+    this._b(g, B.accentBlue, 0.02, 0.26, 0.4, -0.86, 3.5, 2.1);
+    this._b(g, B.accentOrange, 0.022, 0.09, 0.4, -0.86, 3.43, 2.1);
+    // wheels
+    for (const sx of [-1.0, 1.0]) for (const wz of [-1.42, 1.36]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.44, wz, 0.44, 0.34);
+    // turret
     const turret = new THREE.Group(); turret.position.set(0, 1.55, 0.92); g.add(turret);
-    this._c(turret, B.steel, 0.18, 0.24, 0.62, 8, 0, 0.25, 0);
-    this._b(turret, B.dark, 0.4, 0.2, 0.4, 0, 0.55, 0);
-    this._b(turret, B.tanDark, 0.92, 0.58, 0.06, 0, 0.78, -0.2, 0.08); // gun shield
-    this._b(turret, B.gun, 0.18, 0.18, 1.1, 0, 0.8, -0.42);
-    this._c(turret, B.gun, 0.05, 0.06, 1.7, 8, 0, 0.82, -1.35, Math.PI / 2);
-    this._c(turret, B.gun, 0.085, 0.085, 0.24, 8, 0, 0.82, -2.12, Math.PI / 2);
-    this._b(turret, B.oliveDark, 0.3, 0.28, 0.32, 0.3, 0.66, -0.05);
-    this._b(turret, B.dark, 0.28, 0.07, 0.07, 0, 0.78, 0.22);
+    this._c(turret, B.dark, 0.3, 0.36, 0.7, 10, 0, -0.05, 0);
+    this._c(turret, B.steel, 0.18, 0.26, 0.62, 10, 0, 0.25, 0);
+    this._c(turret, B.dark, 0.3, 0.34, 0.14, 10, 0, 0.52, 0);
+    this._b(turret, B.dark, 0.42, 0.22, 0.42, 0, 0.58, 0);
+    this._b(turret, B.tanDark, 0.96, 0.6, 0.07, 0, 0.8, -0.2, 0.08);
+    this._b(turret, body, 0.3, 0.5, 0.06, -0.58, 0.78, -0.12, 0.08, 0, -0.35);
+    this._b(turret, body, 0.3, 0.5, 0.06, 0.58, 0.78, -0.12, 0.08, 0, 0.35);
+    this._b(turret, B.accentYellow, 0.7, 0.08, 0.04, 0, 0.82, -0.25, 0.08);
+    this._b(turret, B.gun, 0.2, 0.2, 1.12, 0, 0.82, -0.44);
+    this._b(turret, B.gunDark, 0.16, 0.16, 0.42, 0, 0.82, -0.98);
+    this._c(turret, B.gun, 0.05, 0.06, 1.7, 10, 0, 0.82, -1.35, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.09, 0.09, 0.26, 10, 0, 0.82, -2.12, Math.PI / 2);
+    for (const sx of [-0.1, 0.1]) this._c(turret, B.gunDark, 0.035, 0.035, 0.2, 8, sx, 0.82, -2.22, Math.PI / 2);
+    this._b(turret, B.oliveDark, 0.32, 0.3, 0.34, 0.32, 0.68, -0.05);
+    this._b(turret, B.accentYellow, 0.34, 0.06, 0.36, 0.32, 0.85, -0.05);
+    this._b(turret, B.dark, 0.3, 0.07, 0.07, 0, 0.82, 0.24);
+    for (const sx of [-0.11, 0.11]) this._b(turret, B.dark, 0.05, 0.2, 0.05, sx, 0.72, 0.24);
+    this._b(turret, B.dark, 0.14, 0.1, 0.18, -0.26, 0.98, -0.1);
+    this._b(turret, B.cyanLight, 0.09, 0.06, 0.04, -0.26, 1.0, -0.2);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.82, -2.28); turret.add(muzzle);
     return { group: g, turret, muzzle, wheels };
   }
 
   _buildApc(spec, body) {
     const B = this.baseMats, g = new THREE.Group(), wheels = [];
-    this._b(g, B.dark, 2.6, 0.34, 7.0, 0, 0.62, 0);
-    this._b(g, body, 2.8, 0.72, 7.05, 0, 1.02, 0);
-    this._b(g, body, 2.56, 0.62, 6.3, 0, 1.62, 0.15);
-    this._b(g, body, 2.48, 0.62, 1.25, 0, 1.26, -3.15, 0.42); // sloped nose
-    this._b(g, body, 2.5, 0.5, 1.1, 0, 1.26, 3.16, -0.35);
-    this._b(g, B.dark, 2.3, 0.2, 0.25, 0, 0.74, -3.55); this._b(g, B.dark, 2.3, 0.2, 0.25, 0, 0.74, 3.55);
+    // chassis + lower hull
+    this._b(g, B.dark, 2.58, 0.34, 7.0, 0, 0.62, 0);
+    this._b(g, B.steel, 2.3, 0.16, 6.2, 0, 0.48, 0);
+    this._b(g, body, 2.82, 0.74, 7.05, 0, 1.02, 0);
+    this._b(g, B.dark, 2.86, 0.16, 7.12, 0, 0.72, 0);
+    // upper hull + sloped nose/rear
+    this._b(g, body, 2.58, 0.64, 6.3, 0, 1.62, 0.15);
+    this._b(g, body, 2.5, 0.64, 1.3, 0, 1.28, -3.12, 0.42);
+    this._b(g, body, 2.52, 0.52, 1.15, 0, 1.28, 3.14, -0.35);
+    this._cap(g, B.dark, 0.15, 1.9, 0, 0.74, -3.56, 0, 0, Math.PI / 2);
+    this._cap(g, B.dark, 0.15, 1.9, 0, 0.74, 3.56, 0, 0, Math.PI / 2);
+    this._b(g, B.steel, 2.0, 0.1, 0.14, 0, 0.6, -3.62);
+    this._b(g, B.steel, 2.0, 0.1, 0.14, 0, 0.6, 3.62);
+    // nose armor + hazard stripe + bumper markings
+    this._b(g, B.dark, 2.2, 0.12, 0.9, 0, 0.94, -3.5, 0.42);
+    this._b(g, B.accentYellow, 1.5, 0.08, 0.08, 0, 1.06, -3.96, 0.42);
+    for (let i = -4; i <= 4; i++) this._b(g, i % 2 === 0 ? B.accentYellow : B.dark, 0.24, 0.1, 0.05, i * 0.26, 0.74, -3.74);
+    this._b(g, B.white, 0.5, 0.18, 0.05, 0, 0.98, -3.98);
+    this._b(g, B.dark, 0.34, 0.06, 0.06, 0, 0.98, -4.0);
+    for (const sx of [-0.72, 0.72]) this._c(g, B.accentOrange, 0.08, 0.08, 0.18, 8, sx, 0.62, -3.76, Math.PI / 2);
+    this._decal(g, this.decal13, 0.7, 0.36, 0, 1.18, -3.99, 0, Math.PI, 0);
+    // headlights, guards, tail lights
+    for (const sx of [-0.86, 0.86]) {
+      this._c(g, B.dark, 0.2, 0.2, 0.12, 12, sx, 1.36, -3.8, Math.PI / 2);
+      this._c(g, B.light, 0.15, 0.15, 0.06, 12, sx, 1.36, -3.87, Math.PI / 2);
+      this._b(g, B.steel, 0.04, 0.34, 0.04, sx - 0.16, 1.36, -3.9);
+      this._b(g, B.steel, 0.04, 0.34, 0.04, sx + 0.16, 1.36, -3.9);
+      this._b(g, B.steel, 0.36, 0.04, 0.04, sx, 1.52, -3.9);
+      this._sprite(g, this.glowWarm, sx, 1.36, -4.02, 1.45, 1.0);
+      this._b(g, B.tail, 0.28, 0.16, 0.06, sx, 1.3, 3.74);
+      this._sprite(g, this.glowRed, sx, 1.3, 3.88, 0.75, 0.55);
+    }
+    // side armor, fenders, steps
     for (const sx of [-1.41, 1.41]) {
       this._b(g, B.dark, 0.14, 0.46, 6.5, sx, 0.92, 0);
-      for (const wz of [-2.25, -1.1, 1.1, 2.25]) this._b(g, body, 0.26, 0.12, 1.0, sx * 0.98, 1.38, wz);
+      this._b(g, body, 0.18, 0.3, 5.9, sx * 1.02, 1.38, 0.1);
+      this._b(g, B.accentOrange, 0.05, 0.1, 4.8, sx * 1.07, 1.38, 0.1);
+      for (const wz of [-2.25, -1.1, 1.1, 2.25]) {
+        this._cap(g, body, 0.17, 0.72, sx * 0.98, 1.38, wz, Math.PI / 2);
+        this._b(g, B.dark, 0.34, 0.1, 1.08, sx * 0.98, 1.26, wz);
+        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx * 0.98, 0.88, wz + 0.56);
+      }
+      this._b(g, B.steel, 0.12, 0.12, 2.4, sx * 1.06, 0.66, 0.0);
+      // side unit marking + mirror
+      this._decal(g, this.decalUnit, 1.7, 0.36, sx * 1.3, 1.72, 0.2, 0, sx * Math.PI / 2, 0);
+      this._b(g, B.dark, 0.08, 0.14, 0.2, sx * 1.36, 1.92, -2.95);
+      this._b(g, B.glassDark, 0.06, 0.1, 0.16, sx * 1.41, 1.92, -2.95);
     }
-    for (const sx of [-1.36, 1.36]) for (const wz of [-2.25, -1.1, 1.1, 2.25]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.58, wz, 0.58, 0.4);
-    // hatches, vision blocks, stowage
-    this._b(g, B.steel, 0.8, 0.08, 0.8, 1.25, 1.96, 2.35); this._b(g, B.steel, 0.8, 0.08, 0.8, -1.25, 1.96, 2.35);
-    for (const sx of [-0.82, 0.82]) for (const wz of [-2.7, 2.2, 2.75]) this._b(g, B.glass, 0.42, 0.18, 0.06, sx, 1.72, wz * 0.999 - 0.02, 0, sx > 0 ? Math.PI / 2 : -Math.PI / 2);
+    // vision blocks + side hatches
+    for (const sx of [-1.3, 1.3]) {
+      for (const wz of [-2.35, -1.55, 1.55, 2.35]) {
+        this._b(g, B.dark, 0.08, 0.26, 0.46, sx, 1.78, wz);
+        this._b(g, B.glass, 0.05, 0.16, 0.34, sx * 1.03, 1.78, wz);
+      }
+      this._b(g, B.steel, 0.08, 0.5, 0.9, sx * 1.01, 1.62, 0.0);
+      this._b(g, B.dark, 0.1, 0.08, 0.3, sx * 1.04, 1.62, 0.0);
+    }
+    // roof hatches + stowage
+    for (const sx of [-1.25, 1.25]) {
+      this._c(g, B.steel, 0.42, 0.42, 0.1, 12, sx, 1.98, 2.35);
+      this._c(g, B.dark, 0.34, 0.34, 0.06, 12, sx, 2.04, 2.35);
+      this._b(g, B.steel, 0.14, 0.06, 0.2, sx, 2.08, 2.35);
+    }
     this._b(g, B.oliveDark, 1.5, 0.28, 1.0, 0, 2.02, 2.75);
-    for (const sx of [-0.86, 0.86]) {
-      this._b(g, B.light, 0.34, 0.16, 0.06, sx, 1.18, -3.68);
-      this._b(g, B.tail, 0.28, 0.14, 0.06, sx, 1.2, 3.58);
-      this._sprite(g, this.glowWarm, sx, 1.18, -3.86, 1.4, 1.0);
-      this._sprite(g, this.glowRed, sx, 1.2, 3.72, 0.7, 0.5);
+    this._b(g, B.accentOrange, 1.52, 0.06, 1.02, 0, 2.18, 2.75);
+    this._b(g, B.crate, 0.7, 0.3, 0.6, -0.5, 2.09, 1.3);
+    this._b(g, B.canvas, 0.62, 0.26, 0.72, 0.5, 2.07, 1.25);
+    this._b(g, B.accentYellow, 0.64, 0.05, 0.74, 0.5, 2.22, 1.25);
+    // driver hatch + periscopes + roof marking
+    this._c(g, B.steel, 0.3, 0.3, 0.08, 12, 0, 1.98, -2.2);
+    this._c(g, B.dark, 0.24, 0.24, 0.05, 12, 0, 2.03, -2.2);
+    for (const sx of [-0.3, 0, 0.3]) this._b(g, B.glassDark, 0.18, 0.08, 0.08, sx, 2.0, -2.48);
+    this._decal(g, this.decalSRT, 0.9, 0.38, 0, 1.945, -1.6, -Math.PI / 2, 0, 0);
+    // rear spare wheel + jerry cans
+    this._c(g, B.tire, 0.42, 0.42, 0.22, 14, 0, 1.55, 3.82, Math.PI / 2);
+    this._c(g, B.rim, 0.24, 0.24, 0.24, 12, 0, 1.55, 3.82, Math.PI / 2);
+    this._c(g, B.rimDark, 0.1, 0.1, 0.26, 10, 0, 1.55, 3.82, Math.PI / 2);
+    for (const sx of [-0.55, 0.55]) {
+      this._b(g, B.oliveDark, 0.2, 0.38, 0.16, sx, 2.3, 3.25);
+      this._b(g, B.accentOrange, 0.21, 0.06, 0.17, sx, 2.46, 3.25);
     }
+    // exhaust + antennas
+    this._c(g, B.exhaust, 0.07, 0.07, 1.2, 8, 1.46, 1.5, 2.6, Math.PI / 2);
     this._c(g, B.dark, 0.015, 0.015, 1.9, 5, -0.9, 2.9, 2.0);
+    this._b(g, B.accentOrange, 0.06, 0.08, 0.06, -0.9, 3.86, 2.0);
+    this._c(g, B.dark, 0.015, 0.015, 1.5, 5, 0.9, 2.7, 2.2);
+    // flag
+    this._b(g, B.accentBlue, 0.02, 0.28, 0.44, -0.9, 3.55, 2.24);
+    this._b(g, B.accentOrange, 0.022, 0.1, 0.44, -0.9, 3.47, 2.24);
+    // wheels
+    for (const sx of [-1.46, 1.46]) for (const wz of [-2.25, -1.1, 1.1, 2.25]) this._wheel(g, wheels, B.tire, B.hub, sx, 0.58, wz, 0.58, 0.42);
+    // turret
     const turret = new THREE.Group(); turret.position.set(0, 1.93, -0.55); g.add(turret);
-    this._c(turret, body, 0.42, 0.78, 0.36, 10, 0, 0.2, 0);
-    this._b(turret, B.oliveDark, 1.42, 0.44, 1.65, 0, 0.58, 0.0);
-    this._b(turret, body, 0.5, 0.36, 1.0, 0.72, 0.56, -0.1, 0, 0, -0.25);
-    this._b(turret, body, 0.5, 0.36, 1.0, -0.72, 0.56, -0.1, 0, 0, 0.25);
-    this._b(turret, B.gun, 0.3, 0.26, 0.7, 0, 0.6, -0.95);
-    this._c(turret, B.gun, 0.075, 0.085, 2.9, 9, 0, 0.64, -2.15, Math.PI / 2);
-    this._c(turret, B.gun, 0.115, 0.115, 0.34, 9, 0, 0.64, -3.52, Math.PI / 2);
-    this._b(turret, B.oliveDark, 0.5, 0.2, 0.7, 0.55, 0.88, 0.2);
-    this._b(turret, B.light, 0.16, 0.14, 0.08, 0.55, 0.9, -0.18);
-    this._sprite(turret, this.glowWarm, 0.55, 0.9, -0.28, 1.1, 0.8);
+    this._c(turret, body, 0.42, 0.8, 0.38, 12, 0, 0.2, 0);
+    this._c(turret, B.dark, 0.5, 0.54, 0.12, 12, 0, 0.42, 0);
+    this._b(turret, B.oliveDark, 1.44, 0.46, 1.66, 0, 0.6, 0.0);
+    this._b(turret, body, 1.2, 0.16, 1.5, 0, 0.86, 0.0);
+    this._b(turret, body, 0.5, 0.38, 1.02, 0.74, 0.58, -0.1, 0, 0, -0.25);
+    this._b(turret, body, 0.5, 0.38, 1.02, -0.74, 0.58, -0.1, 0, 0, 0.25);
+    this._b(turret, B.accentOrange, 0.08, 0.1, 0.9, 0.98, 0.58, -0.1, 0, 0, -0.25);
+    this._b(turret, B.accentOrange, 0.08, 0.1, 0.9, -0.98, 0.58, -0.1, 0, 0, 0.25);
+    this._b(turret, B.gun, 0.32, 0.28, 0.72, 0, 0.62, -0.96);
+    this._b(turret, B.gunDark, 0.24, 0.22, 0.5, 0, 0.62, -1.45);
+    this._c(turret, B.gun, 0.075, 0.085, 2.9, 10, 0, 0.64, -2.15, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.12, 0.12, 0.36, 10, 0, 0.64, -3.52, Math.PI / 2);
+    for (const sx of [-0.14, 0.14]) this._c(turret, B.gunDark, 0.045, 0.045, 0.26, 8, sx, 0.64, -3.66, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.035, 0.035, 0.9, 8, 0.3, 0.64, -1.6, Math.PI / 2);
+    // sight + smoke launchers
+    this._b(turret, B.oliveDark, 0.5, 0.22, 0.7, 0.55, 0.9, 0.2);
+    this._b(turret, B.light, 0.16, 0.14, 0.08, 0.55, 0.92, -0.18);
+    this._b(turret, B.cyanLight, 0.1, 0.08, 0.04, 0.55, 0.92, -0.23);
+    this._sprite(turret, this.glowWarm, 0.55, 0.92, -0.3, 1.1, 0.8);
+    for (const sx of [-0.86, 0.86]) {
+      for (let i = 0; i < 3; i++) {
+        this._c(turret, B.dark, 0.07, 0.07, 0.34, 8, sx, 0.86, -0.55 + i * 0.18, 0.5, 0, sx > 0 ? -0.35 : 0.35);
+        this._c(turret, B.accentYellow, 0.075, 0.075, 0.06, 8, sx, 0.94, -0.64 + i * 0.18, 0.5, 0, sx > 0 ? -0.35 : 0.35);
+      }
+    }
+    this._c(turret, B.dark, 0.015, 0.015, 1.4, 5, -0.55, 1.45, 0.55);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.64, -3.75); turret.add(muzzle);
     return { group: g, turret, muzzle, wheels };
   }
 
   _buildTank(spec, body) {
     const B = this.baseMats, g = new THREE.Group(), wheels = [];
-    this._b(g, B.tire, 0.68, 1.12, 7.1, 1.58, 0.68, 0); this._b(g, B.tire, 0.68, 1.12, 7.1, -1.58, 0.68, 0);
+    // tracks + side skirts
+    for (const sx of [-1.58, 1.58]) {
+      // Tracks touch the ground (bottom tread reaches y=0); the main run sits slightly lower so road wheels stay visible.
+      this._b(g, B.tire, 0.56, 1.12, 7.1, sx, 0.62, 0);
+      this._b(g, B.tireTread, 0.66, 0.16, 7.2, sx, 1.2, 0);
+      this._b(g, B.tireTread, 0.66, 0.16, 7.2, sx, 0.08, 0);
+      for (let i = 0; i < 7; i++) {
+        const wz = -3.0 + i * 1.0;
+        this._b(g, B.tireTread, 0.68, 0.12, 0.28, sx, 1.26, wz);
+        this._b(g, B.tireTread, 0.68, 0.12, 0.28, sx, 0.06, wz);
+      }
+      this._b(g, body, 0.2, 0.34, 6.6, sx * 1.16, 1.42, 0);
+      this._b(g, B.accentOrange, 0.06, 0.1, 5.2, sx * 1.18, 1.42, 0);
+      this._b(g, B.dark, 0.26, 0.14, 6.4, sx * 1.16, 1.22, 0);
+      // Side skirt unit marking + bolts sit on the outer hull side plate (x = +/-1.94), not far outside the tank.
+      const sideX = sx > 0 ? 1.94 : -1.94;
+      this._decal(g, this.decalTank, 1.5, 0.3, sideX, 1.42, 0.0, 0, sx * Math.PI / 2, 0);
+      for (let i = 0; i < 6; i++) this._b(g, B.steel, 0.05, 0.05, 0.05, sideX, 1.42, -2.6 + i * 1.04);
+    }
+    // hull
     this._b(g, B.steel, 2.8, 0.75, 6.55, 0, 0.86, 0);
     this._b(g, body, 3.38, 0.52, 6.0, 0, 1.42, 0);
     this._b(g, body, 3.3, 0.5, 1.35, 0, 1.16, -3.15, 0.42);
     this._b(g, body, 3.25, 0.44, 1.25, 0, 1.2, 3.05, -0.3);
-    this._b(g, body, 0.14, 0.58, 6.2, 1.84, 1.22, 0); this._b(g, body, 0.14, 0.58, 6.2, -1.84, 1.22, 0);
-    this._b(g, B.dark, 2.9, 0.16, 0.24, 0, 0.86, -3.62); this._b(g, B.dark, 2.9, 0.16, 0.24, 0, 0.86, 3.52);
-    for (const sx of [-1.58, 1.58]) for (let i = 0; i < 5; i++) {
-      const wz = -2.45 + i * 1.22;
-      this._wheel(g, wheels, B.tire, B.hub, sx * 1.22, 0.6, wz, 0.4, 0.24);
+    this._b(g, body, 0.14, 0.58, 6.2, 1.84, 1.22, 0);
+    this._b(g, body, 0.14, 0.58, 6.2, -1.84, 1.22, 0);
+    this._cap(g, B.dark, 0.16, 2.5, 0, 0.86, -3.62, 0, 0, Math.PI / 2);
+    this._cap(g, B.dark, 0.16, 2.5, 0, 0.86, 3.52, 0, 0, Math.PI / 2);
+    // front glacis armor + hazard stripe + bumper markings
+    this._b(g, B.dark, 2.6, 0.1, 0.9, 0, 1.02, -3.5, 0.42);
+    this._b(g, B.accentYellow, 1.8, 0.08, 0.08, 0, 1.12, -3.97, 0.42);
+    for (let i = -5; i <= 5; i++) this._b(g, i % 2 === 0 ? B.accentYellow : B.dark, 0.24, 0.1, 0.05, i * 0.24, 0.86, -3.8);
+    this._b(g, B.white, 0.5, 0.18, 0.05, 0, 1.08, -3.99);
+    this._b(g, B.dark, 0.34, 0.06, 0.06, 0, 1.08, -4.01);
+    for (const sx of [-0.9, 0.9]) this._c(g, B.accentOrange, 0.08, 0.08, 0.18, 8, sx, 0.72, -3.82, Math.PI / 2);
+    // headlights, guards, tail lights
+    for (const sx of [-1.02, 1.02]) {
+      this._c(g, B.dark, 0.2, 0.2, 0.12, 12, sx, 1.36, -3.8, Math.PI / 2);
+      this._c(g, B.light, 0.15, 0.15, 0.06, 12, sx, 1.36, -3.87, Math.PI / 2);
+      this._b(g, B.steel, 0.04, 0.34, 0.04, sx - 0.16, 1.36, -3.9);
+      this._b(g, B.steel, 0.04, 0.34, 0.04, sx + 0.16, 1.36, -3.9);
+      this._b(g, B.steel, 0.36, 0.04, 0.04, sx, 1.52, -3.9);
+      this._sprite(g, this.glowWarm, sx, 1.36, -4.02, 1.55, 1.08);
+      this._b(g, B.tail, 0.3, 0.16, 0.06, sx, 1.3, 3.67);
+      this._sprite(g, this.glowRed, sx, 1.3, 3.8, 0.8, 0.55);
     }
-    // engine deck & stowage
+    // engine deck + stowage
     this._b(g, B.steel, 2.3, 0.14, 1.2, 0, 1.75, 2.5);
     for (const sx of [-0.8, -0.27, 0.27, 0.8]) this._b(g, B.dark, 0.32, 0.05, 0.9, sx, 1.83, 2.5);
     this._b(g, B.oliveDark, 2.6, 0.22, 0.75, 0, 1.82, 3.1);
-    for (const sx of [-1.02, 1.02]) {
-      this._b(g, B.light, 0.34, 0.16, 0.06, sx, 1.36, -3.74);
-      this._sprite(g, this.glowWarm, sx, 1.36, -3.94, 1.5, 1.05);
+    this._b(g, B.accentOrange, 2.62, 0.06, 0.77, 0, 1.96, 3.1);
+    this._b(g, B.crate, 0.8, 0.3, 0.6, -0.7, 1.97, 2.0);
+    this._b(g, B.canvas, 0.7, 0.26, 0.66, 0.6, 1.95, 2.0);
+    this._b(g, B.accentYellow, 0.72, 0.05, 0.68, 0.6, 2.1, 2.0);
+    // fuel drums + exhausts on the rear deck
+    for (const sx of [-0.75, 0.75]) {
+      this._c(g, B.oliveDark, 0.26, 0.26, 0.7, 12, sx, 2.2, 3.3);
+      this._c(g, B.accentOrange, 0.27, 0.27, 0.08, 12, sx, 2.34, 3.3);
+      this._c(g, B.dark, 0.08, 0.08, 0.08, 8, sx, 2.58, 3.3);
     }
+    for (const sx of [-1.05, 1.05]) this._c(g, B.exhaust, 0.08, 0.08, 0.5, 8, sx, 1.55, 3.55, 0, 0, Math.PI / 2);
+    // tow cables + antennas
+    this._c(g, B.dark, 0.03, 0.03, 2.4, 6, 1.72, 1.72, 1.2, Math.PI / 2);
+    this._c(g, B.dark, 0.03, 0.03, 2.4, 6, -1.72, 1.72, 1.2, Math.PI / 2);
+    this._c(g, B.dark, 0.015, 0.015, 2.0, 5, -1.2, 2.8, 2.2);
+    this._b(g, B.accentOrange, 0.06, 0.08, 0.06, -1.2, 3.86, 2.2);
+    this._c(g, B.dark, 0.015, 0.015, 1.6, 5, 1.2, 2.6, 2.4);
+    // flag
+    this._b(g, B.accentBlue, 0.02, 0.3, 0.46, -1.2, 3.55, 2.44);
+    this._b(g, B.accentOrange, 0.022, 0.1, 0.46, -1.2, 3.47, 2.44);
+    // road wheels
+    for (const sx of [-1.58, 1.58]) for (let i = 0; i < 5; i++) {
+      const wz = -2.45 + i * 1.22;
+      this._wheel(g, wheels, B.tire, B.hub, sx * 1.24, 0.6, wz, 0.4, 0.26);
+    }
+    // turret
     const turret = new THREE.Group(); turret.position.set(0, 1.72, 0.12); g.add(turret);
-    this._c(turret, body, 1.1, 1.35, 0.2, 12, 0, 0.1, 0.1);
+    this._c(turret, body, 1.1, 1.35, 0.2, 14, 0, 0.1, 0.1);
+    this._c(turret, B.dark, 1.0, 1.05, 0.12, 14, 0, 0.24, 0.1);
     this._b(turret, body, 2.15, 0.22, 2.85, 0, 0.22, 0.05);
     this._b(turret, body, 1.82, 0.5, 2.1, 0, 0.5, 0.15);
     this._b(turret, body, 0.42, 0.44, 2.25, 1.02, 0.46, 0.2, 0, 0, -0.14);
     this._b(turret, body, 0.42, 0.44, 2.25, -1.02, 0.46, 0.2, 0, 0, 0.14);
+    this._b(turret, B.accentOrange, 0.08, 0.1, 1.9, 1.26, 0.46, 0.2, 0, 0, -0.14);
+    this._b(turret, B.accentOrange, 0.08, 0.1, 1.9, -1.26, 0.46, 0.2, 0, 0, 0.14);
+    // turret unit markings + spare track links
+    for (const sx of [-1, 1]) {
+      this._decal(turret, this.decal13, 0.9, 0.42, sx * 1.24, 0.55, 0.2, 0, sx * Math.PI / 2, 0);
+      for (const z of [-0.7, -0.4, 0.95]) this._b(turret, B.tireTread, 0.08, 0.5, 0.28, sx * 1.27, 0.55, z);
+    }
+    this._decal(turret, this.decal13, 0.7, 0.35, 0, 0.755, -0.1, -Math.PI / 2, 0, 0);
+    // wedge armor around mantlet
+    this._b(turret, B.steel, 0.9, 0.34, 0.5, 0.62, 0.5, -1.0, 0, 0.35, 0);
+    this._b(turret, B.steel, 0.9, 0.34, 0.5, -0.62, 0.5, -1.0, 0, -0.35, 0);
+    this._b(turret, B.accentYellow, 1.1, 0.08, 0.08, 0, 0.74, -1.12);
     this._b(turret, B.gun, 0.54, 0.36, 0.6, 0, 0.5, -1.15);
-    this._c(turret, B.gun, 0.135, 0.155, 4.7, 10, 0, 0.53, -3.3, Math.PI / 2);
-    this._c(turret, B.gun, 0.19, 0.19, 0.55, 10, 0, 0.53, -5.42, Math.PI / 2);
-    this._c(turret, body, 0.34, 0.36, 0.22, 10, 0.42, 0.82, 0.55);
-    this._b(turret, B.dark, 0.12, 0.12, 0.75, 0.42, 1.0, 0.2);
+    this._b(turret, B.gunDark, 0.4, 0.3, 0.5, 0, 0.5, -1.5);
+    this._c(turret, B.gun, 0.135, 0.155, 4.7, 12, 0, 0.53, -3.3, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.19, 0.19, 0.55, 12, 0, 0.53, -5.42, Math.PI / 2);
+    this._c(turret, B.gunDark, 0.2, 0.2, 0.6, 12, 0, 0.53, -2.4, Math.PI / 2);
+    for (const sx of [-0.1, 0.1]) this._c(turret, B.gunDark, 0.05, 0.05, 0.3, 8, sx, 0.53, -5.72, Math.PI / 2);
+    // commander cupola + MG + optics
+    this._c(turret, body, 0.36, 0.38, 0.24, 12, 0.42, 0.84, 0.55);
+    this._c(turret, B.dark, 0.28, 0.28, 0.08, 12, 0.42, 0.98, 0.55);
+    this._b(turret, B.dark, 0.12, 0.12, 0.8, 0.42, 1.04, 0.2);
+    this._c(turret, B.gunDark, 0.035, 0.04, 0.9, 8, 0.42, 1.04, -0.55, Math.PI / 2);
+    this._b(turret, B.oliveDark, 0.24, 0.2, 0.3, 0.42, 1.0, 0.42);
+    this._c(turret, body, 0.3, 0.32, 0.18, 12, -0.5, 0.82, 0.6);
+    this._c(turret, B.dark, 0.22, 0.22, 0.06, 12, -0.5, 0.92, 0.6);
+    this._b(turret, B.oliveDark, 0.3, 0.2, 0.34, -0.5, 0.98, 0.1);
+    this._b(turret, B.cyanLight, 0.12, 0.1, 0.05, -0.5, 1.0, -0.08);
+    this._sprite(turret, this.glowCyan, -0.5, 1.0, -0.16, 0.7, 0.5);
+    // rear stowage basket
     this._b(turret, B.steel, 1.7, 0.3, 0.62, 0, 0.44, 1.55);
+    this._b(turret, B.oliveDark, 1.5, 0.22, 0.5, 0, 0.6, 1.55);
+    this._b(turret, B.accentOrange, 1.52, 0.06, 0.52, 0, 0.73, 1.55);
+    // smoke launchers
+    for (const sx of [-0.95, 0.95]) {
+      for (let i = 0; i < 3; i++) {
+        this._c(turret, B.dark, 0.07, 0.07, 0.32, 8, sx, 0.82, -0.35 + i * 0.18, 0.45, 0, sx > 0 ? -0.4 : 0.4);
+        this._c(turret, B.accentYellow, 0.075, 0.075, 0.06, 8, sx, 0.9, -0.44 + i * 0.18, 0.45, 0, sx > 0 ? -0.4 : 0.4);
+      }
+    }
     this._c(turret, B.dark, 0.02, 0.02, 1.9, 5, -0.82, 1.45, 0.9);
-    this._sprite(turret, this.glowAmber, 0.42, 1.05, 0.35, 0.8, 0.6);
+    this._sprite(turret, this.glowAmber, 0.42, 1.08, 0.35, 0.8, 0.6);
+    // commander ammo box + searchlight
+    this._b(turret, B.oliveDark, 0.22, 0.2, 0.3, 0.42, 1.0, 0.25);
+    this._b(turret, B.accentYellow, 0.23, 0.05, 0.31, 0.42, 1.12, 0.25);
+    this._c(turret, B.dark, 0.16, 0.16, 0.14, 12, -0.5, 1.05, -0.2, Math.PI / 2);
+    this._c(turret, B.light, 0.12, 0.12, 0.05, 12, -0.5, 1.05, -0.28, Math.PI / 2);
+    this._sprite(turret, this.glowWarm, -0.5, 1.05, -0.36, 0.9, 0.65);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.53, -5.75); turret.add(muzzle);
     return { group: g, turret, muzzle, wheels };
   }
@@ -302,6 +767,9 @@ export class VehicleManager {
       merged.computeBoundingSphere();
       const mesh = new THREE.Mesh(merged, mat);
       mesh.name = 'merged';
+      const isDecal = !!mat.transparent;
+      mesh.castShadow = !isDecal; mesh.receiveShadow = !isDecal;
+      if (isDecal) mesh.renderOrder = 2;
       group.add(mesh);
       for (const m of meshes) group.remove(m);
     }
@@ -478,6 +946,7 @@ export class VehicleManager {
     p.vx = 0; p.vz = 0; p.sprinting = false; p.crouching = false; p.crouchBlend = 0;
     p.cancelReload?.(); p.reloading = false; p.adsBlend = 0; p.setLight(false); p.nvOn = false; p.nvBlend = 0;
     if (g.vm) { g.vm.setVisible(false); g.vm.setFlashlight?.(false); }
+    if (p.model?.group) p.model.group.visible = false;
     g.building?.cancelBuildState?.();
     this.aimBlend = 0; this.enterT = 0.2;
     this.nearVeh = null;
@@ -492,8 +961,8 @@ export class VehicleManager {
     const map = this.game.map, cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw);
     const side = veh.spec.capR + 1.25, back = veh.spec.capOff + veh.spec.capR + 1.0;
     const cands = [
-      { x: veh.x + cs * -side, z: veh.z + sn * side },  // world left? local +x is right: (cos yaw, -sin yaw)
-      { x: veh.x + cs * side, z: veh.z - sn * side },
+      { x: veh.x + cs * side, z: veh.z - sn * side },  // local +x is right: (cos yaw, -sin yaw)
+      { x: veh.x + cs * -side, z: veh.z + sn * side },
       { x: veh.x - Math.sin(veh.yaw) * back, z: veh.z - Math.cos(veh.yaw) * back },
       { x: veh.x + Math.sin(veh.yaw) * back, z: veh.z + Math.cos(veh.yaw) * back },
       { x: veh.x, z: veh.z },
@@ -511,25 +980,30 @@ export class VehicleManager {
     const g = this.game, p = g.player;
     const pos = this._safeExitPos(veh);
     const unsafe = Math.abs(veh.speed) > 7.5;
-    p.x = pos.x; p.z = pos.z; p.y = 0; p.vx = 0; p.vz = 0; p.yaw = p.yaw; p.pitch = 0; p.camKickPitch = 0; p.camKickYaw = 0;
+    const floorY = g.map.floorHeightAt ? g.map.floorHeightAt(pos.x, pos.z, 0, 0.5) : 0;
+    p.x = pos.x; p.z = pos.z; p.y = floorY; p.vx = 0; p.vz = 0; p.pitch = 0; p.camKickPitch = 0; p.camKickYaw = 0;
     p.adsBlend = 0; p.sprinting = false; p.sprintBlend = 0; p.crouching = false;
     this.current = null; veh.speed *= 0.35; veh.fireCd = 0;
     g.audio?.setEngine?.(false, 0, 0);
     if (typeof document !== 'undefined') document.body.classList.remove('driving');
+    if (p.model?.group) p.model.group.visible = !p.dead;
     if (!opts.silent) {
-      if (g.vm && opts.showWeapon !== false && !p.dead) { g.vm.setVisible(true); g.vm.setWeapon?.(p.primaryId); }
+      // Third-person only: keep the first-person viewmodel hidden after dismounting.
+      if (g.vm) { g.vm.setVisible(false); g.vm.setWeapon?.(p.primaryId); }
       g.audio?.playUi?.('click');
       if (unsafe && !p.dead) p.takeDamage(9, { ignoreVehicle: true, weapon: 'DISMOUNT' });
-      if (!p.dead) { p.syncCamera(0.016); g.notify?.('ON FOOT', ''); }
+      if (!p.dead) { p._camInit = false; p.syncCamera(0.016); g.notify?.('ON FOOT', ''); }
       if (g.touch) g.touch.update({ interactNear: false, driving: false });
     }
+    this.aimBlend = 0;
     this.nearVeh = null;
   }
   forceExitSilent() {
     if (!this.current) { this.game.audio?.setEngine?.(false, 0, 0); if (typeof document !== 'undefined') document.body.classList.remove('driving'); return; }
     const veh = this.current; veh.speed = 0;
     this.current = null;
-    if (this.game.vm && !this.game.player.dead) this.game.vm.setVisible(true);
+    if (this.game.vm) this.game.vm.setVisible(false);
+    if (this.game.player?.model?.group) this.game.player.model.group.visible = !this.game.player.dead;
     this.game.audio?.setEngine?.(false, 0, 0);
     if (typeof document !== 'undefined') document.body.classList.remove('driving');
     this.nearVeh = null; this.aimBlend = 0;
@@ -538,8 +1012,11 @@ export class VehicleManager {
     if (!this.current) return;
     const veh = this.current; const p = this.game.player;
     const pos = this._safeExitPos(veh);
-    p.x = pos.x; p.z = pos.z; p.y = 0; p.vx = 0; p.vz = 0; p.pitch = 0;
+    const floorY = this.game.map.floorHeightAt ? this.game.map.floorHeightAt(pos.x, pos.z, 0, 0.5) : 0;
+    p.x = pos.x; p.z = pos.z; p.y = floorY; p.vx = 0; p.vz = 0; p.pitch = 0;
     veh.speed = 0; this.current = null;
+    if (p.model?.group) p.model.group.visible = true;
+    p._camInit = false;
     this.game.audio?.setEngine?.(false, 0, 0);
     if (typeof document !== 'undefined') document.body.classList.remove('driving');
     this.nearVeh = null; this.aimBlend = 0;
@@ -617,6 +1094,15 @@ export class VehicleManager {
       }
     }
 
+    // model sync (before firing so the muzzle uses this frame's vehicle transform)
+    veh.spin -= (veh.speed / 0.5) * dt;
+    for (const w of veh.wheels) w.rotation.x = veh.spin;
+    veh.group.position.set(veh.x, 0, veh.z);
+    veh.group.rotation.set(0, veh.yaw, 0);
+    const turretTarget = angDiff(p.yaw, veh.yaw);
+    veh.turret.rotation.y = damp(veh.turret.rotation.y, turretTarget, 12, dt);
+    veh.group.updateMatrixWorld(true);
+
     // reload & firing
     if (veh.reloading) {
       veh.reloadT -= dt;
@@ -647,15 +1133,6 @@ export class VehicleManager {
       }
     }
 
-    // model sync
-    veh.spin += (veh.speed / 0.5) * dt;
-    for (const w of veh.wheels) w.rotation.x = veh.spin;
-    veh.group.position.set(veh.x, 0, veh.z);
-    veh.group.rotation.set(0, veh.yaw, 0);
-    const turretTarget = angDiff(p.yaw, veh.yaw);
-    veh.turret.rotation.y = damp(veh.turret.rotation.y, turretTarget, 12, dt);
-    veh.group.updateMatrixWorld(true);
-
     // camera & player sync
     p.x = veh.x; p.z = veh.z; p.y = 0; p.vx = fx * veh.speed; p.vz = fz * veh.speed; p.vy = 0;
     p.sprinting = spd > spec.maxSpeed * 0.72; p.sprintBlend = 0; p.crouching = false; p.crouchBlend = damp(p.crouchBlend, 0, 10, dt);
@@ -665,20 +1142,12 @@ export class VehicleManager {
     const baseFov = g.settings.video.fov;
     const speedNorm = clamp01(spd / spec.maxSpeed);
     const yaw = p.yaw, pitch = clamp(p.pitch, -1.05, 0.62);
-    const fx2 = -Math.sin(yaw) * Math.cos(pitch), fy2 = Math.sin(pitch), fz2 = -Math.cos(yaw) * Math.cos(pitch);
-    const backX = -fx2, backY = -fy2, backZ = -fz2;
-    const pivotY = spec.camPivot + Math.sin(pitch) * 0.5;
-    _v1.set(veh.x, pivotY, veh.z);
-    let dist = spec.camDist * (1 - 0.3 * this.aimBlend);
-    const backDir = _v3.set(backX, backY, backZ).normalize();
-    const camHit = g.map.raycast(_v1, backDir, dist, { noGround: true });
-    if (camHit.hit && camHit.dist < dist) dist = Math.max(2.3, camHit.dist - 0.35);
-    _camPos.set(_v1.x + backDir.x * dist, _v1.y + backDir.y * dist, _v1.z + backDir.z * dist);
-    // keep camera above the street
-    if (_camPos.y < 0.75) _camPos.y = 0.75;
+    this._chaseCamPos(veh, yaw, pitch, this.aimBlend, _camPos);
     const cam = g.camera;
     const t = g.time, sh = p.shake * 0.018;
     cam.position.copy(_camPos);
+    // Keep the player's camera-ray helpers in sync while driving (flashbangs, debug, etc.).
+    p.camPos.copy(_camPos); p._camInit = true;
     cam.rotation.set(
       pitch + p.camKickPitch + Math.sin(t * 41 + 1.3) * sh,
       yaw + p.camKickYaw + Math.sin(t * 37) * sh * 0.8,
@@ -749,10 +1218,28 @@ export class VehicleManager {
     this.game.audio?.playReload?.('magout');
   }
 
+  // Chase camera position for the current vehicle pose and look angles. Shared by the
+  // camera update and firing so the reticle ray uses this frame's camera, not last frame's.
+  _chaseCamPos(veh, yaw, pitch, aimBlend, out) {
+    const g = this.game, spec = veh.spec;
+    const cp = Math.cos(pitch);
+    const fx = -Math.sin(yaw) * cp, fy = Math.sin(pitch), fz = -Math.cos(yaw) * cp;
+    const pivotY = spec.camPivot + Math.sin(pitch) * 0.5;
+    _v1.set(veh.x, pivotY, veh.z);
+    let dist = spec.camDist * (1 - 0.3 * aimBlend);
+    const backDir = _v3.set(-fx, -fy, -fz).normalize();
+    const camHit = g.map.raycast(_v1, backDir, dist, { noGround: true });
+    // Pull the chase camera in front of walls. Do not clamp to a large minimum: that would put the camera behind a close wall.
+    if (camHit.hit && camHit.dist < dist) dist = Math.min(dist, Math.max(0.35, camHit.dist - 0.35));
+    out.set(_v1.x + backDir.x * dist, _v1.y + backDir.y * dist, _v1.z + backDir.z * dist);
+    if (out.y < 0.75) out.y = 0.75;
+    return out;
+  }
+
   _fireRound(veh) {
-    const g = this.game, p = g.player, spec = veh.spec, cam = g.camera;
-    _camPos.copy(cam.position);
-    const yaw = p.yaw, pitch = p.pitch;
+    const g = this.game, p = g.player, spec = veh.spec;
+    const yaw = p.yaw, pitch = clamp(p.pitch, -1.05, 0.62);
+    this._chaseCamPos(veh, yaw, pitch, this.aimBlend, _camPos);
     const cp = Math.cos(pitch);
     _dir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
     // spread in camera basis
@@ -786,7 +1273,7 @@ export class VehicleManager {
         if (h && h.t < hitT) { hitT = h.t; hitBot = b; hitPart = h.part; }
       }
     }
-    const endT = hitBot ? hitT : hitT;
+    const endT = hitT;
     _v2.set(origin.x + dx * endT, origin.y + dy * endT, origin.z + dz * endT);
     const end = { x: _v2.x, y: _v2.y, z: _v2.z };
     // tracer / muzzle flash
@@ -880,7 +1367,7 @@ export class VehicleManager {
       this.exitVehicle({ silent: true, showWeapon: false });
       g.banner?.('VEHICLE DESTROYED', 'Ejected. Another vehicle will be returned to the motor pool.', 2.6);
       g.notify?.('VEHICLE DESTROYED', 'warn');
-      if (g.vm && !p.dead) { g.vm.setVisible(true); g.vm.setWeapon?.(p.primaryId); }
+      if (g.vm) { g.vm.setVisible(false); g.vm.setWeapon?.(p.primaryId); }
     }
     // blast hurts nearby hostiles (player credited)
     for (const b of g.bots) {
@@ -943,7 +1430,6 @@ export class VehicleManager {
     veh.bodyMat.color.copy(veh.bodyHome); veh.bodyMat.emissive.setHex(0x000000); veh.bodyMat.emissiveIntensity = 1;
     veh.turret.rotation.set(0, 0, 0); veh.turret.position.y = veh.turretY;
     veh.group.position.set(veh.x, 0, veh.z); veh.group.rotation.set(0, veh.yaw, 0);
-    this.game.map.findSpawnNear && null;
     this.game.audio?.playStinger?.('waveStart');
     this.game.notify?.(`${veh.spec.short} RETURNED TO SERVICE`, 'ok');
   }

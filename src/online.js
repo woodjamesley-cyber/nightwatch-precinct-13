@@ -345,10 +345,24 @@ export class OnlineSession {
     if (!def) return;
     const yaw = Number(d.yaw) || 0, pitch = clamp(Number(d.pitch) || 0, -1.4, 1.4);
     const ads = !!d.ads, sp = clamp(Number(d.sp) || 0, 0, 8);
-    const origin = { x: avatar.x, y: avatar.y + 1.48 * (avatar.model.scale || 1) - (avatar.crouchBlend || 0) * 0.3, z: avatar.z };
+    const sc = avatar.model.scale || 1;
+    const fallbackOrigin = { x: avatar.x, y: avatar.y + 1.48 * sc - (avatar.crouchBlend || 0) * 0.3, z: avatar.z };
+    // Third-person guests trace from their over-the-shoulder camera ray. Accept that
+    // origin when it is close to the avatar, otherwise fall back to the head so a bad
+    // packet cannot shoot from across the map.
+    const ox = Number(d.ox), oy = Number(d.oy), oz = Number(d.oz);
+    const hasCam = isFinite(ox) && isFinite(oy) && isFinite(oz) &&
+      Math.hypot(ox - avatar.x, oz - avatar.z) <= 7.5 && oy > avatar.y + 0.15 && oy < avatar.y + 4.5;
+    const origin = hasCam ? { x: ox, y: oy, z: oz } : fallbackOrigin;
     const cp = Math.cos(pitch);
     const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
     const rx = Math.cos(yaw), rz = -Math.sin(yaw), ux = Math.sin(yaw) * Math.sin(pitch), uy = Math.cos(pitch), uz = Math.cos(yaw) * Math.sin(pitch);
+    // Tracers and muzzle flash still start at the avatar's weapon, not the camera.
+    const muzzle = {
+      x: avatar.x + rx * 0.22 + fwd.x * 0.55,
+      y: avatar.y + 1.32 * sc - (avatar.crouchBlend || 0) * 0.32,
+      z: avatar.z + rz * 0.22 + fwd.z * 0.55,
+    };
     let spread = (ads ? def.spreadAds : def.spreadHip) * 1.05 + def.spreadMove * Math.min(1, sp / 5.5) * (ads ? 0.45 : 1);
     spread = Math.max(0.05, spread);
     let anyHead = false, anyKill = false, totalDmg = 0, anyHit = false;
@@ -369,8 +383,8 @@ export class OnlineSession {
         if (h && h.t < hitT) { hitT = h.t; hitEnt = b; hitPart = h.part; }
       }
       const end = { x: origin.x + dir.x * (hitEnt ? hitT : maxT), y: origin.y + dir.y * (hitEnt ? hitT : maxT), z: origin.z + dir.z * (hitEnt ? hitT : maxT) };
-      if (i === 0 || def.pellets > 1) g.effects.tracer({ x: origin.x + fwd.x * 0.7, y: origin.y - 0.12, z: origin.z + fwd.z * 0.7 }, end, def.tracer || 0xffd48a, 0.9);
-      if (pellets_first(i, def)) { firstFrom = { x: origin.x + fwd.x * 0.7, y: origin.y - 0.12, z: origin.z + fwd.z * 0.7 }; }
+      if (i === 0 || def.pellets > 1) g.effects.tracer(muzzle, end, def.tracer || 0xffd48a, 0.9);
+      if (pellets_first(i, def)) { firstFrom = { x: muzzle.x, y: muzzle.y, z: muzzle.z }; }
       lastTo = end;
       if (hitEnt) {
         const fall = falloffDamage(def, hitT);
@@ -469,7 +483,7 @@ export class OnlineSession {
       a.model.update(dt, {
         speed: a.speedNow, moving: a.moving, aiming: a.aimBlend > 0.4, crouch: a.crouchBlend,
         aimingPitch: a.aimPitch || 0, dead: false, stunned: a.stunned > 0 ? clamp(a.stunned * 1.5, 0, 1) : 0,
-        reloading: !!(n && n.reload), time: g.time,
+        reloading: !!(n && n.reload), sprinting: sp > 4.8, time: g.time,
       });
     }
     this.sendT += dt;
@@ -531,7 +545,13 @@ export class OnlineSession {
     if (!this.active || this.isHost) return;
     const p = this.game.player;
     const f = (p.sprinting ? 1 : 0) | (p.crouching ? 2 : 0) | (p.adsBlend > 0.5 ? 4 : 0) | (p.reloading ? 8 : 0);
-    this._send({ k: 'sh', w: def.id, yaw: Math.round((info?.yaw ?? p.yaw) * 1000) / 1000, pitch: Math.round((info?.pitch ?? p.pitch) * 1000) / 1000, ads: p.adsBlend > 0.5, sp: p.speed, f });
+    let cam = null;
+    try { cam = p.eyePos ? p.eyePos() : null; } catch { cam = null; }
+    const packet = { k: 'sh', w: def.id, yaw: Math.round((info?.yaw ?? p.yaw) * 1000) / 1000, pitch: Math.round((info?.pitch ?? p.pitch) * 1000) / 1000, ads: p.adsBlend > 0.5, sp: p.speed, f };
+    if (cam && isFinite(cam.x) && isFinite(cam.y) && isFinite(cam.z)) {
+      packet.ox = Math.round(cam.x * 100) / 100; packet.oy = Math.round(cam.y * 100) / 100; packet.oz = Math.round(cam.z * 100) / 100;
+    }
+    this._send(packet);
   }
   _upsertGhost(key, spec) {
     const g = this.game;
@@ -543,11 +563,14 @@ export class OnlineSession {
       });
       bot.ghost = true; bot.ownerId = spec.ownerId || null; bot.alerted = !!spec.alerted;
       bot.x = spec.x; bot.z = spec.z; bot.y = 0; bot.yaw = spec.yaw || 0; bot.hp = bot.maxHp;
+      if (spec.weapon) bot.model.setWeapon?.(spec.weapon);
       bot.model.group.position.set(bot.x, 0, bot.z); bot.model.group.rotation.y = bot.yaw;
-      gh = { bot, tx: spec.x, tz: spec.z, tyaw: spec.yaw || 0, tpitch: spec.pitch || 0, seen: g.time, human: !!spec.ownerId, deadSent: false };
+      gh = { bot, tx: spec.x, tz: spec.z, tyaw: spec.yaw || 0, tpitch: spec.pitch || 0, seen: g.time, human: !!spec.ownerId, deadSent: false, ads: false, crouch: false, reload: false, sprint: false };
       this.ghosts.set(key, gh);
     }
     gh.tx = spec.x; gh.tz = spec.z; gh.tyaw = spec.yaw || 0; gh.tpitch = spec.pitch || 0; gh.seen = g.time;
+    const fl = spec.flags | 0;
+    gh.ads = !!(fl & 4); gh.crouch = !!(fl & 2); gh.reload = !!(fl & 8); gh.sprint = !!(fl & 1);
     gh.bot.alerted = !!spec.alerted;
     if (spec.dead) {
       if (!gh.bot.dead) {
@@ -574,7 +597,7 @@ export class OnlineSession {
       if (sp.i === you) continue;
       const isHostPlayer = sp.i === 'host';
       const kind = sp.t === 'alpha' ? 'ally' : 'suspect';
-      this._upsertGhost('P' + sp.i, { team: sp.t, kind, name: sp.n || 'OFFICER', variant: hashStr(sp.i) % 4, x: sp.x, z: sp.z, yaw: sp.y, pitch: sp.p, dead: !!sp.d, alerted: true, ownerId: sp.i });
+      this._upsertGhost('P' + sp.i, { team: sp.t, kind, name: sp.n || 'OFFICER', variant: hashStr(sp.i) % 4, x: sp.x, z: sp.z, yaw: sp.y, pitch: sp.p, dead: !!sp.d, alerted: true, ownerId: sp.i, flags: sp.f | 0, weapon: sp.w });
     }
     for (const b of snap.b || []) {
       this._upsertGhost('B' + b.i, { team: b.t, kind: b.k, name: b.n, variant: b.v, x: b.x, z: b.z, yaw: b.y, pitch: 0, dead: !!b.d, alerted: !!b.a, ownerId: null });
@@ -626,12 +649,14 @@ export class OnlineSession {
       if (g.matchStats) g.matchStats.damageTaken += d;
       p.dmgPulse = Math.min(1, (p.dmgPulse || 0) + 0.22 + d / 80);
       p.lastHurtTime = g.time; p.shake = Math.min(1.6, (p.shake || 0) + 0.1 + d / 120);
+      p.model?.flash?.();
     } else if (h > p.health + 0.6) p.health = Math.min(p.maxHealth, h);
     if (h <= 0) p.health = Math.max(1, p.health);
     const dx = me.x - p.x, dz = me.z - p.z;
     if (dx * dx + dz * dz > 3.5 * 3.5) {
       const s = g.map.findSpawnNear(me.x, me.z, 0.36, 4);
       p.x = s.x; p.z = s.z; p.vx = 0; p.vz = 0;
+      p.snapCamera?.();
     }
   }
   _applyEvents(evs, you) {
@@ -699,7 +724,7 @@ export class OnlineSession {
       b.speedNow = gh.speed; b.moving = gh.speed > 0.35;
       b.model.group.position.set(b.x, 0, b.z);
       b.model.group.rotation.y = b.yaw;
-      b.model.update(dt, { speed: gh.speed, moving: b.moving, aiming: b.alerted && b.team === 'bravo', crouch: false, aimingPitch: b.aimPitch || 0, dead: false, stunned: 0, reloading: false, time: now });
+      b.model.update(dt, { speed: gh.speed, moving: b.moving, aiming: !!gh.ads, crouch: gh.crouch ? 1 : 0, aimingPitch: b.aimPitch || 0, dead: false, stunned: 0, reloading: !!gh.reload, sprinting: gh.sprint || gh.speed > 4.8, time: now });
     }
   }
   update(dt) {

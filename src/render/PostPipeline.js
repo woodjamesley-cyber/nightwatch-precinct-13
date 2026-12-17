@@ -195,18 +195,19 @@ export class PostPipeline {
       tDirt: { value: texPack.U.lensDirt },
       uResolution: { value: new THREE.Vector2(1, 1) },
       uTime: { value: 0 },
-      uExposure: { value: 1.5 },
+      // Clean daytime defaults; applyBodycam() overrides these from settings.
+      uExposure: { value: 1.0 },
       uBrightness: { value: 1.0 },
       uContrast: { value: 1.06 },
-      uSaturation: { value: 1.04 },
-      uTint: { value: new THREE.Color(0.88, 0.96, 1.08) },
-      uGrain: { value: 0.46 },
-      uVignette: { value: 0.6 },
-      uChroma: { value: 0.36 },
-      uDistortion: { value: 0.36 },
-      uScanlines: { value: 0.26 },
-      uBloom: { value: 0.42 },
-      uLensDirt: { value: 0.36 },
+      uSaturation: { value: 1.16 },
+      uTint: { value: new THREE.Color(1.03, 1.02, 1.0) },
+      uGrain: { value: 0 },
+      uVignette: { value: 0 },
+      uChroma: { value: 0 },
+      uDistortion: { value: 0 },
+      uScanlines: { value: 0 },
+      uBloom: { value: 0.22 },
+      uLensDirt: { value: 0 },
       uMotionBlur: { value: 0 },
       uNV: { value: 0 },
       uNVGain: { value: 1.55 },
@@ -224,12 +225,15 @@ export class PostPipeline {
     const quad = new THREE.Mesh(geo, this.material);
     quad.frustumCulled = false;
     this.postScene.add(quad);
+    this.bodycamEnabled = false;
     this.gradePresets = {
       night: { tint: [0.95, 0.99, 1.04], saturation: 1.05, contrast: 1.04 },
       neutral: { tint: [1.0, 1.0, 1.0], saturation: 1.0, contrast: 1.03 },
       warm: { tint: [1.08, 1.0, 0.9], saturation: 1.08, contrast: 1.05 },
       cold: { tint: [0.82, 0.95, 1.14], saturation: 0.95, contrast: 1.09 },
       raw: { tint: [1.0, 1.0, 1.0], saturation: 1.03, contrast: 1.02 },
+      fortnite: { tint: [1.03, 1.02, 1.0], saturation: 1.16, contrast: 1.06 },
+      day: { tint: [1.02, 1.03, 1.04], saturation: 1.12, contrast: 1.05 },
     };
   }
 
@@ -249,16 +253,37 @@ export class PostPipeline {
   }
 
   applyBodycam(settings) {
-    const u = this.uniforms, b = settings.bodycam, v = settings.video;
-    u.uGrain.value = b.filmGrain;
-    u.uVignette.value = b.vignette;
-    u.uChroma.value = b.chromatic;
-    u.uDistortion.value = b.lensDistortion;
-    u.uScanlines.value = b.scanlines;
-    u.uBloom.value = b.bloom;
-    u.uLensDirt.value = b.lensDirt;
-    u.uBrightness.value = v.brightness;
-    u.uPostHigh.value = v.preset === 'minimal' ? 0 : 1;
+    const u = this.uniforms, b = settings.bodycam || {}, v = settings.video || {};
+    const enabled = b.enabled === true;
+    const num = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
+    this.bodycamEnabled = enabled;
+    u.uBrightness.value = num(v.brightness, 1.0);
+    // Keep low-post selection consistent when bodycam is toggled without a full applyVisualSettings().
+    u.uPostHigh.value = (v.preset === 'minimal' || v.preset === 'low' || num(v.resolutionScale, 1) <= 0.6) ? 0 : 1;
+    if (!enabled) {
+      // Clean default look: no bodycam lens, grain, distortion or stamp effects.
+      u.uGrain.value = 0;
+      u.uVignette.value = 0;
+      u.uChroma.value = 0;
+      u.uDistortion.value = 0;
+      u.uScanlines.value = 0;
+      u.uLensDirt.value = 0;
+      u.uBloom.value = 0.22;
+      u.uMotionBlur.value = 0;
+      const g = this.gradePresets.fortnite;
+      u.uTint.value.setRGB(g.tint[0], g.tint[1], g.tint[2]);
+      u.uSaturation.value = g.saturation;
+      u.uContrast.value = g.contrast;
+      return;
+    }
+    u.uGrain.value = num(b.filmGrain, 0.34);
+    u.uVignette.value = num(b.vignette, 0.4);
+    u.uChroma.value = num(b.chromatic, 0.36);
+    u.uDistortion.value = num(b.lensDistortion, 0.36);
+    u.uScanlines.value = num(b.scanlines, 0.22);
+    u.uBloom.value = num(b.bloom, 0.42);
+    u.uLensDirt.value = num(b.lensDirt, 0.28);
+    u.uMotionBlur.value = 0; // the game loop drives motion blur each frame while bodycam is on
     const g = this.gradePresets[b.colorGrade] || this.gradePresets.night;
     u.uTint.value.setRGB(g.tint[0], g.tint[1], g.tint[2]);
     u.uSaturation.value = g.saturation;
@@ -266,6 +291,9 @@ export class PostPipeline {
   }
 
   setPostLow(isLow) { this.uniforms.uPostHigh.value = isLow ? 0 : 1; }
+
+  // True when the clean daytime grade is active and bodycam lens effects are off.
+  isCleanLook() { return !this.bodycamEnabled; }
 
   render(scene, camera, weaponScene, weaponCamera, time) {
     const r = this.renderer;

@@ -674,8 +674,8 @@ const pickClearAhead = (game, ox, oz, preferYaw, prefDist) => {
 
 const TUT_STEPS = [
   { id: 'move', title: 'BASICS 1/8 — MOVE', label: 'Reach the training point', alert: 'Follow the yellow arrow.', guide: 'move' },
-  { id: 'look', title: 'BASICS 2/8 — LOOK', label: 'Look left or right', alert: 'Sweep the plaza to check your surroundings.', guide: 'look' },
-  { id: 'aim', title: 'BASICS 3/8 — AIM', label: 'Aim down the sights', alert: 'Raise your weapon and look down the sight.', guide: 'aim' },
+  { id: 'look', title: 'BASICS 2/8 — LOOK', label: 'Look left or right', alert: 'Move the camera to sweep the plaza.', guide: 'look' },
+  { id: 'aim', title: 'BASICS 3/8 — AIM', label: 'Aim down the sights', alert: 'Raise your weapon over your shoulder and aim down the sight.', guide: 'aim' },
   { id: 'fire', title: 'BASICS 4/8 — FIRE', label: 'Fire three shots', alert: 'Three controlled shots into the plaza.', guide: 'fire' },
   { id: 'reload', title: 'BASICS 5/8 — RELOAD', label: 'Reload your weapon', alert: 'Keep your magazine topped up.', guide: 'reload' },
   { id: 'sprint', title: 'BASICS 6/8 — SPRINT', label: 'Sprint forward', alert: 'Sprinting drains stamina.', guide: 'sprint' },
@@ -707,7 +707,10 @@ export class TutorialMode {
     game.player.resetForMode(sp);
     this.moveTarget = lane ? { x: lane.x, z: lane.z } : { x: sp.x - Math.sin(sp.yaw) * 3.4, z: sp.z - Math.cos(sp.yaw) * 3.4 };
     this.laneAngle = sp.yaw;
-    this.radioQueue = [{ who: 'SGT. VOSS', text: 'Before we go inside, let us check your basics. Follow the yellow arrow.', delay: 1.2 }];
+    this.radioQueue = [
+      { who: 'SGT. VOSS', text: 'Before we go inside, let us check your basics. Follow the yellow arrow.', delay: 1.2 },
+      { who: 'SGT. VOSS', text: 'The camera sits over your right shoulder. Keep the crosshair on the target. Bodycam is optional in Settings.', delay: 5.2 },
+    ];
     this.beginStep(game);
   }
 
@@ -856,12 +859,12 @@ export class TutorialMode {
         next = 'Follow the yellow arrow to the training point';
         break;
       case 'look':
-        sub = touch ? 'DRAG THE SCREEN TO LOOK AROUND' : 'MOVE THE MOUSE TO LOOK AROUND';
+        sub = touch ? 'DRAG THE SCREEN TO ORBIT THE CAMERA' : 'MOVE THE MOUSE TO ORBIT THE CAMERA';
         next = 'Sweep left or right to scan the plaza';
         break;
       case 'aim':
         sub = touch ? 'HOLD THE AIM BUTTON' : 'HOLD THE RIGHT MOUSE BUTTON';
-        next = touch ? 'Hold AIM to raise your weapon' : 'Hold RMB to aim down the sights';
+        next = touch ? 'Hold AIM to raise your weapon over your shoulder' : 'Hold RMB to aim over your shoulder';
         break;
       case 'fire':
         sub = `${Math.max(0, p.shotsFired - this.startShots)} / 3 SHOTS FIRED`;

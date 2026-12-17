@@ -1,10 +1,15 @@
 // Shared hitscan geometry helpers for player and bots.
 
 export function raySphere(ox, oy, oz, dx, dy, dz, cx, cy, cz, r) {
+  const dl = Math.hypot(dx, dy, dz);
+  if (!(dl > 1e-9) || !(r > 0)) return -1;
+  dx /= dl; dy /= dl; dz /= dl;
   const mx = ox - cx, my = oy - cy, mz = oz - cz;
-  const b = mx * dx + my * dy + mz * dz;
   const c = mx * mx + my * my + mz * mz - r * r;
-  if (c > 0 && b > 0) return -1;
+  // Origin is already inside the sphere: the hit is at distance zero.
+  if (c <= 0) return 0;
+  const b = mx * dx + my * dy + mz * dz;
+  if (b > 0) return -1;
   const disc = b * b - c;
   if (disc < 0) return -1;
   const t = -b - Math.sqrt(disc);
@@ -31,7 +36,8 @@ export function rayBox(ox, oy, oz, dx, dy, dz, b, maxDist = 1e9) {
 
 // Returns { t, part } for the nearest hit on an entity exposing hitParams(), else null.
 export function raycastEntity(origin, dir, maxDist, entity) {
-  if (!entity || !entity.hitParams) return null;
+  if (!entity || !entity.hitParams || !origin || !dir) return null;
+  if (!(maxDist > 0)) return null;
   const hp = entity.hitParams();
   if (!hp || !hp.alive) return null;
   let bestT = maxDist, part = null;
@@ -52,8 +58,8 @@ export function raycastEntity(origin, dir, maxDist, entity) {
 
 export function falloffDamage(weapon, dist) {
   const fs = weapon.falloffStart ?? 20, fe = weapon.falloffEnd ?? 55, min = weapon.minDmg ?? 0.6;
-  if (dist <= fs) return 1;
-  if (dist >= fe) return min;
+  if (!Number.isFinite(dist) || dist <= fs) return 1;
+  if (!(fe > fs) || dist >= fe) return min;
   const k = (dist - fs) / (fe - fs);
   return 1 + (min - 1) * k;
 }

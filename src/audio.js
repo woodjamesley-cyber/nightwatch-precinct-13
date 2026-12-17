@@ -6,11 +6,11 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
 
 const MODE_LEVELS = {
-  menu:    { rainHi: 0.050, rainLo: 0.075, room: 0.120, drone: 0.42, pad: 0.50 },
-  game:    { rainHi: 0.060, rainLo: 0.085, room: 0.105, drone: 0.26, pad: 0.00 },
-  pause:   { rainHi: 0.028, rainLo: 0.048, room: 0.150, drone: 0.14, pad: 0.16 },
-  dead:    { rainHi: 0.038, rainLo: 0.060, room: 0.140, drone: 0.54, pad: 0.10 },
-  victory: { rainHi: 0.035, rainLo: 0.050, room: 0.100, drone: 0.12, pad: 0.36 },
+  menu:    { rainHi: 0.038, rainLo: 0.060, room: 0.095, drone: 0.20, pad: 0.46, city: 0.10 },
+  game:    { rainHi: 0.045, rainLo: 0.068, room: 0.085, drone: 0.09, pad: 0.00, city: 0.085 },
+  pause:   { rainHi: 0.022, rainLo: 0.040, room: 0.120, drone: 0.08, pad: 0.14, city: 0.040 },
+  dead:    { rainHi: 0.030, rainLo: 0.050, room: 0.120, drone: 0.36, pad: 0.10, city: 0.030 },
+  victory: { rainHi: 0.028, rainLo: 0.042, room: 0.085, drone: 0.06, pad: 0.34, city: 0.080 },
 };
 
 export class AudioEngine {
@@ -29,6 +29,8 @@ export class AudioEngine {
     this.listener = { x: 0, z: 0, yaw: 0 };
     this.nextBeat = 0;
     this.nextThunder = 0;
+    this.nextBird = 0;
+    this.daytime = true; // clean daytime city ambience; set false for storm/night events
     this._tinnitus = null;
     this.layers = null;
     this.buses = null;
@@ -186,6 +188,19 @@ export class AudioEngine {
     roomSrc.connect(roomLP); roomLP.connect(roomGain); roomGain.connect(bus);
     layers.room = roomGain;
 
+    // Daytime city bed: soft moving air plus a distant traffic rumble.
+    const cityAirSrc = startLoopSource(this.noiseBuf, 0.55);
+    const cityBP = ctx.createBiquadFilter(); cityBP.type = 'bandpass'; cityBP.frequency.value = 520; cityBP.Q.value = 0.45;
+    const cityAirGain = mkGain(0.55);
+    cityAirSrc.connect(cityBP); cityBP.connect(cityAirGain);
+    const cityTrafSrc = startLoopSource(this.brownBuf, 0.72);
+    const cityLP = ctx.createBiquadFilter(); cityLP.type = 'lowpass'; cityLP.frequency.value = 170; cityLP.Q.value = 0.4;
+    const cityTrafGain = mkGain(0.75);
+    cityTrafSrc.connect(cityLP); cityLP.connect(cityTrafGain);
+    const cityGain = mkGain(0.085);
+    cityAirGain.connect(cityGain); cityTrafGain.connect(cityGain); cityGain.connect(bus);
+    layers.city = cityGain;
+
     // Drone: detuned saws + sub, slowly breathing filter.
     const droneMix = ctx.createGain(); droneMix.gain.value = 0.5;
     const droneLP = ctx.createBiquadFilter(); droneLP.type = 'lowpass'; droneLP.frequency.value = 175; droneLP.Q.value = 0.8;
@@ -246,7 +261,7 @@ export class AudioEngine {
     nvOsc.connect(nvVol); nvVol.connect(bus); nvOsc.start();
     layers.nv = nvVol;
 
-    this._sources = [rainHiSrc, rainLoSrc, roomSrc, tenSrc];
+    this._sources = [rainHiSrc, rainLoSrc, roomSrc, cityAirSrc, cityTrafSrc, tenSrc];
     this.layers = layers;
   }
 
@@ -261,6 +276,12 @@ export class AudioEngine {
     set(this.layers.room, m.room * (indoor ? 1.55 : 0.7));
     set(this.layers.drone, m.drone);
     set(this.layers.pad, m.pad);
+    if (this.layers.city) set(this.layers.city, (m.city ?? 0.08) * (indoor ? 0.55 : 1));
+  }
+
+  setDaytime(on = true) {
+    this.daytime = !!on;
+    if (this.daytime) this.nextThunder = 0;
   }
 
   setMode(mode) {
@@ -301,6 +322,14 @@ export class AudioEngine {
     l.room.gain.setTargetAtTime(m.room * (indoor ? 1.55 : 0.7), now, tc);
     l.drone.gain.setTargetAtTime(m.drone, now, tc);
     l.pad.gain.setTargetAtTime(m.pad, now, 0.4);
+    if (l.city) l.city.gain.setTargetAtTime((m.city ?? 0.08) * (indoor ? 0.55 : 1), now, tc);
+
+    // Light daytime birdsong: a few soft chirps from the city outside.
+    if (this.nextBird === 0) this.nextBird = now + 3 + Math.random() * 7;
+    if (this.daytime && now >= this.nextBird) {
+      if (this.mode !== 'pause' && this.mode !== 'dead') this._birdChirp();
+      this.nextBird = now + 5 + Math.random() * 10;
+    }
 
     let tension = 0;
     if (this.mode === 'game') {
@@ -325,14 +354,28 @@ export class AudioEngine {
       }
     }
 
-    // ---- Distant thunder ----
+    // ---- Distant thunder (only for night/storm mode; daytime stays clear) ----
     if (this.nextThunder === 0) this.nextThunder = now + 9 + Math.random() * 14;
     if (now >= this.nextThunder) {
-      if (this.mode !== 'pause') {
+      if (!this.daytime && this.mode !== 'pause') {
         const v = 0.55 + Math.random() * 0.35;
         this._thunder(v, Math.random() * 1.2 - 0.6);
       }
       this.nextThunder = now + 20 + Math.random() * 26;
+    }
+  }
+
+  _birdChirp() {
+    if (!this._ok()) return;
+    const count = 2 + Math.floor(Math.random() * 3);
+    const pan = (Math.random() * 2 - 1) * 0.75;
+    let when = 0;
+    for (let i = 0; i < count; i++) {
+      const base = 2100 + Math.random() * 1500;
+      const dur = 0.055 + Math.random() * 0.055;
+      this._osc({ type: 'sine', f0: base, f1: base * (1.08 + Math.random() * 0.25), dur, gain: 0.022 + Math.random() * 0.012, attack: 0.006, when, pan, bus: 'amb', wet: 0.22 });
+      if (Math.random() < 0.5) this._osc({ type: 'sine', f0: base * 1.18, f1: base * 0.92, dur: dur * 0.8, gain: 0.016, attack: 0.005, when: when + dur + 0.025, pan: clamp(pan + (Math.random() * 0.2 - 0.1), -1, 1), bus: 'amb', wet: 0.2 });
+      when += dur + 0.06 + Math.random() * 0.09;
     }
   }
 

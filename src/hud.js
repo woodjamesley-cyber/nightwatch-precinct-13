@@ -7,11 +7,16 @@ export class HUD {
     this.game = game;
     this.root = root;
     root.innerHTML = `
-      <div id="hud" class="hud">
+      <div id="hud" class="hud hud-fortnite bodycam-off">
+        <div class="hud-brand" id="hud-brand">
+          <span class="brand-mark">NW</span>
+          <span class="brand-copy"><b>NIGHTWATCH</b><i>PRECINCT 13 · THIRD-PERSON</i></span>
+          <span class="brand-pill">CLEAN VIEW</span>
+        </div>
         <div class="bw bw-tl">
           <span class="rec-dot" id="bw-dot"></span><span class="rec-label">REC</span>
           <span class="bw-sep">|</span><span>AXON BWC 07</span>
-          <span class="bw-sep">|</span><span id="bw-time">02:13:00</span>
+          <span class="bw-sep">|</span><span id="bw-time">14:13:00</span>
           <span class="bw-sub" id="bw-sub">SRT-7 // CAM UNIT 07 // 1080P 30FPS</span>
         </div>
         <div class="bw bw-tr">
@@ -22,7 +27,7 @@ export class HUD {
           <div class="compass-window"><div class="compass-strip" id="compass-strip"></div><div class="compass-mark"></div></div>
           <div class="compass-deg" id="compass-deg">000°</div>
         </div>
-        <div class="hud-objective" id="objective">
+        <div class="hud-objective hud-card" id="objective">
           <div class="obj-code" id="obj-code">OBJECTIVE</div>
           <div class="obj-title" id="obj-title">—</div>
           <div class="obj-sub" id="obj-sub">—</div>
@@ -30,7 +35,7 @@ export class HUD {
           <div class="obj-steps" id="obj-steps"></div>
           <div class="obj-bar" id="obj-bar"><i id="obj-bar-fill"></i></div>
         </div>
-        <div class="hud-score" id="score">
+        <div class="hud-score hud-card" id="score">
           <div class="score-side alpha"><span class="score-tag">ALPHA</span><b id="score-a">0</b></div>
           <div class="score-mid"><span id="score-timer">10:00</span><i id="score-target">FIRST TO 45</i></div>
           <div class="score-side bravo"><b id="score-b">0</b><span class="score-tag">BRAVO</span></div>
@@ -39,8 +44,8 @@ export class HUD {
         <div class="hud-killfeed" id="killfeed"></div>
         <div class="hud-markers" id="markers"></div>
         <div class="hud-dmgdirs" id="dmgdirs"></div>
-        <div class="hud-crosshair" id="crosshair">
-          <i class="ch-line ch-t"></i><i class="ch-line ch-b"></i><i class="ch-line ch-l"></i><i class="ch-line ch-r"></i><i class="ch-dot"></i>
+        <div class="hud-crosshair" id="crosshair" aria-hidden="true">
+          <i class="ch-line ch-outline ch-t"></i><i class="ch-line ch-outline ch-b"></i><i class="ch-line ch-outline ch-l"></i><i class="ch-line ch-outline ch-r"></i><i class="ch-dot ch-outline"></i>
         </div>
         <div class="hud-hitmarker" id="hitmarker"><i></i><i></i><i></i><i></i></div>
         <div class="hud-dmgnums" id="dmgnums"></div>
@@ -51,18 +56,18 @@ export class HUD {
           <div class="scope-ticks">— 2 — 4 — 6 — 8 —</div>
           <div class="scope-tag">RANGER .308 // 4× OPTIC</div>
         </div>
-        <div class="hud-interact" id="interact">
+        <div class="hud-interact hud-card" id="interact">
           <div class="int-label" id="int-label">HOLD TO INTERACT</div>
           <div class="int-row"><span class="keycap" id="int-key">F</span><span class="int-hint" id="int-hint">HOLD TO INTERACT</span></div>
           <div class="int-bar"><i id="int-fill"></i></div>
         </div>
-        <div class="hud-vitals">
+        <div class="hud-vitals hud-card">
           <div class="vit-row"><span class="vit-label">VITALS</span><span class="vit-bpm" id="vit-bpm">BPM 72</span></div>
           <div class="vit-hp"><i id="vit-hp-fill"></i></div>
           <div class="vit-stam"><i id="vit-stam-fill"></i></div>
           <div class="vit-nums"><span class="vit-hpnum" id="vit-hp">100</span><span class="vit-small">HP</span><span class="vit-armor" id="vit-armor">ARMOR 0</span><span class="vit-meds" id="vit-meds">MED 1 // FLASH 2</span></div>
         </div>
-        <div class="hud-weapon">
+        <div class="hud-weapon hud-card">
           <div class="wpn-name" id="wpn-name">MK-9 CARBINE</div>
           <div class="wpn-row">
             <div class="wpn-ammo"><span id="wpn-mag">30</span><span class="wpn-slash">/</span><span id="wpn-reserve">180</span></div>
@@ -71,7 +76,7 @@ export class HUD {
           <div class="wpn-reload" id="wpn-reload"><i id="wpn-reload-fill"></i></div>
           <div class="wpn-flags"><span id="flag-light" class="wflag">LIGHT</span><span id="flag-nv" class="wflag">NVG</span><span id="flag-nade" class="wflag">FLASH ×2</span><span id="flag-med" class="wflag">MEDKIT</span></div>
         </div>
-        <div class="hud-vehicle" id="vehicle">
+        <div class="hud-vehicle hud-card" id="vehicle">
           <div class="veh-tag" id="veh-class">LIGHT ARMOR</div>
           <div class="veh-name" id="veh-name">M1025 HUMVEE</div>
           <div class="veh-row">
@@ -86,16 +91,16 @@ export class HUD {
           <canvas id="radar" width="184" height="184"></canvas>
           <div class="radar-tag">CALDER CITY // TACTICAL FEED</div>
         </div>
-        <div class="hud-radio" id="radio"><div class="radio-who" id="radio-who">DISPATCH</div><div class="radio-text" id="radio-text"></div></div>
-        <div class="hud-banner" id="banner"><div class="banner-title" id="banner-title"></div><div class="banner-sub" id="banner-sub"></div></div>
+        <div class="hud-radio hud-card" id="radio"><div class="radio-who" id="radio-who">DISPATCH</div><div class="radio-text" id="radio-text"></div></div>
+        <div class="hud-banner hud-card" id="banner"><div class="banner-title" id="banner-title"></div><div class="banner-sub" id="banner-sub"></div></div>
         <div class="hud-toasts" id="toasts"></div>
-        <div class="hud-dead" id="dead">
+        <div class="hud-dead hud-card" id="dead">
           <div class="dead-title" id="dead-title">OFFICER DOWN</div>
-          <div class="dead-sub" id="dead-sub">EMERGENCY BEacon LOST</div>
+          <div class="dead-sub" id="dead-sub">EMERGENCY BEACON LOST</div>
           <div class="dead-bar"><i id="dead-fill"></i></div>
         </div>
         <div class="hud-hints" id="hints"></div>
-        <div class="hud-build" id="buildpanel">
+        <div class="hud-build hud-card" id="buildpanel">
           <div class="bp-head"><b id="bp-title">BUILDING</b><span id="bp-sub"></span></div>
           <div class="bp-row bp-mats" id="bp-mats"></div>
           <div class="bp-row bp-pieces" id="bp-pieces"></div>
@@ -115,7 +120,9 @@ export class HUD {
     this.hitT = 0; this.radarT = 0; this.compW = 360; this.fpsT = 0;
     this._markers = []; this._buildCompass(); this._buildRadarBase();
     this._autoHide = 0;
+    this.bodycamOn = false;
     this.el.classList.remove('active');
+    if (this.game?.settings) this.applyBodycam(this.game.settings);
   }
 
   setActive(v) {
@@ -151,9 +158,9 @@ export class HUD {
     const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const c = cv.getContext('2d');
     const rx = (x) => (x - b.minX) * S, rz = (z) => (z - b.minZ) * S;
-    c.fillStyle = '#071018'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#0b2742'; c.fillRect(0, 0, w, h);
     // Outer 64 m road grid (5 m wide roads on chunk boundaries).
-    c.fillStyle = '#0e1e2a';
+    c.fillStyle = '#1d4f78';
     for (let g = 0; g <= 16; g++) {
       const x = g * 64, z = g * 64;
       c.fillRect(rx(x) - 2.5, 0, 5, h); c.fillRect(0, rz(z) - 2.5, w, 5);
@@ -161,10 +168,10 @@ export class HUD {
     // Core road grid + block hint.
     for (let iz = 0; iz < 16; iz++) for (let ix = 0; ix < 16; ix++) {
       if (ix >= 6 && ix <= 9 && iz >= 6 && iz <= 9) continue;
-      c.fillStyle = ((ix + iz) & 1) ? '#0a151f' : '#0c1924';
+      c.fillStyle = ((ix + iz) & 1) ? '#123a5c' : '#164468';
       c.fillRect(ix * 64 + 4, iz * 64 + 4, 56, 56);
     }
-    c.fillStyle = '#11202c';
+    c.fillStyle = '#1f5885';
     for (const r of Object.values(CITY_ROADS)) c.fillRect(rx(r.x1), rz(r.z1), (r.x2 - r.x1) * S, (r.z2 - r.z1) * S);
     // Core props, then tall cover, then walls (the outer city is drawn live from loaded chunks).
     for (const pass of [0, 1, 2]) {
@@ -173,7 +180,7 @@ export class HUD {
         const tall = (col.maxY - col.minY) > 1.9;
         const cls = col.tag === 'wall' ? 2 : (tall ? 1 : 0);
         if (cls !== pass) continue;
-        c.fillStyle = cls === 2 ? '#3b4e60' : cls === 1 ? '#24394b' : '#1a2d3c';
+        c.fillStyle = cls === 2 ? '#5a9bc9' : cls === 1 ? '#2d6694' : '#3f7fb0';
         c.fillRect(rx(col.minX), rz(col.minZ), Math.max(2, (col.maxX - col.minX) * S), Math.max(2, (col.maxZ - col.minZ) * S));
       }
     }
@@ -188,7 +195,7 @@ export class HUD {
     ctx.clearRect(0, 0, W, H);
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, W / 2 - 3, 0, Math.PI * 2); ctx.clip();
-    ctx.fillStyle = 'rgba(5,10,15,0.86)'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(8,28,48,0.9)'; ctx.fillRect(0, 0, W, H);
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(p.yaw); ctx.scale(k, k);
     ctx.translate(-(p.x - b.minX) * S, -(p.z - b.minZ) * S);
@@ -197,7 +204,7 @@ export class HUD {
     // Loaded outer-chunk colliders (buildings, containers, trees, nodes) drawn from the streamer.
     const cm = this.game.map.chunkManager;
     if (cm) {
-      ctx.fillStyle = 'rgba(40,64,84,0.92)';
+      ctx.fillStyle = 'rgba(70,130,180,0.92)';
       for (const ch of cm.loaded.values()) {
         for (const col of ch.colliders) {
           if (!col.active || col.maxY - col.minY < 0.8) continue;
@@ -246,29 +253,43 @@ export class HUD {
     }
     ctx.restore();
     // sweep rings
-    ctx.strokeStyle = 'rgba(110,170,210,0.18)'; ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(140,210,255,0.22)'; ctx.lineWidth = 1;
     for (const rr of [0.33, 0.66]) { ctx.beginPath(); ctx.arc(cx, cy, (W / 2 - 4) * rr, 0, Math.PI * 2); ctx.stroke(); }
     ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - 34, cy - 52); ctx.moveTo(cx, cy); ctx.lineTo(cx + 34, cy - 52);
     ctx.strokeStyle = 'rgba(120,190,230,0.12)'; ctx.stroke();
     // player arrow (always pointing up)
     ctx.save(); ctx.translate(cx, cy);
-    ctx.fillStyle = '#f5f7fa'; ctx.beginPath(); ctx.moveTo(0, -9); ctx.lineTo(6.5, 7); ctx.lineTo(0, 3.5); ctx.lineTo(-6.5, 7); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffd23f'; ctx.strokeStyle = '#0b2742'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 7.5); ctx.lineTo(0, 4); ctx.lineTo(-7, 7.5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
     ctx.restore();
     // border
-    ctx.strokeStyle = 'rgba(130,190,225,0.4)'; ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(120,220,255,0.75)'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(cx, cy, W / 2 - 3, 0, Math.PI * 2); ctx.stroke();
   }
 
   applyBodycam(settings) {
-    const b = settings.bodycam;
-    const op = Math.round(clamp(b.overlayOpacity, 0.25, 1) * 255).toString(16).padStart(2, '0');
-    this.el.style.setProperty('--bw-op', (clamp(b.overlayOpacity, 0.25, 1)).toFixed(2));
-    this.refs['bw-date'].style.display = b.timestamp ? '' : 'none';
-    this.refs['bw-time'].style.display = b.showTimecode ? '' : 'none';
-    this.refs['bw-batt'].style.display = b.battery ? '' : 'none';
-    this.refs['bw-dot'].style.animation = b.recBlink ? '' : 'none';
-    this.el.classList.toggle('hide-bw', clamp(b.overlayOpacity, 0.25, 1) <= 0.3);
+    const b = settings?.bodycam || {};
+    const on = b.enabled === true;
+    this.bodycamOn = on;
+    this.el.classList.toggle('bodycam-off', !on);
+    this.el.classList.toggle('bodycam-on', on);
+    if (this.refs['hud-brand']) this.refs['hud-brand'].style.display = on ? 'none' : '';
+    const op = clamp(b.overlayOpacity ?? 0.92, 0.25, 1);
+    this.el.style.setProperty('--bw-op', op.toFixed(2));
+    // The bodycam stamp is optional. When it is off, hide every .bw element
+    // inline as well as by class so no stamp can appear without the CSS theme.
+    for (const el of this.el.querySelectorAll('.bw')) el.style.display = on ? '' : 'none';
+    if (!on) {
+      if (this.refs['bw-dot']) { this.refs['bw-dot'].classList.remove('flick'); this.refs['bw-dot'].style.animation = ''; }
+      this.el.classList.remove('hide-bw');
+      return;
+    }
+    if (this.refs['bw-date']) this.refs['bw-date'].style.display = b.timestamp ? '' : 'none';
+    if (this.refs['bw-time']) this.refs['bw-time'].style.display = b.showTimecode ? '' : 'none';
+    if (this.refs['bw-batt']) this.refs['bw-batt'].style.display = b.battery ? '' : 'none';
+    if (this.refs['bw-dot']) this.refs['bw-dot'].style.animation = b.recBlink ? '' : 'none';
+    this.el.classList.toggle('hide-bw', op <= 0.3);
   }
 
   reset() {
@@ -278,7 +299,11 @@ export class HUD {
     this.refs.radio.classList.remove('show'); this.refs.banner.classList.remove('show');
     this.el.classList.remove('banner-up');
     this.refs['scoreboard'].classList.remove('show');
+    this.refs['scoreboard']._h = '';
+    this.refs['scoreboard'].innerHTML = '';
     this.refs.dead.classList.remove('show');
+    this._hintCache = ''; this._bpMatsKey = ''; this._bpPiecesKey = ''; this._bpAimKey = ''; this._bpHintKey2 = '';
+    if (this.refs.hints) { this.refs.hints.innerHTML = ''; this.refs.hints.classList.remove('show'); }
     this.refs.toasts.innerHTML = '';
     const fl = this.refs.flags; if (fl) { fl.classList.remove('show'); fl._h = ''; fl.innerHTML = ''; }
     this.el.classList.remove('assault');
@@ -332,14 +357,16 @@ export class HUD {
     const R = this.refs, g = this.game, p = g.player;
     const t = g.time;
 
-    // bodycam stamp
-    const baseSec = 2 * 3600 + 13 * 60 + Math.floor(t);
-    const hh = String(Math.floor(baseSec / 3600) % 24).padStart(2, '0'), mm = String(Math.floor(baseSec / 60) % 60).padStart(2, '0'), ss = String(baseSec % 60).padStart(2, '0');
-    const ff = String(Math.floor((t * 30) % 30)).padStart(2, '0');
-    this._txt(R['bw-time'], `${hh}:${mm}:${ss}:${ff}`);
-    const batt = Math.max(4, 98 - Math.floor((g.time * 60) / 900));
-    this._txt(R['bw-batt'], `BATT ${batt}%`);
-    R['bw-dot'].classList.toggle('flick', (g.settings.bodycam.recBlink && Math.floor(t * 1.6) % 2 === 1));
+    // bodycam stamp (only when the optional bodycam filter is enabled)
+    if (this.bodycamOn) {
+      const baseSec = 14 * 3600 + 13 * 60 + Math.floor(t);
+      const hh = String(Math.floor(baseSec / 3600) % 24).padStart(2, '0'), mm = String(Math.floor(baseSec / 60) % 60).padStart(2, '0'), ss = String(baseSec % 60).padStart(2, '0');
+      const ff = String(Math.floor((t * 30) % 30)).padStart(2, '0');
+      this._txt(R['bw-time'], `${hh}:${mm}:${ss}:${ff}`);
+      const batt = Math.max(4, 98 - Math.floor((g.time * 60) / 900));
+      this._txt(R['bw-batt'], `BATT ${batt}%`);
+      R['bw-dot'].classList.toggle('flick', (g.settings.bodycam.recBlink && Math.floor(t * 1.6) % 2 === 1));
+    }
 
     // compass
     const heading = ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360;
@@ -590,9 +617,14 @@ export class HUD {
     const R = this.refs;
     const isTdm = hud.mode === 'tdm';
     const isAssault = hud.mode === 'assault';
+    this.el.classList.toggle('mode-tdm', isTdm);
+    this.el.classList.toggle('mode-assault', isAssault);
+    this.el.classList.toggle('mode-campaign', hud.mode === 'campaign');
+    this.el.classList.toggle('mode-siege', hud.mode === 'siege');
+    this.el.classList.toggle('mode-tutorial', hud.mode === 'tutorial');
     R.score.classList.toggle('show', isTdm || isAssault);
-          R.flags.classList.toggle('show', isAssault);
-      this.el.classList.toggle('assault', isAssault);
+    R.flags.classList.toggle('show', isAssault);
+    this.el.classList.toggle('assault', isAssault);
     R.objective.classList.toggle('dim', false);
     const nextText = hud.next || '';
     this._txt(R['obj-next-text'], nextText || '—');

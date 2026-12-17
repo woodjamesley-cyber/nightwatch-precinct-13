@@ -5,7 +5,7 @@ import { formatKeyName } from './utils.js';
 export const SETTINGS_TABS = [
   { id: 'controls', label: 'CONTROLS', num: '01' },
   { id: 'video', label: 'VIDEO', num: '02' },
-  { id: 'bodycam', label: 'BODYCAM', num: '03' },
+  { id: 'bodycam', label: 'BODYCAM (OPTIONAL)', num: '03' },
   { id: 'audio', label: 'AUDIO', num: '04' },
   { id: 'gameplay', label: 'GAMEPLAY', num: '05' },
   { id: 'performance', label: 'PERFORMANCE', num: '06' },
@@ -51,6 +51,9 @@ export const SETTINGS_ITEMS = {
     R('video.resolutionScale', 'RENDER RESOLUTION SCALE', 0.4, 1.0, 0.05, 'pct', 'Lower renders fewer pixels and is the biggest performance lever.'),
     R('video.brightness', 'BRIGHTNESS', 0.6, 1.6, 0.02, 'pct', 'Applied after tone mapping.'),
     R('video.fov', 'FIELD OF VIEW', 60, 105, 1, 'deg'),
+    R('video.cameraDistance', 'THIRD-PERSON CAMERA DISTANCE', 2.2, 5.5, 0.1, 'x', 'How far the over-the-shoulder camera sits behind your officer.'),
+    R('video.cameraShoulder', 'SHOULDER OFFSET', 0.3, 1.2, 0.05, 'x', 'How far the camera shifts to the right of your officer.'),
+    R('video.cameraHeight', 'CAMERA HEIGHT', 0.0, 0.8, 0.05, 'dec2', 'Vertical offset of the over-the-shoulder camera.'),
     S('video.shadows', 'SHADOW QUALITY', [['off', 'OFF'], ['low', 'LOW'], ['high', 'HIGH']]),
     S('video.lighting', 'DYNAMIC LIGHTING', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], 'Controls extra room and alley lights.'),
     S('video.detail', 'SCENE DETAIL', [['low', 'LOW'], ['medium', 'MEDIUM'], ['high', 'HIGH']], 'Controls small props, decals and extra geometry.'),
@@ -60,7 +63,8 @@ export const SETTINGS_ITEMS = {
     T('video.showFps', 'SHOW FPS COUNTER'),
   ],
   bodycam: [
-    S('bodycam.colorGrade', 'COLOR GRADE', [['night', 'NIGHT PATROL (COOL)'], ['neutral', 'NEUTRAL'], ['warm', 'WARM SODIUM'], ['cold', 'COLD RAIN'], ['raw', 'RAW SENSOR']]),
+    T('bodycam.enabled', 'BODYCAM FILTER (OPTIONAL)', 'OFF gives the clean Fortnite-style look. ON enables the bodycam lens, grain, stamp and overlay.'),
+    S('bodycam.colorGrade', 'COLOR GRADE', [['fortnite', 'FORTNITE DAY (VIBRANT)'], ['day', 'CLEAR DAY'], ['night', 'NIGHT PATROL (COOL)'], ['neutral', 'NEUTRAL'], ['warm', 'WARM SODIUM'], ['cold', 'COLD RAIN'], ['raw', 'RAW SENSOR']], 'Color grade used when the bodycam filter is ON. The clean look always uses the vibrant Fortnite day grade.'),
     R('bodycam.overlayOpacity', 'OVERLAY & STAMP OPACITY', 0.25, 1, 0.01, 'pct'),
     R('bodycam.filmGrain', 'FILM GRAIN', 0, 1, 0.01, 'pct'),
     R('bodycam.lensDistortion', 'LENS DISTORTION', 0, 1, 0.01, 'pct'),
@@ -112,7 +116,10 @@ function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<
 function presetRow(settings, group) {
   const cur = settings.video.preset || 'custom';
   const labels = { minimal: 'MINIMAL', low: 'LOW', balanced: 'BALANCED', high: 'HIGH' };
-  const btns = Object.keys(labels).map((id) => `<button class="preset-btn ${cur === id ? 'on' : ''}" data-act="apply-preset" data-group="${group}" data-preset="${id}" type="button">${labels[id]}<small>${QUALITY_PROFILES[id].video.resolutionScale * 100}% · LGT ${QUALITY_PROFILES[id].video.lighting.toUpperCase()}</small></button>`).join('');
+  const btns = Object.keys(labels).map((id) => {
+    const pct = Math.round(QUALITY_PROFILES[id].video.resolutionScale * 100);
+    return `<button class="preset-btn ${cur === id ? 'on' : ''}" data-act="apply-preset" data-group="${group}" data-preset="${id}" type="button">${labels[id]}<small>${pct}% · LGT ${QUALITY_PROFILES[id].video.lighting.toUpperCase()}</small></button>`;
+  }).join('');
   const display = labels[cur] || 'CUSTOM';
   return `<div class="set-presets">
     <div class="set-presets-head"><span>RECOMMENDED STARTING POINTS</span><b>ACTIVE: ${display}</b></div>
