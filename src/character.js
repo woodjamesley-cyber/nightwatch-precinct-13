@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { applyPBR } from './pbr.js';
 
 export const CHARACTER_HEIGHT = 1.78;
 export const BOSS_HEIGHT = 2.05;
@@ -428,6 +429,21 @@ function normalizeWeapon(id, kind, variant) {
   return w;
 }
 
+// CC0 Poly Haven PBR sets for character gear (grayscale diffuse is tinted by the outfit colour).
+const CHARACTER_PBR = {
+  uniform: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.65, roughness: 1.0 } },
+  pants: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.6, ry: 2.6, opts: { normalScale: 0.7, roughness: 1.0 } },
+  vest: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 2.2, ry: 2.2, opts: { normalScale: 0.85, roughness: 1.0 } },
+  armor: { spec: { diff: 'metal_gray', nor: 'metal', rough: 'metal' }, rx: 2.0, ry: 2.0, opts: { normalScale: 0.55, roughness: 0.9, metalness: 0.55 } },
+  boots: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.9, roughness: 1.0 } },
+  gloves: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.8, roughness: 1.0 } },
+  gun: { spec: { diff: 'metal_gray', nor: 'metal', rough: 'metal' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.45, roughness: 0.85, metalness: 0.72 } },
+  gunAccent: { spec: { diff: 'metal_gray', nor: 'metal', rough: 'metal' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.4, roughness: 0.8, metalness: 0.45 } },
+  accent: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.5, roughness: 1.0 } },
+  hood: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.7, roughness: 1.0 } },
+  mask: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.6, roughness: 1.0 } },
+};
+
 // ---------------------------------------------------------------------------
 // CharacterModel
 // ---------------------------------------------------------------------------
@@ -456,6 +472,8 @@ export class CharacterModel {
     this.reloadBlend = 0;
     this.crouchBlend = 0;
     this.sprintBlend = 0;
+    this.tacticalBlend = 0;
+    this.mantleBlend = 0;
     this.speedNorm = 0;
     this.flinch = 0;
     this.flashV = 0;
@@ -488,6 +506,12 @@ export class CharacterModel {
     const m = new THREE.MeshStandardMaterial({ color, ...params });
     this.mats[key] = m;
     this.flashMats.push({ m, baseE: m.emissive.clone(), baseI: m.emissiveIntensity });
+    // CC0 Poly Haven cloth, leather and metal maps replace the flat procedural look when loaded.
+    const pbr = CHARACTER_PBR[key];
+    if (pbr) {
+      const tint = new THREE.Color(color).multiplyScalar(1.22).getHex();
+      applyPBR(m, pbr.spec, pbr.rx, pbr.ry, { ...pbr.opts, color: tint });
+    }
     return m;
   }
 
@@ -1447,6 +1471,8 @@ export class CharacterModel {
     this.reloadBlend = 0;
     this.crouchBlend = 0;
     this.sprintBlend = 0;
+    this.tacticalBlend = 0;
+    this.mantleBlend = 0;
     this.flinch = 0;
     this.flashV = 0;
     this.stunnedBlend = 0;
@@ -1487,6 +1513,8 @@ export class CharacterModel {
     const stunned = clamp(state.stunned || 0, 0, 1);
     const dead = !!state.dead;
     const sprinting = state.sprinting !== undefined ? (!!state.sprinting || speed > 4.8) : (speed > 4.4 && !aiming && crouch < 0.2);
+    const tactical = !!state.tactical;
+    const mantle = clamp(state.mantle || 0, 0, 1);
     const harvesting = state.harvesting !== undefined ? !!state.harvesting : this.toolKind === 'pickaxe';
 
     // smooth blends
@@ -1496,6 +1524,8 @@ export class CharacterModel {
     this.crouchBlend += (crouch - this.crouchBlend) * Math.min(1, dt * 11);
     this.stunnedBlend += (stunned - this.stunnedBlend) * Math.min(1, dt * 8);
     this.sprintBlend += (((sprinting && !dead && !aiming && crouch < 0.2) ? 1 : 0) - this.sprintBlend) * Math.min(1, dt * 8);
+    this.tacticalBlend += (((tactical && !dead && !aiming && crouch < 0.2) ? 1 : 0) - this.tacticalBlend) * Math.min(1, dt * 8);
+    this.mantleBlend += (mantle - this.mantleBlend) * Math.min(1, dt * 16);
     this.harvestBlend += (((harvesting && !dead && !aiming) ? 1 : 0) - this.harvestBlend) * Math.min(1, dt * 10);
 
     // hit flash / flinch decay
@@ -1578,14 +1608,14 @@ export class CharacterModel {
     const breath = Math.sin(this.time * 1.7 + this.variant * 1.3);
     const flinchK = Math.sin(clamp(this.flinch, 0, 1) * Math.PI);
     this.spine.position.y = 0.02 + breath * 0.005 * (1 - this.aimBlend * 0.5);
-    this.spine.rotation.x = 0.03 + 0.05 * this.aimBlend + 0.09 * this.crouchBlend + 0.12 * this.sprintBlend - 0.24 * flinchK - 0.34 * this.stunnedBlend + 0.015 * sw2 * this.moveBlend;
+    this.spine.rotation.x = 0.03 + 0.05 * this.aimBlend + 0.09 * this.crouchBlend + 0.12 * this.sprintBlend + 0.1 * this.tacticalBlend - 0.24 * flinchK - 0.34 * this.stunnedBlend + 0.015 * sw2 * this.moveBlend;
     this.spine.rotation.z = -lean * 0.22 + 0.03 * sw * this.moveBlend - 0.2 * this.stunnedBlend * Math.sin(this.time * 4.3 + this.variant);
     this.spine.rotation.y = sw * 0.055 * this.moveBlend * (1 - 0.5 * this.aimBlend) + (1 - this.aimBlend) * Math.sin(this.time * 0.5 + this.variant * 2.1) * 0.045 * (1 - this.moveBlend);
 
     // ---- Head ----
     const idleLook = (1 - this.aimBlend) * (1 - this.moveBlend) * Math.sin(this.time * 0.55 + this.variant * 2.1) * 0.16;
     this.headGroup.rotation.y = idleLook - this.spine.rotation.y * 0.6;
-    this.headGroup.rotation.x = clamp(pitch * 0.45, -0.32, 0.32) - flinchK * 0.2 - 0.12 * this.stunnedBlend + 0.06 * this.crouchBlend - 0.08 * this.sprintBlend;
+    this.headGroup.rotation.x = clamp(pitch * 0.45, -0.32, 0.32) - flinchK * 0.2 - 0.12 * this.stunnedBlend + 0.06 * this.crouchBlend - 0.08 * this.sprintBlend - 0.05 * this.tacticalBlend;
     this.headGroup.rotation.z = 0.28 * this.stunnedBlend * Math.sin(this.time * 3.2 + this.variant * 1.7) - lean * 0.08 + 0.12 * flinchK * (this.variant % 2 ? 1 : -1);
 
     // ---- Arms & weapon ----
@@ -1628,9 +1658,9 @@ export class CharacterModel {
     // Weapon pivot pose: low-ready vs shouldered aim (sprint lowers the weapon)
     const bobW = Math.sin(this.phase * 2) * 0.008 * this.moveBlend;
     const swayW = breath * 0.004;
-    const idleX = 0.17 + 0.04 * this.sprintBlend;
-    const idleY = 0.24 - 0.05 * this.sprintBlend + bobW + swayW;
-    const idleZ = -0.18 + 0.04 * this.sprintBlend;
+    const idleX = 0.17 + 0.04 * this.sprintBlend + 0.05 * this.tacticalBlend;
+    const idleY = 0.24 - 0.05 * this.sprintBlend - 0.05 * this.tacticalBlend + bobW + swayW;
+    const idleZ = -0.18 + 0.04 * this.sprintBlend + 0.05 * this.tacticalBlend;
     const aimX = 0.105, aimY = 0.445 + bobW * 0.4, aimZ = -0.34;
     this.weaponPivot.position.set(
       lerp(idleX, aimX, ab) + rb * 0.02,
@@ -1638,11 +1668,27 @@ export class CharacterModel {
       lerp(idleZ, aimZ, ab) + rb * 0.05
     );
     this.weaponPivot.rotation.set(
-      lerp(-0.32 - 0.12 * this.sprintBlend, pitch, ab) + rb * 0.28 - 0.18 * this.stunnedBlend + 0.45 * hb,
+      lerp(-0.32 - 0.12 * this.sprintBlend - 0.16 * this.tacticalBlend, pitch, ab) + rb * 0.28 - 0.18 * this.stunnedBlend + 0.45 * hb,
       lerp(0.32, 0, ab) + rb * 0.12,
       lerp(0.1, 0, ab) + rb * 0.55
     );
     this.weaponPivot.position.y -= 0.14 * hb;
+    // Mantle pose: reach up, tuck the legs and pull the body over the ledge.
+    const mb = this.mantleBlend;
+    if (mb > 0.001) {
+      legL.hip.rotation.x = lerp(legL.hip.rotation.x, 1.05, mb);
+      legR.hip.rotation.x = lerp(legR.hip.rotation.x, 0.55, mb);
+      legL.knee.rotation.x = lerp(legL.knee.rotation.x, -1.45, mb);
+      legR.knee.rotation.x = lerp(legR.knee.rotation.x, -0.95, mb);
+      this.spine.rotation.x += 0.36 * mb;
+      this.armL.shoulder.rotation.x = lerp(this.armL.shoulder.rotation.x, 2.25, mb);
+      this.armL.shoulder.rotation.z = lerp(this.armL.shoulder.rotation.z, -0.18, mb);
+      this.armL.elbow.rotation.x = lerp(this.armL.elbow.rotation.x, 0.25, mb);
+      this.armR.shoulder.rotation.x = lerp(this.armR.shoulder.rotation.x, 2.05, mb);
+      this.armR.elbow.rotation.x = lerp(this.armR.elbow.rotation.x, 0.35, mb);
+      this.weaponPivot.rotation.x += 0.5 * mb;
+      this.weaponPivot.position.y -= 0.1 * mb;
+    }
     // Hide the firearm while the pickaxe is out so the two never show together.
     this.weaponPivot.visible = hb < 0.35;
     if (this.toolGroup) this.toolGroup.visible = this.toolKind === 'pickaxe' && hb >= 0.05;

@@ -296,7 +296,7 @@ export const DEFAULT_BINDINGS = {
   forward: 'KeyW', back: 'KeyS', left: 'KeyA', right: 'KeyD',
   jump: 'Space', sprint: 'ShiftLeft', crouch: 'KeyC', reload: 'KeyR',
   interact: 'KeyF', flashbang: 'KeyG', flashlight: 'KeyT', nightVision: 'KeyN',
-  command: 'KeyX', leanLeft: 'KeyQ', leanRight: 'KeyE', melee: 'KeyV',
+  command: 'KeyX', leanLeft: 'KeyZ', leanRight: 'KeyE', melee: 'KeyV',
   medkit: 'KeyH', weapon1: 'Digit1', weapon2: 'Digit2', scoreboard: 'Tab', pause: 'Escape',
   // Fortnite-style PC building controls (F1-F4 pieces, LMB place, RMB material, R rotate, G edit, Q mode).
   buildMode: 'KeyQ', buildWall: 'F1', buildFloor: 'F2', buildStairs: 'F3', buildRoof: 'F4',
@@ -357,10 +357,11 @@ export function padButtonShortName(index) {
 }
 
 export const DEFAULT_SETTINGS = {
+  settingsVersion: 2,
   video: {
     preset: 'high', resolutionScale: 1.0, shadows: 'high', lighting: 'high', detail: 'high', particles: 1.0,
     anisotropy: 8, brightness: 1.0, fov: 82, fpsLimit: 0, showFps: false,
-    cameraDistance: 3.6, cameraShoulder: 0.72, cameraHeight: 0.28,
+    cameraDistance: 2.1, cameraShoulder: 0.55, cameraHeight: 0.14,
     benchmarkTarget: 30, autoTune: false, autoTuneTarget: 30,
   },
   bodycam: {
@@ -403,7 +404,7 @@ export function clampSettingValue(path, value) {
   const RANGES = {
     'video.resolutionScale': [0.4, 1.0], 'video.particles': [0, 1.5], 'video.brightness': [0.6, 1.6],
     'video.fov': [60, 105], 'video.benchmarkTarget': [30, 120], 'video.autoTuneTarget': [30, 60],
-    'video.cameraDistance': [2.2, 5.5], 'video.cameraShoulder': [0.3, 1.2], 'video.cameraHeight': [0.0, 0.8],
+    'video.cameraDistance': [1.4, 4.5], 'video.cameraShoulder': [0.2, 1.0], 'video.cameraHeight': [0.0, 0.6],
     'bodycam.overlayOpacity': [0.25, 1], 'bodycam.filmGrain': [0, 1], 'bodycam.lensDistortion': [0, 1],
     'bodycam.chromatic': [0, 1], 'bodycam.motionBlur': [0, 1], 'bodycam.vignette': [0, 1],
     'bodycam.scanlines': [0, 1], 'bodycam.bloom': [0, 1], 'bodycam.lensDirt': [0, 1],

@@ -1,6 +1,7 @@
 // Procedural textures, signs and decals. Everything is generated at runtime.
 import * as THREE from 'three';
 import { mulberry32 } from '../utils.js';
+import { applyPBR } from '../pbr.js';
 
 const C = (w, h) => {
   const c = document.createElement('canvas');
@@ -1009,6 +1010,28 @@ export function createWorldTextures(renderer) {
     screen: (key, glow = 1.0) => new THREE.MeshBasicMaterial({ map: screen[key], toneMapped: false, color: new THREE.Color(glow, glow, glow) }),
     decal: (map, opacity = 1, tint = 0xffffff) => new THREE.MeshBasicMaterial({ map, transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, color: tint, toneMapped: true }),
   };
+  // CC0 Poly Haven PBR sets upgrade the main city surfaces (real asphalt, concrete, brick, plaster, wood, metal, fabric).
+  applyPBR(mats.asphalt, 'asphalt', 1, 1, { color: 0xdfe6ee, normalScale: 0.9, roughness: 1.0 });
+  applyPBR(mats.concrete, 'concrete', 1, 1, { color: 0xf2f4f6, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.concreteDark, 'concrete', 1, 1, { color: 0xcfd5da, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.concreteWall, 'concrete', 1, 1, { color: 0xd6dce2, normalScale: 0.9, roughness: 1.0 });
+  applyPBR(mats.plaster, 'plaster', 1, 1, { color: 0xffffff, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.plasterDark, 'plaster', 1, 1, { color: 0xd6dcd4, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.brick, 'brick', 1, 1, { color: 0xffffff, normalScale: 1.0, roughness: 1.0 });
+  applyPBR(mats.metal, 'metal', 1, 1, { color: 0xd2dbe4, normalScale: 0.7, roughness: 1.0, metalness: 0.75 });
+  applyPBR(mats.metalBlack, { nor: 'metal', rough: 'metal' }, 1, 1, { normalScale: 0.5, roughness: 1.0 });
+  applyPBR(mats.metalWhite, { nor: 'metal', rough: 'metal' }, 1, 1, { normalScale: 0.4, roughness: 1.0 });
+  applyPBR(mats.metalPainted, { nor: 'metal', rough: 'metal' }, 1, 1, { normalScale: 0.5, roughness: 1.0 });
+  applyPBR(mats.corrugated, 'corrugated', 1, 1, { color: 0xffffff, normalScale: 0.9, roughness: 1.0, metalness: 0.55 });
+  applyPBR(mats.wood, 'wood', 1, 1, { color: 0xffffff, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.woodDark, 'wood', 1, 1, { color: 0xc09a72, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.fabric, 'fabric', 1, 1, { color: 0xffffff, normalScale: 0.7, roughness: 1.0 });
+  applyPBR(mats.fabricDark, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 1, 1, { color: 0x46566e, normalScale: 0.7, roughness: 1.0 });
+  applyPBR(mats.fabricTan, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 1, 1, { color: 0xd8b88a, normalScale: 0.7, roughness: 1.0 });
+  applyPBR(mats.fabricTanDark, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 1, 1, { color: 0x9a8468, normalScale: 0.7, roughness: 1.0 });
+  applyPBR(mats.carpet, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 1, 1, { color: 0x9fb8e8, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.blueTarp, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 1, 1, { color: 0x3f86d0, normalScale: 0.8, roughness: 1.0 });
+  applyPBR(mats.rubber, 'rubber', 1, 1, { color: 0xffffff, normalScale: 0.8, roughness: 1.0 });
   // Special glow variants
   mats.signGlow = (key) => new THREE.MeshBasicMaterial({ map: signs[key], toneMapped: false });
   mats.graffiti = (key, opacity = 0.86) => new THREE.MeshBasicMaterial({ map: graff[key], transparent: true, opacity, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: true, color: 0xdddddd });

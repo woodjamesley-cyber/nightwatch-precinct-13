@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { raycastEntity } from './combat.js';
 import { ASSAULT_VEHICLE_SPAWNS } from './world/citydata.js';
+import { applyPBR } from './pbr.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -105,6 +106,25 @@ export class VehicleManager {
       exhaust: std(surfOpt({ color: 0x5a636d, roughness: 0.55, metalness: 0.7 })),
       light: basic(0xfff4c8), tail: basic(0xff3b2f), amber: basic(0xffb52e), cyanLight: basic(0x7fe9ff),
     };
+    // CC0 Poly Haven PBR maps: real rubber, diamond-plate metal, leather/fabric canvas and painted-metal relief.
+    const M = this.baseMats;
+    const metalSpec = { diff: 'metal_gray', nor: 'metal', rough: 'metal' };
+    const rubberSpec = { diff: 'rubber', nor: 'rubber', rough: 'rubber' };
+    applyPBR(M.tire, rubberSpec, 2, 2, { color: 0x1a1c20, normalScale: 0.9, roughness: 1.0 });
+    applyPBR(M.tireTread, { nor: 'rubber', rough: 'rubber' }, 3, 3, { normalScale: 0.8, roughness: 1.0 });
+    applyPBR(M.rim, metalSpec, 2, 2, { color: 0xe2ebf3, normalScale: 0.4, roughness: 0.85, metalness: 0.86 });
+    applyPBR(M.rimDark, metalSpec, 2, 2, { color: 0x566472, normalScale: 0.45, roughness: 0.85, metalness: 0.7 });
+    applyPBR(M.hub, metalSpec, 2, 2, { color: 0x566472, normalScale: 0.45, roughness: 0.85, metalness: 0.72 });
+    applyPBR(M.dark, metalSpec, 2, 2, { color: 0x222a34, normalScale: 0.5, roughness: 0.9, metalness: 0.45 });
+    applyPBR(M.rubber, rubberSpec, 2, 2, { color: 0x2a3038, normalScale: 0.7, roughness: 1.0 });
+    applyPBR(M.steel, metalSpec, 2, 2, { color: 0xa9b6c3, normalScale: 0.5, roughness: 0.85, metalness: 0.72 });
+    applyPBR(M.chrome, { nor: 'metal', rough: 'metal' }, 2, 2, { normalScale: 0.25, roughness: 0.7, metalness: 0.92 });
+    applyPBR(M.gun, metalSpec, 2.4, 2.4, { color: 0x333b45, normalScale: 0.4, roughness: 0.82, metalness: 0.8 });
+    applyPBR(M.gunDark, metalSpec, 2.4, 2.4, { color: 0x1c2229, normalScale: 0.4, roughness: 0.85, metalness: 0.75 });
+    applyPBR(M.exhaust, metalSpec, 2, 2, { color: 0x646d77, normalScale: 0.5, roughness: 0.85, metalness: 0.7 });
+    for (const k of ['olive', 'oliveDark', 'tan', 'tanDark', 'apcGreen', 'tankTan']) applyPBR(M[k], { nor: 'rust', rough: 'rust' }, 2.2, 2.2, { normalScale: 0.5, roughness: 0.95 });
+    applyPBR(M.canvas, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 3, 3, { color: 0xa8b184, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(M.crate, { nor: 'wood', rough: 'wood' }, 2.5, 2.5, { normalScale: 0.7, roughness: 0.95 });
     const glow = (color, opacity) => new THREE.SpriteMaterial({ map: U.glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
     this.glowWarm = glow(0xffe0ac, 0.42); this.glowRed = glow(0xff3a22, 0.3); this.glowAmber = glow(0xffb02e, 0.36); this.glowCyan = glow(0x5fe4ff, 0.32);
     // Crisp unit markings painted on the vehicles (skipped in headless/Node environments).

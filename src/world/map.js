@@ -173,7 +173,6 @@ export class GameMap {
     lift('metalBlack', 0x4a5562);
     lift('fabricDark', 0x46566e);
     lift('plasticDark', 0x4a586c);
-    lift('rubber', 0x3a4048);
     lift('glassDark', 0x3f7fa8);
     lift('woodDark', 0xc09a72);
     lift('concreteDark', 0xcfd5da);
@@ -784,7 +783,7 @@ export class GameMap {
   // upper-storey walls are ignored while you are on the ground below them.
   resolveCircle(pos, radius, feetY = 0) {
     const fy = feetY || 0;
-    for (let iter = 0; iter < 2; iter++) {
+    for (let iter = 0; iter < 4; iter++) {
       this.eachColliderNear(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => {
         if (!c.active || !c.solid) return;
         if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') return;
@@ -828,8 +827,8 @@ export class GameMap {
   floorHeightAt(x, z, feetY = 0, stepUp = 0.55) {
     let best = 0;
     const limit = feetY + stepUp;
-    this.eachColliderNear(x - 2.2, x + 2.2, z - 2.2, z + 2.2, (c) => {
-      if (!c.active || !c.walkable) return;
+    this.eachColliderNear(x - 0.4, x + 0.4, z - 0.4, z + 0.4, (c) => {
+      if (!c.active) return;
       let top = -Infinity;
       if (c.ramp) {
         const r = c.ramp;
@@ -838,10 +837,14 @@ export class GameMap {
         const t = lx * r.dz - lz * r.dx;
         if (Math.abs(t) <= r.halfW && Math.abs(s) <= r.len / 2 + 0.12) {
           const k = Math.max(0, Math.min(1, (s + r.len / 2) / r.len));
-          top = r.y + k * 3.0;
+          top = r.y + k * (r.height || 3.0);
         }
-      } else {
+      } else if (c.walkable) {
         if (x < c.minX - 0.22 || x > c.maxX + 0.22 || z < c.minZ - 0.22 || z > c.maxZ + 0.22) return;
+        top = c.maxY;
+      } else if (c.solid && c.pieceType !== 'roof' && c.tag !== 'stairBlock') {
+        // Solid props, vehicles and wall tops can be mantled onto and stood on.
+        if (x < c.minX - 0.08 || x > c.maxX + 0.08 || z < c.minZ - 0.08 || z > c.maxZ + 0.08) return;
         top = c.maxY;
       }
       if (top <= limit && top > best) best = top;
@@ -852,7 +855,7 @@ export class GameMap {
   boxBlocked(minX, maxX, minZ, maxZ, minY, maxY) {
     const hit = this.eachColliderNear(minX, maxX, minZ, maxZ, (c) => {
       if (!c.active || !c.solid) return;
-      if (c.tag === 'ramp' || c.pieceType === 'floor') return;
+      if (c.tag === 'ramp' || c.tag === 'stairBlock' || c.pieceType === 'floor') return;
       if (c.maxX <= minX + 0.02 || c.minX >= maxX - 0.02 || c.maxZ <= minZ + 0.02 || c.minZ >= maxZ - 0.02) return;
       if (c.maxY <= minY + 0.05 || c.minY >= maxY - 0.05) return;
       return true;

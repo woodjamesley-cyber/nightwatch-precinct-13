@@ -1,11 +1,12 @@
 // Fortnite-style building, editing and harvesting for Calder City.
-// Grid: 4 m cells, 3 m storeys. Walls sit on cell edges; floors, stairs and roofs fill cells.
+// Fortnite scale: 5.12 m cells, 3.84 m storeys, 0.24 m walls, 1.92 m roofs.
+// Walls sit on cell edges; floors, stairs and roofs fill cells.
 // Materials: wood / brick / metal. Pieces are walkable, collidable and destructible.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-export const BUILD_CELL = 4;
-export const BUILD_STORY = 3;
+export const BUILD_CELL = 5.12;
+export const BUILD_STORY = 3.84;
 export const BUILD_COST = 10;
 export const BUILD_MAX_STORY = 4;
 export const BUILD_MATERIALS = [
@@ -18,6 +19,18 @@ const PIECE_NAMES = { wall: 'WALL', floor: 'FLOOR', stairs: 'STAIRS', roof: 'ROO
 const PIECE_ACTIONS = [['buildWall', 'wall'], ['buildFloor', 'floor'], ['buildStairs', 'stairs'], ['buildRoof', 'roof']];
 export const WALL_COLS = 3;
 export const WALL_ROWS = 3;
+// Shared Fortnite-scale dimensions (metres).
+const WALL_T = 0.24;
+const WALL_HALF_T = WALL_T / 2;
+const WALL_HALF_W = BUILD_CELL / 2;
+const WALL_TILE_W = BUILD_CELL / WALL_COLS;
+const WALL_TILE_H = BUILD_STORY / WALL_ROWS;
+const FLOOR_T = 0.32;
+const FLOOR_HALF_T = FLOOR_T / 2;
+const STAIR_RUN = 4.9;
+const STAIR_HALF_RUN = STAIR_RUN / 2;
+const ROOF_H = BUILD_STORY / 2;
+const ROOF_COLLIDER_H = ROOF_H + 0.1;
 export const WALL_FULL_MASK = (1 << (WALL_COLS * WALL_ROWS)) - 1;
 export const WALL_WINDOW_MASK = WALL_FULL_MASK & ~(1 << 4);
 export const WALL_DOOR_MASK = WALL_FULL_MASK & ~(1 << 1) & ~(1 << 4);
@@ -100,8 +113,8 @@ export class BuildSystem {
     const g = new THREE.Group(); g.name = 'build-edit-overlay'; g.visible = false;
     this.game.scene.add(g);
     const pts = [];
-    for (let c = 0; c <= WALL_COLS; c++) { const x = -1.95 + c * 1.3; pts.push(x, 0, 0, x, 3, 0); }
-    for (let r = 0; r <= WALL_ROWS; r++) { const y = r * 1.0; pts.push(-1.95, y, 0, 1.95, y, 0); }
+    for (let c = 0; c <= WALL_COLS; c++) { const x = -WALL_HALF_W + c * WALL_TILE_W; pts.push(x, 0, 0, x, BUILD_STORY, 0); }
+    for (let r = 0; r <= WALL_ROWS; r++) { const y = r * WALL_TILE_H; pts.push(-WALL_HALF_W, y, 0, WALL_HALF_W, y, 0); }
     const gridGeo = new THREE.BufferGeometry();
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
     const gridMat = new THREE.LineBasicMaterial({ color: 0x53e6ff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
@@ -110,13 +123,13 @@ export class BuildSystem {
     for (let i = 0; i < WALL_COLS * WALL_ROWS; i++) {
       const row = Math.floor(i / WALL_COLS), col = i % WALL_COLS;
       const mat = new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.46, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), mat);
-      m.position.set((col - 1) * 1.3, row * 1.0 + 0.5, 0.004);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(WALL_TILE_W - 0.06, WALL_TILE_H - 0.06), mat);
+      m.position.set((col - 1) * WALL_TILE_W, row * WALL_TILE_H + WALL_TILE_H / 2, 0.004);
       m.visible = false; m.renderOrder = 29; g.add(m);
       this.editTiles.push(m);
     }
     const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7ff2ff, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
-    const hover = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), hoverMat);
+    const hover = new THREE.Mesh(new THREE.PlaneGeometry(WALL_TILE_W - 0.06, WALL_TILE_H - 0.06), hoverMat);
     hover.visible = false; hover.renderOrder = 31; g.add(hover);
     this.editHoverMesh = hover; this.editHoverMat = hoverMat;
     this.editGroup = g;
@@ -182,58 +195,60 @@ export class BuildSystem {
     if (geo) return geo;
     let parts = [];
     if (type === 'wall') {
-      const T = 0.15, S = 2.2;
+      const S = 2.56;
       if (customWall) {
         for (let r = 0; r < WALL_ROWS; r++) for (let c = 0; c < WALL_COLS; c++) {
-          if (mask & (1 << (r * WALL_COLS + c))) parts.push(tileBoxGeo(1.3, 1.0, T, S, (c - 1) * 1.3, r * 1.0 + 0.5, 0));
+          if (mask & (1 << (r * WALL_COLS + c))) parts.push(tileBoxGeo(WALL_TILE_W, WALL_TILE_H, WALL_T, S, (c - 1) * WALL_TILE_W, r * WALL_TILE_H + WALL_TILE_H / 2, 0));
         }
         geo = mergeAll(parts) || new THREE.BoxGeometry(0.02, 0.02, 0.02);
         if (axis === 'z') { geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
         this.geoCache.set(key, geo);
         return geo;
       }
-      parts.push(tileBoxGeo(3.88, 2.92, T, S, 0, 1.5, 0));
-      parts.push(tileBoxGeo(3.94, 0.1, 0.22, S, 0, 0.05, 0));
-      parts.push(tileBoxGeo(3.94, 0.12, 0.22, S, 0, 2.94, 0));
-      for (const x of [-1.9, 0, 1.9]) parts.push(tileBoxGeo(0.1, 2.88, 0.22, S, x, 1.5, 0));
+      // 5.12 x 3.84 m Fortnite wall: 0.24 m panel with chunky beams and studs.
+      parts.push(tileBoxGeo(BUILD_CELL - 0.24, BUILD_STORY - 0.16, WALL_T, S, 0, BUILD_STORY / 2, 0));
+      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.34, S, 0, 0.07, 0));
+      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.34, S, 0, BUILD_STORY - 0.07, 0));
+      for (const x of [-2.5, 0, 2.5]) parts.push(tileBoxGeo(0.14, BUILD_STORY - 0.28, 0.34, S, x, BUILD_STORY / 2, 0));
+      parts.push(tileBoxGeo(BUILD_CELL - 0.24, 0.1, 0.3, S, 0, BUILD_STORY / 2, 0));
       geo = mergeAll(parts);
       if (axis === 'z') { geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
     } else if (type === 'floor') {
-      const S = 2.2;
-      parts.push(tileBoxGeo(3.9, 0.14, 3.9, S, 0, 0.05, 0));
-      parts.push(tileBoxGeo(0.16, 0.16, 3.9, S, -1.2, -0.055, 0));
-      parts.push(tileBoxGeo(0.16, 0.16, 3.9, S, 1.2, -0.055, 0));
-      parts.push(tileBoxGeo(3.9, 0.16, 0.16, S, 0, -0.055, -1.2));
-      parts.push(tileBoxGeo(3.9, 0.16, 0.16, S, 0, -0.055, 1.2));
+      const S = 2.56;
+      parts.push(tileBoxGeo(BUILD_CELL, FLOOR_T, BUILD_CELL, S, 0, 0, 0));
+      for (const o of [-1.7, 1.7]) {
+        parts.push(tileBoxGeo(0.18, 0.16, BUILD_CELL - 0.12, S, o, -0.2, 0));
+        parts.push(tileBoxGeo(BUILD_CELL - 0.12, 0.16, 0.18, S, 0, -0.2, o));
+      }
       geo = mergeAll(parts);
     } else if (type === 'stairs') {
-      const S = 2.0;
-      const steps = 7, run = 3.8 / steps, rise = 3.0 / steps;
+      const S = 2.56;
+      const steps = 8, run = STAIR_RUN / steps, rise = BUILD_STORY / steps;
       for (let i = 0; i < steps; i++) {
         const top = (i + 1) * rise;
-        parts.push(tileBoxGeo(3.5, top, run + 0.03, S, 0, top / 2, -1.9 + (i + 0.5) * run));
+        parts.push(tileBoxGeo(BUILD_CELL - 0.22, top, run + 0.03, S, 0, top / 2, -STAIR_HALF_RUN + (i + 0.5) * run));
       }
       // Sloped side stringers.
-      const len = Math.hypot(3.8, 3.0);
-      for (const x of [-1.77, 1.77]) {
-        const sg = tileBoxGeo(0.12, 0.24, len + 0.15, S, 0, 0, 0);
-        sg.rotateX(-Math.atan2(3.0, 3.8)); sg.translate(x, 1.56, 0);
+      const len = Math.hypot(STAIR_RUN, BUILD_STORY);
+      for (const x of [-STAIR_HALF_RUN, STAIR_HALF_RUN]) {
+        const sg = tileBoxGeo(0.16, 0.28, len + 0.15, S, 0, 0, 0);
+        sg.rotateX(-Math.atan2(BUILD_STORY, STAIR_RUN)); sg.translate(x, BUILD_STORY / 2 + 0.06, 0);
         parts.push(sg);
       }
       geo = mergeAll(parts);
     } else {
-      // Roof: four-sided pyramid on a square fascia.
-      const cone = new THREE.ConeGeometry(2.9, 1.28, 4, 1);
+      // Roof: 5.12 x 5.12 m four-sided pyramid, 1.92 m tall, on a square fascia.
+      const cone = new THREE.ConeGeometry(WALL_HALF_W * Math.SQRT2, ROOF_H, 4, 1);
       cone.rotateY(Math.PI / 4);
       const uv = cone.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.0, uv.getY(i) * 2.4);
-      cone.translate(0, 0.72, 0);
-      const rim = tileBoxGeo(3.96, 0.16, 3.96, 2.0, 0, 0.08, 0);
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2.6, uv.getY(i) * 3.6);
+      cone.translate(0, ROOF_H / 2 + 0.1, 0);
+      const rim = tileBoxGeo(BUILD_CELL, 0.2, BUILD_CELL, 2.56, 0, 0.1, 0);
       let merged = null;
       try { merged = mergeGeometries([cone, rim], false); } catch { merged = null; }
       cone.dispose(); rim.dispose();
       if (merged) { merged.computeBoundingSphere(); merged.computeBoundingBox(); }
-      geo = merged || new THREE.BoxGeometry(3.8, 1.2, 3.8);
+      geo = merged || new THREE.BoxGeometry(BUILD_CELL, ROOF_H, BUILD_CELL);
     }
     this.geoCache.set(key, geo);
     return geo;
@@ -250,6 +265,15 @@ export class BuildSystem {
         mat.emissive = new THREE.Color(glow[i]);
         mat.emissiveIntensity = 0.6;
         if (base.map) mat.emissiveMap = base.map;
+        // Keep the build material in sync when the CC0 PBR maps finish loading after the first piece is placed.
+        mat.onBeforeRender = () => {
+          let dirty = false;
+          for (const k of ['map', 'normalMap', 'roughnessMap']) {
+            if (base[k] && mat[k] !== base[k]) { mat[k] = base[k]; dirty = true; }
+          }
+          if (base.normalScale && mat.normalScale && mat.normalScale.x !== base.normalScale.x) { mat.normalScale.copy(base.normalScale); dirty = true; }
+          if (dirty) { mat.emissiveMap = base.map || null; mat.needsUpdate = true; }
+        };
         return mat;
       });
     }
@@ -308,36 +332,67 @@ export class BuildSystem {
   _computeSpec() {
     const p = this.game.player, map = this.map;
     p.eyePos(_cam); p.forwardVec(_fwd);
-    const hit = map.raycast(_cam, _fwd, 9.5);
-    let tx, tz;
-    if (hit.hit) { tx = _cam.x + _fwd.x * hit.dist; tz = _cam.z + _fwd.z * hit.dist; }
-    else { tx = _cam.x + _fwd.x * 6; tz = _cam.z + _fwd.z * 6; }
-    let dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    const hit = map.raycast(_cam, _fwd, 16);
     const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
-    if (d < 0.85) { dx = fx * 1.5; dz = fz * 1.5; d = 1.5; tx = p.x + dx; tz = p.z + dz; }
-    if (d > 7.0) { tx = p.x + dx / d * 7.0; tz = p.z + dz / d * 7.0; dx = tx - p.x; dz = tz - p.z; d = 7.0; }
+    let tx, tz, ty;
+    if (hit.hit) {
+      tx = _cam.x + _fwd.x * hit.dist; tz = _cam.z + _fwd.z * hit.dist; ty = _cam.y + _fwd.y * hit.dist;
+    } else {
+      const d0 = 7.5;
+      tx = _cam.x + _fwd.x * d0; tz = _cam.z + _fwd.z * d0; ty = _cam.y + _fwd.y * d0;
+    }
+    // Keep the build target in front of the officer, never behind the camera shoulder.
+    let dx = tx - p.x, dz = tz - p.z, d = Math.hypot(dx, dz);
+    const ahead = dx * fx + dz * fz;
+    if (ahead < 0.4) {
+      const fwdDist = clamp(ahead + 4.8, 2.6, 6.2);
+      tx = p.x + fx * fwdDist; tz = p.z + fz * fwdDist; d = fwdDist;
+      dx = tx - p.x; dz = tz - p.z;
+      ty = p.y + 0.95 + Math.max(-0.2, _fwd.y) * fwdDist;
+    } else if (d < 1.6) {
+      const k = 1.6 / Math.max(0.001, d);
+      tx = p.x + dx * k; tz = p.z + dz * k; d = 1.6; dx = tx - p.x; dz = tz - p.z;
+    }
+    const maxReach = 8.2;
+    if (d > maxReach) { tx = p.x + dx / d * maxReach; tz = p.z + dz / d * maxReach; dx = tx - p.x; dz = tz - p.z; d = maxReach; }
     const ux = dx / (d || 1), uz = dz / (d || 1);
-    const story = clamp(Math.floor((p.y + 0.95) / BUILD_STORY), 0, BUILD_MAX_STORY);
+    const inReach = (x, z, extra) => Math.hypot(x - p.x, z - p.z) <= maxReach + extra;
+    // Aim-based storey selection: look up to build an upper floor or wall, look down to build at your feet.
+    const pStory = clamp(Math.floor((p.y + 0.25) / BUILD_STORY), 0, BUILD_MAX_STORY);
+    // You can build on your own storey or one storey above it, never two storeys up from the ground.
+    const story = clamp(Math.floor(ty / BUILD_STORY), pStory, Math.min(BUILD_MAX_STORY, pStory + 1));
     const y = story * BUILD_STORY;
-    const targets = [{ x: tx, z: tz }, { x: tx + ux * 4.0, z: tz + uz * 4.0 }, { x: tx - ux * 2.0, z: tz - uz * 2.0 }];
+    const targets = [
+      { x: tx, z: tz },
+      { x: tx + ux * BUILD_CELL, z: tz + uz * BUILD_CELL },
+      { x: tx - ux * BUILD_CELL * 0.5, z: tz - uz * BUILD_CELL * 0.5 },
+      { x: p.x + fx * 3.2, z: p.z + fz * 3.2 },
+    ];
     const type = this.pieceType;
     const mk = () => ({ type, state: 'full', story, y, rot: 0, rotY: 0 });
     if (type === 'wall') {
       let first = null;
       for (const T of targets) {
         const gx = Math.round(T.x / BUILD_CELL), gz = Math.round(T.z / BUILD_CELL);
+        const cellX = this._cellOf(T.x), cellZ = this._cellOf(T.z);
         const cands = [
-          { axis: 'x', off: Math.abs(T.z - gz * BUILD_CELL), cellX: this._cellOf(T.x), line: gz, cx: this._cellCenter(this._cellOf(T.x)), cz: gz * BUILD_CELL, key: `wx:${this._cellOf(T.x)}:${gz}:${story}` },
-          { axis: 'z', off: Math.abs(T.x - gx * BUILD_CELL), cellZ: this._cellOf(T.z), line: gx, cx: gx * BUILD_CELL, cz: this._cellCenter(this._cellOf(T.z)), key: `wz:${gx}:${this._cellOf(T.z)}:${story}` },
-        ].sort((a, b) => a.off - b.off || b.off - a.off);
+          { axis: 'x', off: Math.abs(T.z - gz * BUILD_CELL), cellX, cellZ, line: gz, cx: this._cellCenter(cellX), cz: gz * BUILD_CELL, key: `wx:${cellX}:${gz}:${story}` },
+          { axis: 'z', off: Math.abs(T.x - gx * BUILD_CELL), cellX, cellZ, line: gx, cx: gx * BUILD_CELL, cz: this._cellCenter(cellZ), key: `wz:${gx}:${cellZ}:${story}` },
+        ].sort((a, b) => a.off - b.off);
         for (const c of cands) {
           const s = { ...mk(), ...c, x: c.cx, z: c.cz };
+          if (!inReach(s.cx, s.cz, 2.7)) continue;
           if (!first) first = s;
           if (!this.pieces.has(s.key)) {
             const v = this._validateSpec(s, true);
             if (v.valid) return s;
           }
         }
+      }
+      if (!first) {
+        const fx2 = p.x + fx * 3.2, fz2 = p.z + fz * 3.2;
+        const gz = Math.round(fz2 / BUILD_CELL), cellX = this._cellOf(fx2), cellZ = this._cellOf(fz2);
+        first = { ...mk(), axis: 'x', cellX, cellZ, line: gz, cx: this._cellCenter(cellX), cz: gz * BUILD_CELL, x: this._cellCenter(cellX), z: gz * BUILD_CELL, key: `wx:${cellX}:${gz}:${story}` };
       }
       return first;
     }
@@ -349,6 +404,7 @@ export class BuildSystem {
       if (type === 'floor') s = { ...mk(), cellX, cellZ, cx, cz, x: cx, z: cz, key: `f:${cellX}:${cellZ}:${story}` };
       else if (type === 'stairs') s = { ...mk(), cellX, cellZ, cx, cz, x: cx, z: cz, key: `s:${cellX}:${cellZ}:${story}`, rot: this.rotation & 3, rotY: (this.rotation & 3) * Math.PI / 2 };
       else s = { ...mk(), cellX, cellZ, cx, cz, x: cx, z: cz, key: `r:${cellX}:${cellZ}:${story}`, y: (story + 1) * BUILD_STORY };
+      if (!inReach(cx, cz, 3.2)) continue;
       if (!first) first = s;
       if (!this.pieces.has(s.key)) {
         const v = this._validateSpec(s, true);
@@ -369,13 +425,13 @@ export class BuildSystem {
   }
 
   _collidersForWallMask(s, mask) {
-    const y = s.y, T = 0.1, x = s.cx, z = s.cz;
+    const y = s.y, T = WALL_HALF_T, x = s.cx, z = s.cz;
     const base = { active: true, solid: true, blocksNav: true, tag: 'build', pieceType: 'wall' };
     const rect = (a0, a1, y0, y1) => {
       if (s.axis === 'x') return { ...base, minX: x + a0, maxX: x + a1, minZ: z - T, maxZ: z + T, minY: y + y0, maxY: y + y1 };
       return { ...base, minX: x - T, maxX: x + T, minZ: z + a0, maxZ: z + a1, minY: y + y0, maxY: y + y1 };
     };
-    if (mask === WALL_FULL_MASK) return [rect(-1.95, 1.95, 0, 3.0)];
+    if (mask === WALL_FULL_MASK) return [rect(-WALL_HALF_W, WALL_HALF_W, 0, BUILD_STORY)];
     const out = [];
     for (let r = 0; r < WALL_ROWS; r++) {
       let c = 0;
@@ -383,7 +439,7 @@ export class BuildSystem {
         if (!(mask & (1 << (r * WALL_COLS + c)))) { c++; continue; }
         let c1 = c;
         while (c1 + 1 < WALL_COLS && (mask & (1 << (r * WALL_COLS + c1 + 1)))) c1++;
-        out.push(rect(c * 1.3 - 1.95, (c1 + 1) * 1.3 - 1.95, r * 1.0, (r + 1) * 1.0));
+        out.push(rect(c * WALL_TILE_W - WALL_HALF_W, (c1 + 1) * WALL_TILE_W - WALL_HALF_W, r * WALL_TILE_H, (r + 1) * WALL_TILE_H));
         c = c1 + 1;
       }
     }
@@ -391,20 +447,26 @@ export class BuildSystem {
   }
 
   _collidersForSpec(s) {
-    const y = s.y, T = 0.1;
+    const y = s.y;
     const base = { active: true, solid: true, blocksNav: true, tag: 'build' };
     if (s.type === 'wall') {
       const mask = s.mask !== undefined && s.mask !== null ? s.mask : wallMaskForState(s.state || 'full');
       return this._collidersForWallMask(s, mask);
     }
     if (s.type === 'floor') {
-      return [{ ...base, blocksNav: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y - 0.02, maxY: y + 0.12, pieceType: 'floor', walkable: true }];
+      return [{ ...base, blocksNav: false, minX: s.cx - WALL_HALF_W, maxX: s.cx + WALL_HALF_W, minZ: s.cz - WALL_HALF_W, maxZ: s.cz + WALL_HALF_W, minY: y - FLOOR_HALF_T, maxY: y + FLOOR_HALF_T, pieceType: 'floor', walkable: true }];
     }
     if (s.type === 'stairs') {
       const dx = Math.sin(s.rotY), dz = Math.cos(s.rotY);
-      return [{ ...base, solid: false, blocksNav: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y, maxY: y + 3.0, tag: 'ramp', pieceType: 'stairs', walkable: true, ramp: { cx: s.cx, cz: s.cz, dx, dz, halfW: 1.75, len: 3.8, y } }];
+      const ramp = { ...base, solid: false, blocksNav: false, minX: s.cx - WALL_HALF_W, maxX: s.cx + WALL_HALF_W, minZ: s.cz - WALL_HALF_W, maxZ: s.cz + WALL_HALF_W, minY: y, maxY: y + BUILD_STORY, tag: 'ramp', pieceType: 'stairs', walkable: true, ramp: { cx: s.cx, cz: s.cz, dx, dz, halfW: STAIR_HALF_RUN, len: STAIR_RUN, height: BUILD_STORY, y } };
+      // Solid back face at the high end so nobody walks through the tall end of the stairs.
+      const hx = s.cx + dx * STAIR_HALF_RUN, hz = s.cz + dz * STAIR_HALF_RUN;
+      const back = Math.abs(dx) > Math.abs(dz)
+        ? { ...base, minX: hx - 0.06, maxX: hx + 0.06, minZ: s.cz - WALL_HALF_W, maxZ: s.cz + WALL_HALF_W, minY: y, maxY: y + BUILD_STORY, tag: 'stairBlock', pieceType: 'stairs' }
+        : { ...base, minX: s.cx - WALL_HALF_W, maxX: s.cx + WALL_HALF_W, minZ: hz - 0.06, maxZ: hz + 0.06, minY: y, maxY: y + BUILD_STORY, tag: 'stairBlock', pieceType: 'stairs' };
+      return [ramp, back];
     }
-    return [{ ...base, minX: s.cx - 1.9, maxX: s.cx + 1.9, minZ: s.cz - 1.9, maxZ: s.cz + 1.9, minY: s.y, maxY: s.y + 1.3, pieceType: 'roof' }];
+    return [{ ...base, minX: s.cx - WALL_HALF_W, maxX: s.cx + WALL_HALF_W, minZ: s.cz - WALL_HALF_W, maxZ: s.cz + WALL_HALF_W, minY: s.y, maxY: s.y + ROOF_COLLIDER_H, pieceType: 'roof' }];
   }
 
   _validateSpec(s, ignoreMats = false) {
@@ -426,15 +488,49 @@ export class BuildSystem {
       }
     }
     for (const c of cols) {
-      if (c.tag === 'ramp' || c.pieceType === 'floor' || c.pieceType === 'roof') continue;
+      if (c.tag === 'ramp' || c.tag === 'stairBlock' || c.pieceType === 'floor' || c.pieceType === 'roof') continue;
       if (this.map.boxBlocked(c.minX, c.maxX, c.minZ, c.maxZ, c.minY, c.maxY)) return { valid: false, reason: 'BLOCKED' };
     }
-    if (s.type === 'wall') {
-      const p = this.game.player;
-      if (p.y + 1.3 > s.y && p.y < s.y + 3.0) {
+    // A roof also cannot be placed through walls on the storey above it.
+    if (s.type === 'roof') {
+      for (const c of cols) {
+        if (this.map.boxBlocked(c.minX, c.maxX, c.minZ, c.maxZ, c.minY, c.maxY)) return { valid: false, reason: 'BLOCKED' };
+      }
+    }
+    const p = this.game.player;
+    const pFeet = p.y, pHead = p.y + 1.8;
+    if (s.type === 'wall' || s.type === 'roof') {
+      const top = s.y + (s.type === 'roof' ? ROOF_COLLIDER_H : BUILD_STORY);
+      if (pHead > s.y && pFeet < top) {
         for (const c of cols) {
-          if (this.map.circleVsAABB(p.x, p.z, 0.42, c)) return { valid: false, reason: 'TOO CLOSE' };
+          if (this.map.circleVsAABB(p.x, p.z, 0.52, c)) return { valid: false, reason: 'TOO CLOSE' };
         }
+      }
+    }
+    if (s.type === 'stairs') {
+      const r = cols[0].ramp;
+      const alongX = Math.abs(r.dx) > Math.abs(r.dz);
+      // Entry zone at the low end: a wall or prop across the foot of the stairs blocks entry.
+      const lowX = r.cx - r.dx * (r.len / 2), lowZ = r.cz - r.dz * (r.len / 2);
+      // Outward from the low end is opposite the ramp direction.
+      const outX = -Math.sign(r.dx), outZ = -Math.sign(r.dz);
+      const entryDepth = 0.7, entryHalf = 0.75;
+      const ex0 = alongX ? Math.min(lowX, lowX + outX * entryDepth) : lowX - entryHalf;
+      const ex1 = alongX ? Math.max(lowX, lowX + outX * entryDepth) : lowX + entryHalf;
+      const ez0 = alongX ? lowZ - entryHalf : Math.min(lowZ, lowZ + outZ * entryDepth);
+      const ez1 = alongX ? lowZ + entryHalf : Math.max(lowZ, lowZ + outZ * entryDepth);
+      if (this.map.boxBlocked(ex0, ex1, ez0, ez1, s.y + 0.05, s.y + 2.0)) return { valid: false, reason: 'BLOCKED' };
+      // Ramp body: props or walls inside the stair footprint block it; side walls on the cell edge are allowed.
+      const halfAlong = r.len / 2 - 0.15, halfAcross = 2.0;
+      const bx0 = r.cx - (alongX ? halfAlong : halfAcross), bx1 = r.cx + (alongX ? halfAlong : halfAcross);
+      const bz0 = r.cz - (alongX ? halfAcross : halfAlong), bz1 = r.cz + (alongX ? halfAcross : halfAlong);
+      if (this.map.boxBlocked(bx0, bx1, bz0, bz1, s.y + 0.05, s.y + BUILD_STORY - 0.05)) return { valid: false, reason: 'BLOCKED' };
+      // Reject a ramp that would rise too high right where the officer stands; low ramps lift the officer safely.
+      const lx = p.x - r.cx, lz = p.z - r.cz;
+      const along = lx * r.dx + lz * r.dz, across = lx * r.dz - lz * r.dx;
+      if (Math.abs(across) <= r.halfW + 0.3 && Math.abs(along) <= r.len / 2 + 0.3) {
+        const k = clamp((along + r.len / 2) / r.len, 0, 1);
+        if (r.y + k * r.height > pFeet + 1.15) return { valid: false, reason: 'TOO CLOSE' };
       }
     }
     return { valid: true, reason: '' };
@@ -500,12 +596,32 @@ export class BuildSystem {
     this.map.markCollidersDirty?.();
     this._navUpdate(piece.colliders);
     this.counts[matDef.id] -= BUILD_COST;
+    // Safety net: never leave the officer trapped inside a freshly placed piece.
+    const p = this.game.player;
+    if (p && !p.dead) {
+      if (piece.type === 'stairs') {
+        const r = piece.colliders[0]?.ramp;
+        if (r) {
+          const lx = p.x - r.cx, lz = p.z - r.cz;
+          const along = lx * r.dx + lz * r.dz, across = lx * r.dz - lz * r.dx;
+          if (Math.abs(across) <= r.halfW && Math.abs(along) <= r.len / 2) {
+            const k = clamp((along + r.len / 2) / r.len, 0, 1);
+            const top = r.y + k * r.height;
+            if (top > p.y && top - p.y <= 1.15) { p.y = top; p.vy = 0; p.grounded = true; }
+          }
+        }
+      } else if (piece.type === 'wall' || piece.type === 'roof') {
+        const pos = { x: p.x, z: p.z };
+        this.map.resolveCircle(pos, 0.34, p.y);
+        p.x = pos.x; p.z = pos.z;
+      }
+    }
     this.game.audio?.playMeleeSwing?.({ volume: 0.22 });
     return true;
   }
 
   // ---------------------------------------------------------------- editing + damage
-  _aimHit(maxDist = 9) {
+  _aimHit(maxDist = 13) {
     const p = this.game.player;
     p.eyePos(_cam); p.forwardVec(_fwd);
     const hit = this.map.raycast(_cam, _fwd, maxDist);
@@ -530,6 +646,13 @@ export class BuildSystem {
     piece.collider = piece.colliders[0] || null;
     this.map.markCollidersDirty?.();
     this._navUpdate(oldCols.concat(piece.colliders));
+    // If an edit closes a tile on top of the officer, push them clear instead of trapping them.
+    const pl = this.game.player;
+    if (pl && !pl.dead) {
+      const pos = { x: pl.x, z: pl.z };
+      this.map.resolveCircle(pos, 0.34, pl.y);
+      pl.x = pos.x; pl.z = pos.z;
+    }
   }
 
   _setWallState(piece, state) {
@@ -537,7 +660,7 @@ export class BuildSystem {
     this._applyWallMask(piece, wallMaskForState(state));
   }
 
-  _findAimedWall(maxDist = 9.5) {
+  _findAimedWall(maxDist = 13) {
     const p = this.game.player;
     p.eyePos(_cam); p.forwardVec(_fwd);
     const hit = this.map.raycast(_cam, _fwd, maxDist);
@@ -556,14 +679,14 @@ export class BuildSystem {
       const t = ((alongX ? cand.cz : cand.cx) - (alongX ? _cam.z : _cam.x)) / denom;
       if (t < 0.3 || t > maxDist || t >= bestT) continue;
       const hx = _cam.x + _fwd.x * t, hy = _cam.y + _fwd.y * t, hz = _cam.z + _fwd.z * t;
-      if (Math.abs((alongX ? hx : hz) - (alongX ? cand.cx : cand.cz)) > 1.95) continue;
-      if (hy < cand.y - 0.05 || hy > cand.y + 3.05) continue;
+      if (Math.abs((alongX ? hx : hz) - (alongX ? cand.cx : cand.cz)) > WALL_HALF_W) continue;
+      if (hy < cand.y - 0.05 || hy > cand.y + BUILD_STORY + 0.05) continue;
       bestT = t; best = cand;
     }
     return best;
   }
 
-  canEditAimed() { return this.editCd <= 0 && !!this._findAimedWall(9.5); }
+  canEditAimed() { return this.editCd <= 0 && !!this._findAimedWall(13); }
 
   _showEditOverlay() { this._updateEditOverlay(); }
 
@@ -580,7 +703,7 @@ export class BuildSystem {
     const h = ed.hover;
     if (h >= 0 && h < WALL_COLS * WALL_ROWS) {
       const row = Math.floor(h / WALL_COLS), col = h % WALL_COLS;
-      this.editHoverMesh.position.set((col - 1) * 1.3, row * 1.0 + 0.5, 0.008);
+      this.editHoverMesh.position.set((col - 1) * WALL_TILE_W, row * WALL_TILE_H + WALL_TILE_H / 2, 0.008);
       this.editHoverMesh.visible = true;
       this.editHoverMat.color.setHex(ed.mask & (1 << h) ? 0x7fffe0 : 0xa8ff8f);
     } else {
@@ -601,9 +724,9 @@ export class BuildSystem {
         const hx = _cam.x + _fwd.x * t, hy = _cam.y + _fwd.y * t, hz = _cam.z + _fwd.z * t;
         const u = alongX ? hx - piece.cx : hz - piece.cz;
         const v = hy - piece.y;
-        if (u >= -1.95 && u <= 1.95 && v >= 0 && v <= 3.0) {
-          const col = Math.min(WALL_COLS - 1, Math.max(0, Math.floor((u + 1.95) / 1.3)));
-          const row = Math.min(WALL_ROWS - 1, Math.max(0, Math.floor(v / 1.0)));
+        if (u >= -WALL_HALF_W && u <= WALL_HALF_W && v >= 0 && v <= BUILD_STORY) {
+          const col = Math.min(WALL_COLS - 1, Math.max(0, Math.floor((u + WALL_HALF_W) / WALL_TILE_W)));
+          const row = Math.min(WALL_ROWS - 1, Math.max(0, Math.floor(v / WALL_TILE_H)));
           hover = row * WALL_COLS + col;
         }
       }
@@ -705,7 +828,7 @@ export class BuildSystem {
     this.pieces.delete(piece.key);
     this.map.markCollidersDirty?.();
     this._navUpdate(oldCols);
-    const pt = info.point || { x: piece.cx, y: piece.y + 1.3, z: piece.cz };
+    const pt = info.point || { x: piece.cx, y: piece.y + BUILD_STORY / 2, z: piece.cz };
     const col = piece.material === 0 ? 0xb08a5c : piece.material === 1 ? 0xb07a68 : 0x9aa6b2;
     this.game.effects?.dust(pt, 0, 1, 0, col, 10);
     if (piece.material === 2) this.game.effects?.sparks(pt, 0, 1, 0, 0xffc27a, 6, 3.4);
@@ -1000,7 +1123,7 @@ export class BuildSystem {
           this.cooldown = pressed ? 0.26 : 0.2;
           g.audio?.playDryFire?.();
           if (pressed) {
-            const msg = v.reason === 'NO MATERIALS' ? `NOT ENOUGH ${matDef.name}` : 'CANNOT BUILD THERE';
+            const msg = v.reason === 'NO MATERIALS' ? `NOT ENOUGH ${matDef.name}` : v.reason === 'TOO CLOSE' ? 'TOO CLOSE — STEP BACK' : 'CANNOT BUILD THERE';
             g.notify?.(msg, 'warn');
           }
         }
@@ -1029,7 +1152,7 @@ export class BuildSystem {
       if (input.wasPressed('weapon1')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo('primary'); return; }
       if (input.wasPressed('weapon2')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo('sidearm'); return; }
       if (input.wasPressed('swapWeapon')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; this._setTool(false); p.switchTo(p.current === 'primary' ? 'sidearm' : 'primary'); return; }
-      const hit = this._aimHit(3.5);
+      const hit = this._aimHit(4.6);
       let info = null;
       if (hit.hit && hit.collider) {
         const node = hit.collider.node;

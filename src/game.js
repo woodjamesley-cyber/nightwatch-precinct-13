@@ -1,5 +1,6 @@
 // NIGHTWATCH: PRECINCT 13 — core game orchestrator.
 import * as THREE from 'three';
+import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 import {
   GAME, DEFAULT_SETTINGS, defaultSettingsForDevice, defaultProfile, mergeSettings, clampSettingValue,
   QUALITY_PROFILES, WEAPONS, GEAR, PRIMARY_IDS, RANKS, CAMPAIGN, DIFFICULTY, DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS, padButtonName, padButtonShortName, TICKER_LINES,
@@ -50,6 +51,7 @@ export class Game {
     this.scene.background = new THREE.Color(0x8fd3ff);
     this.scene.fog = new THREE.FogExp2(0xbfe3ff, 0.0016);
     createSky(this.scene);
+    this._loadEnvironment();
     this.camera = new THREE.PerspectiveCamera(this.settings.video.fov, 16 / 9, 0.06, 650);
     this.camera.rotation.order = 'YXZ';
     this.textures = createWorldTextures(this.renderer);
@@ -129,27 +131,63 @@ export class Game {
     };
   }
 
+  // CC0 Poly Haven sky HDRI gives metal, glass and vehicles realistic reflections without changing the bright sky.
+  _loadEnvironment() {
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const base = (import.meta.env && import.meta.env.BASE_URL) || '/';
+      new RGBELoader().load(`${base}textures/sky_1k.hdr`, (hdr) => {
+        try {
+          const env = pmrem.fromEquirectangular(hdr).texture;
+          this.scene.environment = env;
+          this.scene.environmentIntensity = 0.32;
+          this._envMap = env;
+        } catch { /* keep procedural lighting */ }
+        hdr.dispose(); pmrem.dispose();
+      }, undefined, () => { pmrem.dispose(); });
+    } catch { /* keep procedural lighting */ }
+  }
+
   // ------------------------------------------------------------------ persistence
   loadSettings() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(GAME.storageSettings) || 'null'); } catch { raw = null; }
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) raw = null;
     let migrated = false;
     // Move old default bindings to the new Fortnite PC / Builder Pro defaults without touching custom binds.
     const rawKeys = raw?.controls?.bindings;
-    if (rawKeys && typeof rawKeys === 'object') {
+    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys)) {
       const moves = [['buildWall', 'KeyZ', 'F1'], ['buildFloor', 'KeyX', 'F2'], ['buildStairs', 'KeyC', 'F3'], ['buildRoof', 'KeyV', 'F4']];
       for (const [a, oldK, newK] of moves) if (rawKeys[a] === oldK) { rawKeys[a] = newK; migrated = true; }
+      // Q is now build mode only; move the old default lean-left bind to Z so it does not conflict.
+      if (rawKeys.leanLeft === 'KeyQ') { rawKeys.leanLeft = 'KeyZ'; migrated = true; }
+    }
+    // Version 2: pull the old far-away default camera in to the closer over-the-shoulder view once.
+    if (raw && raw.settingsVersion !== 2) {
+      if (raw.video && typeof raw.video === 'object' && !Array.isArray(raw.video)) {
+        raw.video.cameraDistance = DEFAULT_SETTINGS.video.cameraDistance;
+        raw.video.cameraShoulder = DEFAULT_SETTINGS.video.cameraShoulder;
+        raw.video.cameraHeight = DEFAULT_SETTINGS.video.cameraHeight;
+      }
+      raw.settingsVersion = 2;
+      migrated = true;
     }
     const rawPad = raw?.controls?.padBindings;
-    if (rawPad && typeof rawPad === 'object') {
+    if (rawPad && typeof rawPad === 'object' && !Array.isArray(rawPad)) {
       if (rawPad.crouch === 1) { rawPad.crouch = 11; migrated = true; }
       if (rawPad.melee === 11 && rawPad.crouch !== 5) { rawPad.melee = 5; migrated = true; }
       if (rawPad.command === 5) { rawPad.command = -1; migrated = true; }
     }
     const base = defaultSettingsForDevice();
     this.settings = mergeSettings(base, raw || {});
-    this.settings.controls.bindings = { ...DEFAULT_BINDINGS, ...(this.settings.controls.bindings || {}) };
-    this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(this.settings.controls.padBindings || {}) };
+    // Corrupted or partial saved settings must never crash boot: restore any non-object group from defaults.
+    for (const k of ['video', 'bodycam', 'controls', 'audio', 'gameplay']) {
+      if (!this.settings[k] || typeof this.settings[k] !== 'object' || Array.isArray(this.settings[k])) this.settings[k] = base[k];
+    }
+    const rb = this.settings.controls.bindings;
+    this.settings.controls.bindings = { ...DEFAULT_BINDINGS, ...(rb && typeof rb === 'object' && !Array.isArray(rb) ? rb : {}) };
+    const rp = this.settings.controls.padBindings;
+    this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(rp && typeof rp === 'object' && !Array.isArray(rp) ? rp : {}) };
     if (!['minimal', 'low', 'balanced', 'high', 'custom'].includes(this.settings.video.preset)) this.settings.video.preset = 'custom';
     if (migrated) this.saveSettings();
   }
@@ -1078,7 +1116,7 @@ export class Game {
       const b = s.controls.bindings; const k = isPad ? padK : (a) => formatKeyName(b[a] || '');
       const buildHint = isPad
         ? `<span><kbd>${k('buildMode')}</kbd> BUILD / HOLD EDIT · <kbd>${k('buildWall')}</kbd> WALL · <kbd>${k('buildFloor')}</kbd> FLOOR · <kbd>${k('buildStairs')}</kbd> STAIRS · <kbd>${k('buildRoof')}</kbd> ROOF</span>`
-        : `<span><kbd>${k('buildMode')}</kbd> BUILD (${k('buildWall')}/${k('buildFloor')}/${k('buildStairs')}/${k('buildRoof')}) · <kbd>${k('harvest')}</kbd> PICKAXE</span>`;
+        : `<span><kbd>${k('buildMode')}</kbd> BUILD (${k('buildWall')}/${k('buildFloor')}/${k('buildStairs')}/${k('buildRoof')}) · <kbd>${k('harvest')}</kbd> PICKAXE</span><span><kbd>${k('sprint')}</kbd>×2 TAC SPRINT · <kbd>${k('jump')}</kbd> MANTLE · AIM UP FOR UPPER STOREY</span>`;
       if (driving) hints = isPad
         ? `<span><kbd>L-STICK</kbd> DRIVE · <kbd>${k('fire')}</kbd> FIRE · <kbd>${k('ads')}</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`
         : `<span><kbd>${k('forward')}</kbd><kbd>${k('back')}</kbd> DRIVE · <kbd>${k('left')}</kbd><kbd>${k('right')}</kbd> STEER</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`;

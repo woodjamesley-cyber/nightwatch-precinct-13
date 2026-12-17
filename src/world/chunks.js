@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../utils.js';
+import { applyPBR } from '../pbr.js';
 import {
   CITY_BOUNDS, CHUNK_SIZE, CORE_HALF, CHUNK_VIEW_RADIUS, CHUNK_KEEP_RADIUS, CAPTURE_POINTS, CITY_ROADS,
 } from './citydata.js';
@@ -293,6 +294,30 @@ export class ChunkManager {
       carGreen: std({ color: 0x55b86a, roughness: 0.36, metalness: 0.45 }),
       lampGlow: std({ color: 0xfff0b0, roughness: 0.3, metalness: 0.1, emissive: 0xffc84a, emissiveIntensity: 1.1 }),
     };
+    // CC0 Poly Haven PBR maps for outer-city ground, harvest nodes and building facades.
+    const C = this.custom;
+    applyPBR(C.grass, 'grass', 4, 4, { color: 0xffffff, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.park, 'grass', 4, 4, { color: 0xe8ffd8, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.sidewalk, 'concrete', 2, 2, { color: 0xe4dccb, normalScale: 0.7, roughness: 1.0 });
+    applyPBR(C.lotPlaza, 'concrete', 2, 2, { color: 0xeadcc2, normalScale: 0.7, roughness: 1.0 });
+    applyPBR(C.lotAsphalt, 'asphalt', 2, 2, { color: 0xa3afbd, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.lotCommercial, 'concrete', 2, 2, { color: 0xdcd0bc, normalScale: 0.7, roughness: 1.0 });
+    applyPBR(C.lotResidential, 'concrete', 2, 2, { color: 0xcfc7b6, normalScale: 0.7, roughness: 1.0 });
+    applyPBR(C.nodeWood, 'wood', 2, 2, { color: 0xe0aa66, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.nodeBrick, 'brick', 2, 2, { color: 0xe6bea0, normalScale: 0.9, roughness: 1.0 });
+    applyPBR(C.nodeMetal, 'metal', 2, 2, { color: 0xdbe4ee, normalScale: 0.6, roughness: 1.0, metalness: 0.72 });
+    applyPBR(C.nodeTrunk, 'wood', 2, 2, { color: 0x8f6a46, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallBrickWarm, 'brick', 1, 1, { color: 0xffd8bf, normalScale: 0.9, roughness: 1.0 });
+    applyPBR(C.wallBrickRed, 'brick', 1, 1, { color: 0xffc4a8, normalScale: 0.9, roughness: 1.0 });
+    applyPBR(C.wallConcreteCream, 'concrete', 1, 1, { color: 0xfff1d6, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallConcreteCool, 'concrete', 1, 1, { color: 0xd7e8ff, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallPlasterCream, 'plaster', 1, 1, { color: 0xfff2d2, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallPlasterPeach, 'plaster', 1, 1, { color: 0xffd7b5, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallPlasterSky, 'plaster', 1, 1, { color: 0xcfe8ff, normalScale: 0.8, roughness: 1.0 });
+    for (const k of ['wallTeal', 'wallBlue', 'wallGlassBlue']) applyPBR(C[k], { nor: 'metal', rough: 'metal' }, 1, 1, { normalScale: 0.5, roughness: 1.0 });
+    applyPBR(C.wallDarkBlue, 'concrete', 1, 1, { color: 0x8fa6d8, normalScale: 0.8, roughness: 1.0 });
+    applyPBR(C.wallIndustrial, 'corrugated', 1, 1, { color: 0xd7e2ea, normalScale: 0.9, roughness: 1.0, metalness: 0.4 });
+    applyPBR(C.wallHospital, 'concrete', 1, 1, { color: 0xf4f8ff, normalScale: 0.8, roughness: 1.0 });
     // Material lookup by short plan key.
     this.matTable = {
       asphalt: M.asphalt, concrete: M.concrete, concreteDark: M.concreteDark, concreteWall: M.concreteWall,

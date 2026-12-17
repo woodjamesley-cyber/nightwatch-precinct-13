@@ -36,6 +36,8 @@ export class Player {
     this.sprintBlend = 0;
     this.stance = 'stand';
     this.slideT = 0; this.slideCd = 0; this.slideDirX = 0; this.slideDirZ = 0;
+    this.tacticalSprint = false; this.tacticalBlend = 0; this._sprintTapT = -10; this._sprintHoldT = 0;
+    this.mantle = null; this.mantleCd = 0; this.mantleBlend = 0;
     this.lean = 0; this.leanInput = 0;
     this.bobT = 0; this.bobAmt = 0; this.landKick = 0; this.stepAccum = 0;
     this.swayX = 0; this.swayY = 0;
@@ -113,6 +115,8 @@ export class Player {
     this.yaw = s.yaw || 0; this.pitch = 0;
     this.grounded = true; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
     this.slideT = 0; this.sprinting = false; this.sprintBlend = 0; this.lean = 0;
+    this.tacticalSprint = false; this.tacticalBlend = 0; this._sprintTapT = -10; this._sprintHoldT = 0;
+    this.mantle = null; this.mantleCd = 0; this.mantleBlend = 0;
     this.adsBlend = 0; this.adsToggle = false; this.bobT = 0; this.bobAmt = 0; this.swayX = 0; this.swayY = 0;
     this.throwT = 0; this._wasDriving = false; this.reloadStage = 0;
     this.medCd = 0; this.spotCd = 0; this.slideCd = 0; this.slideT = 0; this.slideDirX = 0; this.slideDirZ = 0; this.leanInput = 0;
@@ -177,13 +181,13 @@ export class Player {
   // Compute the over-the-shoulder camera position with wall and floor collision.
   _computeCameraPos(out, deadPose = false, snap = false, dt = 0.016) {
     const g = this.game, map = g.map, v = g.settings?.video || {}, bc = g.settings?.bodycam || {};
-    const baseDist = Number.isFinite(v.cameraDistance) ? v.cameraDistance : 3.6;
-    const baseShoulder = Number.isFinite(v.cameraShoulder) ? v.cameraShoulder : 0.72;
-    const baseHeight = Number.isFinite(v.cameraHeight) ? v.cameraHeight : 0.28;
+    const baseDist = Number.isFinite(v.cameraDistance) ? v.cameraDistance : 2.1;
+    const baseShoulder = Number.isFinite(v.cameraShoulder) ? v.cameraShoulder : 0.55;
+    const baseHeight = Number.isFinite(v.cameraHeight) ? v.cameraHeight : 0.14;
     const ads = clamp01(this.adsBlend || 0);
-    let dist = baseDist * (1 - ads * 0.48);
-    let shoulder = baseShoulder * (1 - ads * 0.22);
-    let height = baseHeight * (1 - ads * 0.4);
+    let dist = baseDist * (1 - ads * 0.38);
+    let shoulder = baseShoulder * (1 - ads * 0.25);
+    let height = baseHeight * (1 - ads * 0.5);
     const deadE = deadPose ? clamp01(this.deadT / 0.8) : 0;
     if (deadE > 0) { dist *= 1 + deadE * 0.45; height += deadE * 0.55; }
 
@@ -245,6 +249,8 @@ export class Player {
       const floor2 = map.floorHeightAt ? Math.max(this.y, map.floorHeightAt(out.x, out.z, this.y + 0.6, 0.6)) : this.y;
       if (out.y < floor2 + 0.25) out.y = floor2 + 0.25;
     }
+    // If a wall forces the camera right up to the avatar, hide the avatar so the view never clips inside the model.
+    this._camClose = out.distanceTo(_camTarget) < 0.82;
     return out;
   }
 
@@ -330,7 +336,7 @@ export class Player {
     if (!m || !m.group) return;
     const g = this.game;
     const driving = !!g.vehicles?.current;
-    m.group.visible = !driving;
+    m.group.visible = !driving && !this._camClose;
     if (driving) return;
     m.group.position.set(this.x, this.y, this.z);
     m.group.rotation.y = this.yaw;
@@ -338,7 +344,8 @@ export class Player {
       speed: this.speed, moving: this.speed > 0.25,
       aiming: this.adsBlend > 0.25 || (g.time - this.lastFireTime) < 0.25,
       crouch: this.crouchBlend, aimingPitch: this.pitch, dead: this.dead,
-      reloading: this.reloading, sprinting: this.sprinting, lean: this.lean,
+      reloading: this.reloading, sprinting: this.sprinting, tactical: this.tacticalSprint || this.tacticalBlend > 0.25,
+      mantle: this.mantleBlend, lean: this.lean,
       throwT: this.throwT, harvesting: !!g.building?.harvesting, time: g.time,
     });
   }
@@ -370,6 +377,8 @@ export class Player {
     this.throwCd = Math.max(0, this.throwCd - dt);
     this.spotCd = Math.max(0, (this.spotCd || 0) - dt);
     this.slideCd = Math.max(0, this.slideCd - dt);
+    this.mantleCd = Math.max(0, this.mantleCd - dt);
+    this.mantleBlend = damp(this.mantleBlend, 0, 12, dt);
     this.medCd = Math.max(0, this.medCd - dt);
     this.invulnT = Math.max(0, this.invulnT - dt);
     this.dmgPulse = Math.max(0, this.dmgPulse - dt * 1.15);
@@ -387,24 +396,52 @@ export class Player {
     // look
     this._applyLook(dt);
 
+    // Mantle / hurdle in progress: glide up and over the ledge, then resume normal movement.
+    if (this.mantle) {
+      const m = this.mantle;
+      m.t += dt;
+      const k = clamp01(m.t / m.dur);
+      const e = k * k * (3 - 2 * k);
+      const rise = clamp01(k / 0.62);
+      const er = rise * rise * (3 - 2 * rise);
+      this.x = m.fromX + (m.toX - m.fromX) * e;
+      this.z = m.fromZ + (m.toZ - m.fromZ) * e;
+      this.y = m.fromY + (m.toY - m.fromY) * er;
+      this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = false;
+      this.mantleBlend = Math.sin(k * Math.PI);
+      this.sprinting = false; this.tacticalSprint = false;
+      this.sprintBlend = damp(this.sprintBlend, 0, 10, dt);
+      this.tacticalBlend = damp(this.tacticalBlend, 0, 10, dt);
+      this.crouching = false; this.stance = 'stand';
+      this.crouchBlend = damp(this.crouchBlend, 0, 12, dt);
+      this.adsBlend = damp(this.adsBlend, 0, 12, dt);
+      this._syncModel(dt); this.syncCamera(dt);
+      if (k >= 1) {
+        this.x = m.toX; this.z = m.toZ; this.y = m.toY; this.grounded = true; this.mantle = null; this.mantleCd = 0.35; this.mantleBlend = 0;
+        this.vx = m.dirX * 2.4; this.vz = m.dirZ * 2.4;
+        g.audio?.playFootstep(map.surfaceAt(this.x, this.z), { volume: 0.4 });
+      }
+      return;
+    }
+
     // stance / crouch input (R3 is rotate/reset on controller while building; keyboard C is free to crouch)
     let crouchPressed = input.wasPressed('crouch');
     if (g.building?.active && input.device === 'controller') crouchPressed = false;
     const touchOrPad = input.device === 'touch' || input.device === 'controller';
     const toggleMode = ctl.crouchMode === 'toggle' || touchOrPad;
     const movingAxes = input.moveAxes();
-    const moveMag = Math.hypot(movingAxes.x, movingAxes.y);
     const wantForward = movingAxes.y;
 
-    // slide start
+    // slide start (tactical sprint gives a faster, longer slide)
     if (crouchPressed && this.grounded && this.sprinting && this.speed > 4.3 && this.stance !== 'slide' && this.slideCd <= 0) {
-      this.stance = 'slide'; this.slideT = 0.62; this.slideCd = 1.1;
-      const sp = Math.max(4.6, this.speed * 1.22);
+      const tacSlide = this.tacticalSprint;
+      this.stance = 'slide'; this.slideT = tacSlide ? 0.82 : 0.62; this.slideCd = tacSlide ? 0.95 : 1.1;
+      const sp = Math.max(tacSlide ? 6.4 : 4.8, this.speed * (tacSlide ? 1.28 : 1.22));
       const inv = 1 / Math.max(0.001, this.speed);
       this.slideDirX = this.vx * inv; this.slideDirZ = this.vz * inv;
       if (this.speed < 0.5) { this.slideDirX = -Math.sin(this.yaw); this.slideDirZ = -Math.cos(this.yaw); }
       this.vx = this.slideDirX * sp; this.vz = this.slideDirZ * sp;
-      this.crouching = true;
+      this.crouching = true; this.tacticalSprint = false;
       g.audio?.playFootstep('concrete', { volume: 0.7, heavy: true });
     } else if (crouchPressed && this.stance !== 'slide') {
       if (toggleMode) this.crouching = !this.crouching;
@@ -423,18 +460,35 @@ export class Player {
     else this.adsToggle = false;
     const adsHeld = (adsToggleMode ? this.adsToggle : input.isDown('ads')) && !this.reloading && this.switchT <= 0 && !g.building?.blocksWeapon;
     const recentFire = (g.time - this.lastFireTime) < 0.35;
-    const wantSprint = !this.crouching && this.stance !== 'slide' && !adsHeld && !recentFire && wantForward > 0.55 &&
-      (input.isDown('sprint') || (ctl.autoSprint && wantForward > 0.7 && Math.abs(movingAxes.x) < 0.55));
-    this.sprinting = wantSprint && this.grounded && this.stamina > 0.5 && !this.exhausted;
+    const canSprint = !this.crouching && this.stance !== 'slide' && !adsHeld && !recentFire && wantForward > 0.55;
+    const sprintHeld = input.isDown('sprint');
+    const autoSprint = ctl.autoSprint && wantForward > 0.7 && Math.abs(movingAxes.x) < 0.55;
+    const wantSprint = canSprint && (sprintHeld || autoSprint);
+    // Tactical sprint: double-tap sprint, or hold sprint while running forward, for a faster COD-style sprint.
+    if (input.wasPressed('sprint') && canSprint) {
+      if (g.time - this._sprintTapT < 0.34) { this.tacticalSprint = true; this._sprintTapT = -10; }
+      else this._sprintTapT = g.time;
+    }
+    if (sprintHeld && canSprint && wantSprint) {
+      this._sprintHoldT += dt;
+      if (this._sprintHoldT > 0.85 && this.stamina > 18 && !this.exhausted) this.tacticalSprint = true;
+    } else if (!sprintHeld || !canSprint) {
+      this._sprintHoldT = 0;
+      if (!canSprint) this.tacticalSprint = false;
+    }
+    if (!wantSprint || this.exhausted || this.stamina <= 0.5) this.tacticalSprint = false;
+    const wantTactical = this.tacticalSprint && wantSprint && !this.exhausted && this.stamina > 0.5;
+    this.sprinting = (wantSprint || wantTactical) && this.stamina > 0.5 && !this.exhausted;
     if (this.sprinting) {
-      this.stamina = Math.max(0, this.stamina - 15 * dt); this.staminaDelay = 0.85;
-      if (this.stamina <= 0) this.exhausted = true;
+      this.stamina = Math.max(0, this.stamina - (wantTactical ? 22 : 15) * dt); this.staminaDelay = 0.85;
+      if (this.stamina <= 0) { this.exhausted = true; this.tacticalSprint = false; }
     } else {
       this.staminaDelay -= dt;
       if (this.staminaDelay <= 0) this.stamina = Math.min(100, this.stamina + (this.crouching ? 20 : 15) * dt);
       if (this.exhausted && this.stamina > 18) this.exhausted = false;
     }
-    this.sprintBlend = damp(this.sprintBlend, this.sprinting ? 1 : 0, 10, dt);
+    this.tacticalBlend = damp(this.tacticalBlend, wantTactical ? 1 : 0, 8, dt);
+    this.sprintBlend = damp(this.sprintBlend, wantTactical ? 1.3 : (this.sprinting ? 1 : 0), 10, dt);
 
     // ADS blend
     const adsTarget = (adsHeld && !this.sprinting && this.stance !== 'slide' && this.switchT <= 0) ? 1 : 0;
@@ -459,7 +513,7 @@ export class Player {
         this.crouching = false;
       }
     } else {
-      let maxSpeed = this.sprinting ? 5.55 : (this.crouching ? 2.15 : 3.65);
+      let maxSpeed = wantTactical ? 7.15 : (this.sprinting ? 5.55 : (this.crouching ? 2.15 : 3.65));
       maxSpeed *= def.moveMult || 1;
       if (this.armorMax > 0) maxSpeed *= 0.93;
       if (this.health < 35) maxSpeed *= 0.92;
@@ -473,12 +527,16 @@ export class Player {
       this.vz = damp(this.vz, wishZ, accel, dt);
     }
 
-    // jump / gravity
+    // jump / gravity (slide-jump keeps momentum; tactical sprint gives a longer jump)
     if (input.wasPressed('jump') && this.grounded) {
-      if (this.stance === 'slide') { this.stance = 'stand'; this.crouching = false; }
-      else if (this.crouching) { this.crouching = false; this.crouchBlend = 0.5; }
-      else {
-        this.vy = 4.35; this.grounded = false; this.stamina = Math.max(0, this.stamina - 7);
+      if (this.stance === 'slide') {
+        this.stance = 'stand'; this.crouching = false;
+        this.vy = 4.75; this.grounded = false; this.stamina = Math.max(0, this.stamina - 5);
+        g.audio?.playFootstep('concrete', { volume: 0.3 });
+      } else if (this.crouching) {
+        this.crouching = false; this.crouchBlend = 0.5;
+      } else {
+        this.vy = this.tacticalSprint ? 4.95 : 4.35; this.grounded = false; this.stamina = Math.max(0, this.stamina - 7);
         g.audio?.playFootstep('concrete', { volume: 0.25 });
       }
     }
@@ -512,6 +570,33 @@ export class Player {
     }
     this.x = _pos.x; this.z = _pos.z;
 
+    // Mantle / hurdle: jump or run into a low ledge, car, crate or edited half-wall and climb over it.
+    if (!this.mantle && this.mantleCd <= 0 && (input.wasPressed('jump') || movingAxes.y > 0.35) && (this.grounded || this.vy <= 1.5)) {
+      const from = _pos.set(this.x, this.y + 0.55, this.z);
+      _dir.set(fwdX, 0, fwdZ);
+      const mh = map.raycast(from, _dir, 1.05, { noGround: true });
+      if (mh.hit && mh.collider && mh.collider.solid && mh.collider.tag !== 'ramp' && mh.collider.pieceType !== 'floor') {
+        const top = mh.collider.maxY;
+        const rise = top - this.y;
+        if (rise > 0.55 && rise <= 2.15) {
+          let dest = null;
+          for (const extra of [0.58, 0.14]) {
+            const toX = this.x + fwdX * (mh.dist + extra), toZ = this.z + fwdZ * (mh.dist + extra);
+            const support = map.floorHeightAt(toX, toZ, top + 0.05, 0.35);
+            if (!map.isBlocked(toX, toZ, 0.3, top + 0.05) && support >= top - 0.08) { dest = { toX, toZ, toY: top }; break; }
+          }
+          if (dest) {
+            this.mantle = { t: 0, dur: 0.42, fromX: this.x, fromY: this.y, fromZ: this.z, toX: dest.toX, toY: dest.toY, toZ: dest.toZ, dirX: fwdX, dirZ: fwdZ };
+            this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = false;
+            this.tacticalSprint = false; this.sprinting = false;
+            g.audio?.playFootstep(map.surfaceAt(dest.toX, dest.toZ), { volume: 0.35 });
+            this._syncModel(dt); this.syncCamera(dt);
+            return;
+          }
+        }
+      }
+    }
+
     // vertical support: ground, build floors and stair ramps
     if (this.grounded) {
       const sup = map.floorHeightAt(this.x, this.z, this.y, 0.56);
@@ -532,12 +617,12 @@ export class Player {
     const sp = this.speed;
     if (this.grounded && sp > 0.7) {
       this.stepAccum += sp * dt;
-      const stride = this.sprinting ? 2.15 : (this.crouching ? 1.65 : 1.55);
+      const stride = this.tacticalSprint ? 2.35 : (this.sprinting ? 2.15 : (this.crouching ? 1.65 : 1.55));
       if (this.stepAccum >= stride) {
         this.stepAccum = 0;
         const surf = map.surfaceAt(this.x, this.z);
-        g.audio?.playFootstep(surf, { volume: this.crouching ? 0.16 : (this.sprinting ? 0.55 : 0.34) });
-        if (g.emitNoise) g.emitNoise(this.x, this.z, this.sprinting ? 8 : (this.crouching ? 1.8 : 4.5), 'player');
+        g.audio?.playFootstep(surf, { volume: this.crouching ? 0.16 : (this.tacticalSprint ? 0.68 : (this.sprinting ? 0.55 : 0.34)) });
+        if (g.emitNoise) g.emitNoise(this.x, this.z, this.tacticalSprint ? 11 : (this.sprinting ? 8 : (this.crouching ? 1.8 : 4.5)), 'player');
       }
       if (this.sprinting && Math.random() < dt * 3) g.audio?.playFootstep(map.surfaceAt(this.x, this.z), { volume: 0.14 });
     } else this.stepAccum = Math.min(this.stepAccum, 1.2);
@@ -575,8 +660,8 @@ export class Player {
     if (input.wasPressed('command') && !padBuild) g.cycleSquadOrder?.();
 
     // camera bob
-    const speedNorm = clamp01(sp / 5.5);
-    this.bobT += dt * (this.sprinting ? 12.5 : (this.crouching ? 6.4 : 8.8)) * (this.grounded ? 1 : 0.2);
+    const speedNorm = clamp01(sp / 7.2);
+    this.bobT += dt * (this.tacticalSprint ? 14.5 : (this.sprinting ? 12.5 : (this.crouching ? 6.4 : 8.8))) * (this.grounded ? 1 : 0.2);
     this.bobAmt = damp(this.bobAmt, this.grounded ? speedNorm * (1 - this.adsBlend * 0.6) : 0, 8, dt);
 
     // Third-person avatar + camera. The first-person viewmodel stays hidden.
@@ -720,7 +805,7 @@ export class Player {
     const assistDevice = device === 'touch' || device === 'controller' || g.input.padActive || g.input.moveStick.active;
     // spread
     let spread = this.adsBlend > 0.55 ? def.spreadAds : def.spreadHip;
-    const moveNorm = clamp01(this.speed / 5.5);
+    const moveNorm = clamp01(this.speed / 7.2);
     spread += def.spreadMove * moveNorm * (this.adsBlend > 0.5 ? 0.45 : 1);
     if (!this.grounded) spread += 1.6;
     if (this.crouching || this.stance === 'slide') spread *= 0.72;
@@ -976,7 +1061,7 @@ export class Player {
     if (this.dead) return;
     this.game.vehicles?.handlePlayerDeath?.();
     this.dead = true; this.deadT = 0; this.deathInfo = opts;
-    this.sprinting = false; this.adsBlend = 0; this.throwT = 0; this.cancelReload(); this.reloading = false;
+    this.sprinting = false; this.tacticalSprint = false; this.tacticalBlend = 0; this.mantle = null; this.mantleBlend = 0; this.adsBlend = 0; this.throwT = 0; this.cancelReload(); this.reloading = false;
     this.setLight(false);
     this.lean = 0;
     this.model?.setTool?.(null);
@@ -995,6 +1080,7 @@ export class Player {
     this.health = this.maxHealth; this.armor = this.armorMax; this.stamina = 100; this.exhausted = false;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
     this.sprintBlend = 0; this.lean = 0; this.adsBlend = 0; this.adsToggle = false; this.bobT = 0; this.bobAmt = 0; this.swayX = 0; this.swayY = 0;
+    this.tacticalSprint = false; this.tacticalBlend = 0; this._sprintTapT = -10; this._sprintHoldT = 0; this.mantle = null; this.mantleCd = 0; this.mantleBlend = 0;
     this.landKick = 0; this.shake = 0; this.throwT = 0; this._wasDriving = false; this.reloadStage = 0;
     this.medCd = 0; this.spotCd = 0; this.slideCd = 0; this.slideT = 0; this.slideDirX = 0; this.slideDirZ = 0; this.leanInput = 0;
     this.camKickPitch = 0; this.camKickYaw = 0; this.meleeCd = 0; this.meleeHitT = -1; this.throwCd = 0; this.cooldown = 0; this.bloom = 0;
@@ -1049,7 +1135,7 @@ export class Player {
     );
     // FOV
     const baseFov = g.settings.video.fov;
-    const targetFov = baseFov + (this.def.adsFov - baseFov) * this.adsBlend + this.sprintBlend * 3 + (deadPose ? -8 * clamp01(this.deadT) : 0);
+    const targetFov = baseFov + (this.def.adsFov - baseFov) * this.adsBlend + this.sprintBlend * 3.2 + (deadPose ? -8 * clamp01(this.deadT) : 0);
     if (!this._fov || Math.abs(this._fov - targetFov) > 0.03) {
       cam.fov = targetFov; cam.updateProjectionMatrix(); this._fov = targetFov;
     }
