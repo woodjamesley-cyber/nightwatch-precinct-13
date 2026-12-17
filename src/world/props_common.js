@@ -7,12 +7,55 @@ import { mulberry32 } from '../utils.js';
 const M_ = { cache: new Map() };
 
 // Shared prop materials. Cached on the map so static optimisation can merge
-// every prop that uses the same colour into one draw call.
+// every prop that uses the same colour into one draw call. Each family gets a
+// small tiled bump map from the world texture pack so flat painted props catch
+// the sun with subtle surface relief.
+const PROP_BUMP = {
+  p_blue: ['paintBump', 0.18], p_navy: ['paintBump', 0.18], p_sky: ['paintBump', 0.18],
+  p_cyan: ['paintBump', 0.18], p_teal: ['paintBump', 0.18], p_orange: ['paintBump', 0.2],
+  p_amber: ['paintBump', 0.2], p_yellow: ['paintBump', 0.2], p_red: ['paintBump', 0.2],
+  p_green: ['paintBump', 0.2], p_lime: ['paintBump', 0.2], p_cream: ['paintBump', 0.16],
+  p_white: ['paintBump', 0.14], p_paper: ['paintBump', 0.12], p_paper_yellow: ['paintBump', 0.12],
+  p_steel: ['metalBump', 0.22], p_chrome: ['metalBump', 0.18], p_hub: ['metalBump', 0.22],
+  p_dark: ['metalBump', 0.24], p_darker: ['metalBump', 0.24], p_hazard: ['paintBump', 0.2],
+  p_hazard_dark: ['metalBump', 0.22], p_tire: ['rubberBump', 0.36], p_rubber: ['rubberBump', 0.36],
+  p_wood: ['woodBump', 0.4], p_wood_dark: ['woodBump', 0.42], p_wood_light: ['woodBump', 0.38],
+  p_cardboard: ['cardboardBump', 0.36], p_concrete: ['concreteBump', 0.34], p_concrete_dark: ['concreteBump', 0.34],
+  p_fabric: ['fabricBump', 0.3], p_fabric_dark: ['fabricBump', 0.3],
+};
+function propBump(m, name, repeat = 3) {
+  const src = m.texPack?.tex?.[name];
+  if (!src) return null;
+  if (!m._propBumpTex) m._propBumpTex = new Map();
+  const key = `${name}|${repeat}`;
+  let t = m._propBumpTex.get(key);
+  if (!t) {
+    t = src.clone();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat, repeat);
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = Math.min(4, src.anisotropy || 1);
+    t.needsUpdate = true;
+    m._propBumpTex.set(key, t);
+  }
+  return t;
+}
 function P(m, key, color, extra = {}) {
   if (!m._propMatCache) m._propMatCache = new Map();
   let mat = m._propMatCache.get(key);
   if (!mat) {
-    mat = new THREE.MeshStandardMaterial({ color, roughness: 0.58, metalness: 0.12, ...extra });
+    const opts = { color, roughness: 0.58, metalness: 0.12, ...extra };
+    if (!opts.bumpMap && !opts.map) {
+      const entry = PROP_BUMP[key];
+      if (entry) {
+        const bump = propBump(m, entry[0], entry[1] > 0.3 ? 2 : 3);
+        if (bump) {
+          opts.bumpMap = bump;
+          if (opts.bumpScale === undefined) opts.bumpScale = entry[1];
+        }
+      }
+    }
+    mat = new THREE.MeshStandardMaterial(opts);
     m._propMatCache.set(key, mat);
   }
   return mat;

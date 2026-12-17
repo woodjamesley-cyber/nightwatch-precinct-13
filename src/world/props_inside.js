@@ -174,6 +174,68 @@ function addLockerRow(m, xs, z, ry, opts = {}) {
   xs.forEach((x, i) => addLocker(m, x, z, ry, { ...opts, mat: mats[i % mats.length], doorMat: A.cream }));
 }
 
+// ---- Interior detail helpers ------------------------------------------------
+function addWallClock(m, x, y, z, ry = 0) {
+  const A = insideMats(m);
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; m.root.add(g);
+  m.cyl(0.34, 0.34, 0.06, 20, A.dark, 0, 0, 0, { parent: g, rx: Math.PI / 2, lod: 1, cast: true });
+  m.cyl(0.27, 0.27, 0.07, 20, A.cream, 0, 0, 0.012, { parent: g, rx: Math.PI / 2, lod: 2 });
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2;
+    m.box(0.025, i % 3 === 0 ? 0.085 : 0.045, 0.02, A.dark, Math.sin(a) * 0.21, Math.cos(a) * 0.21, 0.06, { parent: g, lod: 2, rz: -a });
+  }
+  m.box(0.03, 0.16, 0.02, A.dark, 0.025, 0.06, 0.07, { parent: g, lod: 2, rz: -0.45 });
+  m.box(0.022, 0.2, 0.02, A.orange, -0.055, 0.02, 0.075, { parent: g, lod: 2, rz: 0.6 });
+  m.cyl(0.035, 0.035, 0.03, 10, A.dark, 0, 0, 0.08, { parent: g, rx: Math.PI / 2, lod: 2 });
+  return g;
+}
+function addCeilingVent(m, x, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 3.965, z); g.rotation.y = ry; m.root.add(g);
+  m.box(0.8, 0.035, 0.8, m.M.metalBlack, 0, 0, 0, { parent: g, lod: 1 });
+  m.box(0.7, 0.025, 0.7, m.M.metal, 0, -0.018, 0, { parent: g, lod: 2 });
+  for (let i = -2; i <= 2; i++) m.box(0.62, 0.02, 0.055, m.M.metalBlack, 0, -0.034, i * 0.12, { parent: g, lod: 2 });
+  return g;
+}
+function addExtinguisher(m, x, y, z, ry = 0) {
+  const A = insideMats(m);
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; m.root.add(g);
+  m.box(0.16, 0.06, 0.06, m.M.metalBlack, 0, 0.28, 0.05, { parent: g, lod: 2 });
+  m.cyl(0.095, 0.095, 0.46, 12, A.coral, 0, 0, 0.14, { parent: g, lod: 1, cast: true });
+  m.sphere(0.095, A.coral, 0, 0.23, 0.14, { parent: g, ws: 10, hs: 6, lod: 2 });
+  m.cyl(0.035, 0.045, 0.1, 8, m.M.metalBlack, 0, 0.32, 0.14, { parent: g, lod: 2 });
+  m.box(0.15, 0.035, 0.035, m.M.metalBlack, 0.05, 0.37, 0.14, { parent: g, lod: 2 });
+  m.box(0.13, 0.16, 0.012, m.M.paper, 0, -0.03, 0.242, { parent: g, lod: 2 });
+  return g;
+}
+function addWastebasket(m, x, z, mat) {
+  const A = insideMats(m);
+  m.cyl(0.17, 0.14, 0.34, 10, mat || A.steel, x, 0.18, z, { lod: 1, cast: true });
+  m.cyl(0.145, 0.145, 0.02, 10, A.dark, x, 0.335, z, { lod: 2 });
+}
+function addDirectoryStand(m, x, z, ry = 0) {
+  const A = insideMats(m);
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  m.cyl(0.28, 0.32, 0.06, 16, A.dark, 0, 0.03, 0, { parent: g, lod: 1, cast: true });
+  m.cyl(0.035, 0.045, 1.15, 8, A.steel, 0, 0.6, 0, { parent: g, lod: 1, cast: true });
+  m.box(0.86, 0.58, 0.07, A.blue, 0, 1.36, 0.02, { parent: g, lod: 1, cast: true, rx: -0.2 });
+  m.box(0.92, 0.06, 0.1, A.amber, 0, 1.66, -0.04, { parent: g, lod: 2, rx: -0.2 });
+  m.plane(0.78, 0.5, m.M.sign('calder', 0.24), 0, 1.36, 0.065, { parent: g, lod: 1, renderOrder: 1, rx: -0.2 });
+  m.addCollider(x, z, 0.3, 0.3, 1.7, { tag: 'prop' });
+  return g;
+}
+function addUmbrellaStand(m, x, z) {
+  const A = insideMats(m);
+  const g = new THREE.Group(); g.position.set(x, 0, z); m.root.add(g);
+  m.cyl(0.2, 0.18, 0.55, 12, A.steel, 0, 0.275, 0, { parent: g, lod: 1, cast: true });
+  m.cyl(0.22, 0.22, 0.05, 12, A.dark, 0, 0.56, 0, { parent: g, lod: 2 });
+  const cols = [A.blue, A.coral, A.orange];
+  for (let i = 0; i < 3; i++) {
+    m.cyl(0.018, 0.018, 0.8, 6, m.M.metalBlack, -0.09 + i * 0.09, 0.76, 0, { parent: g, lod: 2, rz: (i - 1) * 0.16, rx: i === 1 ? 0.08 : -0.05 });
+    m.sphere(0.07, cols[i], -0.09 + i * 0.09 - (i - 1) * 0.06, 1.17, 0, { parent: g, lod: 2, ws: 8, hs: 6 });
+  }
+  m.addCollider(x, z, 0.22, 0.22, 0.75, { tag: 'prop' });
+}
+
 // ============================================================================
 // LOBBY  x[-7,7] z[1,10]
 // ============================================================================
@@ -210,6 +272,25 @@ function buildLobby(m) {
     m.box(0.72, 0.24, 0.72, M.concreteDark, px, 3.86, 6.2, {});
     m.addCollider(px, 6.2, 0.3, 0.3, 4, { tag: 'pillar' });
   }
+
+  // Reception desk extras, wall clock, directory, umbrella stand, vents and baseboards.
+  m.box(0.28, 0.06, 0.22, A.dark, 3.6, 1.15, 2.32, { lod: 1, cast: true });
+  m.box(0.25, 0.045, 0.065, A.blue, 3.6, 1.2, 2.24, { lod: 2 });
+  m.box(0.2, 0.09, 0.15, A.dark, 3.6, 1.2, 2.36, { lod: 2 });
+  m.box(0.32, 0.03, 0.24, M.paper, 5.05, 1.13, 2.42, { ry: -0.2, lod: 2 });
+  m.box(0.16, 0.1, 0.12, A.coral, 3.85, 1.15, 2.2, { ry: 0.4, lod: 2 });
+  addWallClock(m, -2.7, 3.2, 1.12, 0);
+  addDirectoryStand(m, 3.25, 9.1, -0.25);
+  addUmbrellaStand(m, -2.85, 9.2);
+  addWastebasket(m, 6.55, 3.0, A.blue);
+  addCeilingVent(m, -4.4, 3.6);
+  addCeilingVent(m, 2.6, 7.7);
+  addExtinguisher(m, 6.85, 1.0, 4.95, -Math.PI / 2);
+  addWallStripe(m, -6.8, 1.12, -2.8, 1.12, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, 2.8, 1.12, 6.8, 1.12, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, 6.84, 1.4, 6.84, 9.6, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, -6.84, 1.4, -6.84, 4.2, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, -6.84, 6.8, -6.84, 9.6, 0.12, 0.2, A.navy, 0.035);
 
   // Waiting benches with bright cushions
   addBench(m, -5.05, 8.95, 0, 2.2);
@@ -331,6 +412,43 @@ function buildBullpen(m) {
   addChair(m, -16.05, 9.02, 0.04, {});
   addChair(m, -13.35, 9.02, -0.06, {});
   addChair(m, -11.1, 9.15, 0.8, { tipped: true });
+  // Desk pedestals, task lamps, mugs, bins, coat rack, clock, vents and baseboards.
+  for (const dx of [-16.05, -13.35]) {
+    m.box(0.58, 0.6, 0.42, A.woodDark, dx + 0.62, 0.34, 8.42, { lod: 1, cast: true });
+    for (let i = 0; i < 3; i++) {
+      m.box(0.46, 0.15, 0.03, A.wood, dx + 0.62, 0.18 + i * 0.19, 8.64, { lod: 2 });
+      m.box(0.15, 0.025, 0.035, A.steel, dx + 0.62, 0.18 + i * 0.19, 8.665, { lod: 2 });
+    }
+  }
+  for (const [lx, lmat] of [[-16.82, A.orange], [-12.6, A.blue]]) {
+    m.cyl(0.09, 0.11, 0.03, 10, A.dark, lx, 0.785, 8.05, { lod: 2, cast: true });
+    m.cyl(0.018, 0.018, 0.38, 6, A.steel, lx, 0.96, 8.05, { lod: 2, rz: 0.18 });
+    m.cyl(0.11, 0.16, 0.13, 10, lmat, lx - 0.06, 1.16, 8.05, { lod: 2, rx: 0.3 });
+    m.sphere(0.06, A.lamp, lx - 0.06, 1.11, 8.02, { lod: 2, ws: 8, hs: 6 });
+    addGlow(m, lx - 0.06, 1.1, 8.02, 0xffd27a, 1.1, 0.22, 1);
+  }
+  for (const [mx, mz, mm] of [[-15.55, 8.34, A.blue], [-13.85, 8.42, A.coral], [-15.88, 8.5, A.white]]) {
+    m.cyl(0.045, 0.04, 0.1, 10, mm, mx, 0.81, mz, { lod: 2 });
+    m.box(0.15, 0.025, 0.015, A.dark, mx + 0.12, 0.79, mz + 0.06, { ry: 0.5, lod: 2 });
+  }
+  addWastebasket(m, -15.0, 9.28, A.orange);
+  addWastebasket(m, -12.35, 9.3, A.steel);
+  // Coat rack near the breaker wall.
+  m.cyl(0.26, 0.3, 0.05, 12, A.dark, -18.15, 0.025, 3.85, { lod: 1, cast: true });
+  m.cyl(0.035, 0.045, 1.85, 8, A.woodDark, -18.15, 0.95, 3.85, { lod: 1, cast: true });
+  for (let i = 0; i < 4; i++) {
+    const a = i / 4 * Math.PI * 2;
+    m.sphere(0.055, A.steel, -18.15 + Math.sin(a) * 0.2, 1.82, 3.85 + Math.cos(a) * 0.2, { lod: 2, ws: 8, hs: 6 });
+  }
+  m.box(0.42, 0.72, 0.22, A.navy, -18.05, 1.34, 3.85, { lod: 1, cast: true, ry: 0.3 });
+  m.box(0.34, 0.42, 0.18, A.orange, -17.99, 1.42, 3.78, { lod: 2, ry: -0.2 });
+  m.addCollider(-18.15, 3.85, 0.24, 0.24, 1.9, { tag: 'prop' });
+  addWallClock(m, -10.2, 3.2, 1.12, 0);
+  addCeilingVent(m, -9.4, 3.7);
+  addCeilingVent(m, -16.8, 5.8);
+  addExtinguisher(m, -7.16, 1.0, 4.5, -Math.PI / 2);
+  addWallStripe(m, -18.6, 1.12, -7.4, 1.12, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, -18.62, 1.3, -18.62, 9.6, 0.12, 0.2, A.navy, 0.035);
   // blood on the cubicle partition
   graffitiZ(m, 'handprints', -14.5, 1.18, 7.43, 1.9, 0.95, -1, 0.8);
   m.plane(0.21, 0.3, M.paper, -15.6, 1.02, 7.43, { ry: Math.PI, lod: 2, renderOrder: 1 });
@@ -492,6 +610,39 @@ function buildBriefing(m) {
     m.box(0.06, 0.03, 0.8 + rng() * 0.5, M.plasticRed, 7.25, 2.3 - i * 0.22, 3.6 + (i % 2) * 0.25, { rz: (rng() - 0.5) * 0.5, lod: 2 });
   }
 
+  // Credenza with coffee station, ceiling projector, clock, vent, bin and baseboards.
+  m.box(2.2, 0.78, 0.45, A.wood, 10.3, 0.42, 1.43, { cast: true, lod: 1 });
+  m.box(2.24, 0.05, 0.5, A.woodDark, 10.3, 0.83, 1.43, { lod: 1 });
+  for (const dx of [9.6, 10.3, 11.0]) {
+    m.box(0.62, 0.3, 0.03, A.blue, dx, 0.28, 1.665, { lod: 2 });
+    m.box(0.16, 0.025, 0.035, A.steel, dx, 0.34, 1.69, { lod: 2 });
+    m.box(0.62, 0.3, 0.03, A.orange, dx, 0.61, 1.665, { lod: 2 });
+    m.box(0.16, 0.025, 0.035, A.steel, dx, 0.67, 1.69, { lod: 2 });
+  }
+  m.box(0.36, 0.48, 0.34, A.dark, 9.55, 1.09, 1.4, { cast: true, lod: 1 });
+  m.box(0.28, 0.22, 0.02, A.steel, 9.55, 1.12, 1.58, { lod: 2 });
+  m.box(0.24, 0.04, 0.22, A.steel, 9.55, 0.89, 1.6, { lod: 2 });
+  m.cyl(0.1, 0.08, 0.16, 10, A.steel, 9.55, 0.99, 1.6, { lod: 2 });
+  m.cyl(0.05, 0.045, 0.11, 10, A.white, 10.1, 0.91, 1.46, { lod: 2 });
+  m.cyl(0.05, 0.045, 0.11, 10, A.white, 10.23, 0.91, 1.5, { lod: 2 });
+  m.cyl(0.07, 0.07, 0.3, 10, A.steel, 11.25, 1.0, 1.45, { lod: 2, cast: true });
+  m.box(0.28, 0.18, 0.2, A.teal, 10.95, 0.95, 1.46, { lod: 2 });
+  m.cyl(0.05, 0.05, 0.02, 10, A.orange, 10.48, 0.87, 1.55, { lod: 2 });
+  m.addCollider(10.3, 1.43, 1.12, 0.26, 0.9, { tag: 'furniture' });
+  m.cyl(0.035, 0.035, 0.42, 8, A.steel, 13.2, 3.8, 3.25, { lod: 1 });
+  m.box(0.42, 0.16, 0.34, A.dark, 13.2, 3.56, 3.25, { lod: 1, cast: true });
+  m.cyl(0.06, 0.07, 0.08, 12, A.steel, 13.44, 3.56, 3.25, { rz: Math.PI / 2, lod: 2 });
+  m.sphere(0.035, A.lamp, 13.49, 3.56, 3.25, { lod: 2, ws: 8, hs: 6 });
+  addGlow(m, 13.5, 3.56, 3.25, 0xbfe4ff, 0.9, 0.2, 1);
+  addWallClock(m, 10.5, 3.15, 5.34, Math.PI);
+  addCeilingVent(m, 9.0, 2.3);
+  addCeilingVent(m, 16.6, 2.6);
+  addWastebasket(m, 12.0, 4.9, A.blue);
+  addExtinguisher(m, 12.05, 1.0, 1.14, 0);
+  addWallStripe(m, 7.2, 5.32, 11.7, 5.32, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, 13.2, 5.32, 18.7, 5.32, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, 7.2, 1.12, 12.3, 1.12, 0.12, 0.2, A.navy, 0.035);
+
   // Signage
   signZ(m, 'briefing', 12.45, 3.08, 5.36, 1.85, 0.5, -1, { glow: 0.5 });
   signZ(m, 'authorized', 9.3, 1.9, 5.36, 1.3, 0.3, -1, { glow: 0.25 });
@@ -536,6 +687,47 @@ function buildEvidence(m) {
   m.cyl(0.015, 0.015, 0.34, 6, A.steel, 9.25, 0.9, 5.9, { lod: 2 });
   m.cyl(0.1, 0.13, 0.08, 10, A.amber, 9.22, 1.04, 5.9, { lod: 2 });
   addGlow(m, 9.22, 1.02, 5.9, 0xffd27a, 1.2, 0.25, 1);
+
+  // Evidence pegboard, rolling cart, tripod camera, clock, vents, boxes and baseboards.
+  m.box(2.4, 1.1, 0.06, A.woodDark, 14.6, 2.08, 5.62, { lod: 1, cast: true });
+  m.box(2.26, 0.96, 0.03, A.cream, 14.6, 2.08, 5.655, { lod: 1 });
+  for (let i = 0; i < 5; i++) {
+    const bx = 13.62 + i * 0.49, by = 2.08 + (i % 2 ? -0.09 : 0.06), br = i % 2 ? 0.06 : -0.05;
+    m.box(0.32, 0.4, 0.035, i % 2 ? M.plasticBlue : A.white, bx, by, 5.685, { lod: 2, rz: br });
+    m.box(0.24, 0.28, 0.02, M.paper, bx, by, 5.71, { lod: 2, rz: br });
+    m.box(0.06, 0.035, 0.03, A.coral, bx, by + 0.22, 5.69, { lod: 2 });
+  }
+  for (let i = 0; i < 2; i++) m.box(0.72, 0.05, 0.5, A.steel, 12.2, i ? 0.22 : 0.62, 6.25, { lod: 1, cast: true });
+  for (const sx of [-0.32, 0.32]) for (const sz of [-0.21, 0.21]) m.box(0.04, 0.6, 0.04, A.dark, 12.2 + sx, 0.42, 6.25 + sz, { lod: 2 });
+  for (const sx of [-0.33, 0.33]) {
+    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 6.09, { rx: Math.PI / 2, lod: 2 });
+    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 6.41, { rx: Math.PI / 2, lod: 2 });
+  }
+  m.box(0.42, 0.28, 0.32, M.cardboard, 12.12, 0.8, 6.25, { ry: 0.15, lod: 1, cast: true });
+  m.box(0.36, 0.22, 0.28, M.cardboard, 12.28, 0.8, 6.28, { ry: -0.2, lod: 2 });
+  m.box(0.44, 0.18, 0.3, M.paperYellow, 12.1, 0.36, 6.25, { ry: 0.1, lod: 2 });
+  m.addCollider(12.2, 6.25, 0.4, 0.3, 0.95, { tag: 'prop' });
+  // Tripod evidence camera near the shelves.
+  m.cyl(0.025, 0.03, 0.9, 8, A.dark, 14.7, 0.55, 8.55, { lod: 1 });
+  for (let i = 0; i < 3; i++) {
+    const a = i / 3 * Math.PI * 2;
+    m.box(0.04, 0.95, 0.04, A.dark, 14.7 + Math.sin(a) * 0.14, 0.47, 8.55 + Math.cos(a) * 0.14, { lod: 2, rx: Math.cos(a) * 0.3, rz: -Math.sin(a) * 0.3 });
+  }
+  m.box(0.24, 0.17, 0.17, A.dark, 14.7, 1.05, 8.55, { lod: 1, cast: true });
+  m.cyl(0.06, 0.07, 0.12, 12, A.steel, 14.7, 1.05, 8.67, { rx: Math.PI / 2, lod: 2 });
+  m.sphere(0.02, M.emitRed, 14.62, 1.12, 8.64, { lod: 2, ws: 8, hs: 6 });
+  addGlow(m, 14.62, 1.12, 8.65, 0xff2a18, 0.45, 0.3, 1);
+  m.addCollider(14.7, 8.55, 0.24, 0.24, 1.2, { tag: 'prop' });
+  addWallClock(m, 14.6, 3.28, 5.62, 0);
+  addCeilingVent(m, 8.9, 6.2);
+  addCeilingVent(m, 15.9, 8.7);
+  addWastebasket(m, 8.5, 6.9, A.orange);
+  for (const [bx, bm] of [[9.75, M.cardboard], [12.05, A.white], [14.05, M.cardboard], [15.95, A.yellow]]) {
+    m.box(0.46, 0.3, 0.4, bm, bx, 2.4, 9.34, { ry: (bx % 2 ? 0.12 : -0.08), lod: 1, cast: true });
+    m.box(0.2, 0.04, 0.012, M.paper, bx, 2.4, 9.115, { lod: 2 });
+  }
+  addWallStripe(m, 7.3, 5.62, 11.7, 5.62, 0.12, 0.2, A.navy, 0.035);
+  addWallStripe(m, 13.2, 5.62, 18.7, 5.62, 0.12, 0.2, A.navy, 0.035);
 
   // Evidence lockers on the east wall, south of exit door
   addLocker(m, 18.36, 9.02, -Math.PI / 2, { h: 2.0, w: 1.25, d: 0.48, mat: A.blue, doorMat: A.cream });

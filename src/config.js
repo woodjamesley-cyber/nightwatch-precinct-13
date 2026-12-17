@@ -358,8 +358,8 @@ export function padButtonShortName(index) {
 
 export const DEFAULT_SETTINGS = {
   video: {
-    preset: 'balanced', resolutionScale: 0.9, shadows: 'high', lighting: 'high', detail: 'high', particles: 0.8,
-    anisotropy: 4, brightness: 1.0, fov: 82, fpsLimit: 0, showFps: false,
+    preset: 'high', resolutionScale: 1.0, shadows: 'high', lighting: 'high', detail: 'high', particles: 1.0,
+    anisotropy: 8, brightness: 1.0, fov: 82, fpsLimit: 0, showFps: false,
     cameraDistance: 3.6, cameraShoulder: 0.72, cameraHeight: 0.28,
     benchmarkTarget: 30, autoTune: false, autoTuneTarget: 30,
   },

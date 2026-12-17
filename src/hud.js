@@ -333,6 +333,13 @@ export class HUD {
     if (this.toasts.length > 3) this.toasts.shift();
     this.refs.toasts.innerHTML = this.toasts.map((t) => `<div class="toast ${t.kind}">${t.text}</div>`).join('');
   }
+  clearTransient() {
+    this.bannerT = 0;
+    this.toasts = [];
+    this.refs.banner?.classList.remove('show');
+    this.el.classList.remove('banner-up');
+    if (this.refs.toasts) this.refs.toasts.innerHTML = '';
+  }
   hitMarker(headshot, kill) {
     this.hitT = kill ? 0.24 : 0.14;
     const el = this.refs.hitmarker;

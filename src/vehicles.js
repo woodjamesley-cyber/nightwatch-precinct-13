@@ -64,35 +64,45 @@ export class VehicleManager {
   _buildMaterials() {
     const T = this.game.map.T, U = this.game.map.texPack.U;
     const std = (o) => new THREE.MeshStandardMaterial(o), basic = (c) => new THREE.MeshBasicMaterial({ color: c });
+    const surf = this._makeSurfaceMaps();
+    const paint = {
+      olive: this._makePaintTexture('olive'), tan: this._makePaintTexture('tan'),
+      apc: this._makePaintTexture('apc'), tank: this._makePaintTexture('tank'),
+    };
+    const surfOpt = (extra = {}) => ({
+      ...(surf.bump ? { bumpMap: surf.bump, bumpScale: 0.022 } : {}),
+      ...(surf.rough ? { roughnessMap: surf.rough } : {}), ...extra,
+    });
+    const paintMap = (key, fallback) => paint[key] || fallback;
     this.baseMats = {
-      tire: std({ color: 0x15171b, roughness: 0.94, metalness: 0.02 }),
+      tire: std(surfOpt({ color: 0x15171b, roughness: 0.94, metalness: 0.02 })),
       tireTread: std({ color: 0x0b0d10, roughness: 0.98, metalness: 0.0 }),
       rim: std({ color: 0xd9e3ec, roughness: 0.26, metalness: 0.86 }),
       rimDark: std({ color: 0x4b5866, roughness: 0.4, metalness: 0.7 }),
       hub: std({ color: 0x4b5866, roughness: 0.42, metalness: 0.72 }),
       glass: std({ color: 0x4aa3d8, roughness: 0.08, metalness: 0.48, emissive: 0x1a4f78, emissiveIntensity: 0.38 }),
       glassDark: std({ color: 0x1c3f5c, roughness: 0.12, metalness: 0.55, emissive: 0x0d2438, emissiveIntensity: 0.3 }),
-      dark: std({ color: 0x1c232c, roughness: 0.62, metalness: 0.45 }),
-      rubber: std({ color: 0x22272e, roughness: 0.9, metalness: 0.05 }),
-      steel: std({ color: 0x9aa7b4, roughness: 0.42, metalness: 0.72 }),
+      dark: std(surfOpt({ color: 0x1c232c, roughness: 0.62, metalness: 0.45 })),
+      rubber: std(surfOpt({ color: 0x22272e, roughness: 0.9, metalness: 0.05 })),
+      steel: std(surfOpt({ color: 0x9aa7b4, roughness: 0.42, metalness: 0.72 })),
       chrome: std({ color: 0xe6edf3, roughness: 0.18, metalness: 0.92 }),
-      gun: std({ color: 0x2b323b, roughness: 0.34, metalness: 0.8 }),
-      gunDark: std({ color: 0x171c22, roughness: 0.42, metalness: 0.75 }),
-      olive: std({ map: T.metalPainted, color: 0x86b34a, roughness: 0.66, metalness: 0.22 }),
-      oliveDark: std({ color: 0x3f5a2e, roughness: 0.76, metalness: 0.2 }),
-      tan: std({ map: T.metalPainted, color: 0xe0a64a, roughness: 0.68, metalness: 0.2 }),
-      tanDark: std({ color: 0x7a5a2e, roughness: 0.8, metalness: 0.18 }),
-      apcGreen: std({ map: T.metalPainted, color: 0x3f8fb8, roughness: 0.64, metalness: 0.28 }),
-      tankTan: std({ map: T.metalPainted, color: 0xc2a85e, roughness: 0.66, metalness: 0.28 }),
+      gun: std(surfOpt({ color: 0x2b323b, roughness: 0.34, metalness: 0.8 })),
+      gunDark: std(surfOpt({ color: 0x171c22, roughness: 0.42, metalness: 0.75 })),
+      olive: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x86b34a, roughness: 0.66, metalness: 0.22 })),
+      oliveDark: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x3f5a2e, roughness: 0.76, metalness: 0.2 })),
+      tan: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0xe0a64a, roughness: 0.68, metalness: 0.2 })),
+      tanDark: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0x7a5a2e, roughness: 0.8, metalness: 0.18 })),
+      apcGreen: std(surfOpt({ map: paintMap('apc', T.metalPainted), color: 0x3f8fb8, roughness: 0.64, metalness: 0.28 })),
+      tankTan: std(surfOpt({ map: paintMap('tank', T.metalPainted), color: 0xc2a85e, roughness: 0.66, metalness: 0.28 })),
       accentOrange: std({ color: 0xff8a1f, roughness: 0.45, metalness: 0.25, emissive: 0x5a2600, emissiveIntensity: 0.35 }),
       accentYellow: std({ color: 0xffd23f, roughness: 0.42, metalness: 0.22, emissive: 0x5a3d00, emissiveIntensity: 0.35 }),
       accentCyan: std({ color: 0x35d7ff, roughness: 0.35, metalness: 0.3, emissive: 0x0b5f7a, emissiveIntensity: 0.7 }),
       accentRed: std({ color: 0xff4b3e, roughness: 0.42, metalness: 0.25, emissive: 0x6a120a, emissiveIntensity: 0.5 }),
       accentBlue: std({ color: 0x2f7de1, roughness: 0.45, metalness: 0.3, emissive: 0x0a2a5a, emissiveIntensity: 0.35 }),
       white: std({ color: 0xf2f6fa, roughness: 0.5, metalness: 0.1 }),
-      canvas: std({ color: 0x8f9a6a, roughness: 0.9, metalness: 0.02 }),
-      crate: std({ color: 0x6f8f4a, roughness: 0.72, metalness: 0.12 }),
-      exhaust: std({ color: 0x5a636d, roughness: 0.55, metalness: 0.7 }),
+      canvas: std(surfOpt({ color: 0x8f9a6a, roughness: 0.9, metalness: 0.02 })),
+      crate: std(surfOpt({ color: 0x6f8f4a, roughness: 0.72, metalness: 0.12 })),
+      exhaust: std(surfOpt({ color: 0x5a636d, roughness: 0.55, metalness: 0.7 })),
       light: basic(0xfff4c8), tail: basic(0xff3b2f), amber: basic(0xffb52e), cyanLight: basic(0x7fe9ff),
     };
     const glow = (color, opacity) => new THREE.SpriteMaterial({ map: U.glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
@@ -102,6 +112,79 @@ export class VehicleManager {
     this.decalSRT = this._makeDecalMat('SRT', '#ffd23f', null);
     this.decalUnit = this._makeDecalMat('PRECINCT 13', '#ffffff', 'rgba(18,42,92,0.88)', 512, 128);
     this.decalTank = this._makeDecalMat('SRT-7', '#ffd23f', 'rgba(30,36,28,0.82)', 384, 128);
+  }
+  _rng(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  // Subtle grayscale camo/grime map; the material color stays free for damage flashes and respawns.
+  _makePaintTexture(kind) {
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const ctx = c.getContext('2d'); if (!ctx) return null;
+    const seed = { olive: 11, tan: 23, apc: 37, tank: 53 }[kind] || 7;
+    const rnd = this._rng(seed);
+    ctx.fillStyle = '#e4e4e2'; ctx.fillRect(0, 0, 256, 256);
+    const camo = kind === 'tan' ? ['rgba(96,78,52,0.26)', 'rgba(255,244,214,0.20)', 'rgba(58,52,40,0.16)']
+      : kind === 'apc' ? ['rgba(42,66,84,0.26)', 'rgba(210,238,252,0.18)', 'rgba(24,36,48,0.16)']
+      : kind === 'tank' ? ['rgba(70,64,44,0.28)', 'rgba(232,224,190,0.20)', 'rgba(40,38,28,0.16)']
+      : ['rgba(58,74,44,0.28)', 'rgba(236,246,214,0.20)', 'rgba(36,46,30,0.16)'];
+    for (let i = 0; i < 34; i++) {
+      ctx.save(); ctx.translate(rnd() * 256, rnd() * 256); ctx.rotate(rnd() * Math.PI); ctx.beginPath();
+      ctx.ellipse(0, 0, 14 + rnd() * 38, 7 + rnd() * 19, 0, 0, Math.PI * 2);
+      ctx.fillStyle = camo[i % camo.length]; ctx.fill(); ctx.restore();
+    }
+    // Panel seams and rivet lines.
+    ctx.strokeStyle = 'rgba(26,30,34,0.20)'; ctx.lineWidth = 1;
+    for (let p = 64; p < 256; p += 64) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, 256); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(256, p); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(32,36,40,0.40)';
+    for (let p = 64; p < 256; p += 64) for (let q = 10; q < 256; q += 22) {
+      ctx.beginPath(); ctx.arc(p, q, 1.3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(q, p, 1.3, 0, Math.PI * 2); ctx.fill();
+    }
+    // Vertical grime streaks, road spatter and light scratches.
+    for (let i = 0; i < 46; i++) {
+      const x = rnd() * 256, y = rnd() * 256, h = 12 + rnd() * 54;
+      const grad = ctx.createLinearGradient(0, y, 0, y + h);
+      grad.addColorStop(0, 'rgba(52,46,36,0.10)'); grad.addColorStop(1, 'rgba(52,46,36,0)');
+      ctx.fillStyle = grad; ctx.fillRect(x, y, 1 + rnd() * 3, h);
+    }
+    for (let i = 0; i < 520; i++) { ctx.fillStyle = `rgba(30,26,20,${0.02 + rnd() * 0.05})`; ctx.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2); }
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)'; ctx.lineWidth = 0.8;
+    for (let i = 0; i < 18; i++) { const x = rnd() * 256, y = rnd() * 256; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 32, y + (rnd() - 0.5) * 10); ctx.stroke(); }
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(2, 2); tex.anisotropy = 4;
+    return tex;
+  }
+  _makeSurfaceMaps() {
+    if (typeof document === 'undefined') return { bump: null, rough: null };
+    const make = (mode) => {
+      const c = document.createElement('canvas'); c.width = c.height = 128;
+      const ctx = c.getContext('2d'); if (!ctx) return null;
+      const img = ctx.createImageData(128, 128), d = img.data, rnd = this._rng(mode === 'bump' ? 91 : 97);
+      for (let i = 0; i < 128 * 128; i++) {
+        const n = rnd(), v = mode === 'bump' ? 110 + n * 80 : 165 + n * 70;
+        d[i * 4] = v; d[i * 4 + 1] = v; d[i * 4 + 2] = v; d[i * 4 + 3] = 255;
+      }
+      ctx.putImageData(img, 0, 0);
+      if (mode === 'bump') {
+        ctx.strokeStyle = 'rgba(40,40,40,0.55)'; ctx.lineWidth = 1;
+        for (let i = 0; i < 12; i++) { const x = rnd() * 128, y = rnd() * 128; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (rnd() - 0.5) * 26, y + (rnd() - 0.5) * 6); ctx.stroke(); }
+      }
+      const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.repeat.set(3, 3); tex.anisotropy = 2;
+      return tex;
+    };
+    return { bump: make('bump'), rough: make('rough') };
+  }
+  _bolts(parent, mat, x, y, z, count, dx, dy, dz, size = 0.045) {
+    for (let i = 0; i < count; i++) this._b(parent, mat, size, size, size, x + dx * i, y + dy * i, z + dz * i);
   }
   _makeDecalMat(text, fg, bg, w = 256, h = 128) {
     if (typeof document === 'undefined') return null;
@@ -159,22 +242,326 @@ export class VehicleManager {
   }
   _wheel(g, wheels, matTire, matHub, x, y, z, r, w) {
     const wg = new THREE.Group(); wg.position.set(x, y, z); g.add(wg);
-    const tire = new THREE.Mesh(this._gCyl(r, r, w, 16), matTire); tire.rotation.z = Math.PI / 2; tire.castShadow = true; tire.receiveShadow = true; wg.add(tire);
+    const B = this.baseMats;
+    const tire = new THREE.Mesh(this._gCyl(r, r, w, 20), matTire); tire.rotation.z = Math.PI / 2; tire.castShadow = true; tire.receiveShadow = true; wg.add(tire);
     for (const side of [-1, 1]) {
-      const rim = new THREE.Mesh(this._gCyl(r * 0.62, r * 0.62, 0.04, 12), this.baseMats.rim); rim.rotation.z = Math.PI / 2; rim.position.x = side * (w * 0.5 + 0.012); rim.castShadow = true; wg.add(rim);
-      const hub = new THREE.Mesh(this._gCyl(r * 0.24, r * 0.24, 0.06, 10), matHub); hub.rotation.z = Math.PI / 2; hub.position.x = side * (w * 0.5 + 0.03); hub.castShadow = true; wg.add(hub);
+      // rounded tire shoulders make the wheel read as rubber, not a flat disc.
+      const shoulder = new THREE.Mesh(this._gCyl(r * 0.975, r * 0.975, 0.05, 20), matTire);
+      shoulder.rotation.z = Math.PI / 2; shoulder.position.x = side * (w * 0.5 - 0.03); shoulder.castShadow = true; wg.add(shoulder);
+      const bead = new THREE.Mesh(this._gCyl(r * 0.68, r * 0.68, 0.028, 16), B.rimDark);
+      bead.rotation.z = Math.PI / 2; bead.position.x = side * (w * 0.5 + 0.01); wg.add(bead);
+      const rim = new THREE.Mesh(this._gCyl(r * 0.6, r * 0.6, 0.04, 16), B.rim); rim.rotation.z = Math.PI / 2; rim.position.x = side * (w * 0.5 + 0.03); rim.castShadow = true; wg.add(rim);
+      const hub = new THREE.Mesh(this._gCyl(r * 0.24, r * 0.24, 0.06, 10), matHub); hub.rotation.z = Math.PI / 2; hub.position.x = side * (w * 0.5 + 0.05); hub.castShadow = true; wg.add(hub);
+      const cap = new THREE.Mesh(this._gCyl(r * 0.12, r * 0.12, 0.03, 10), B.chrome); cap.rotation.z = Math.PI / 2; cap.position.x = side * (w * 0.5 + 0.08); wg.add(cap);
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const bolt = new THREE.Mesh(this._gBox(r * 0.11, r * 0.11, 0.04), this.baseMats.chrome);
-        bolt.position.set(side * (w * 0.5 + 0.045), Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4); bolt.castShadow = true; wg.add(bolt);
+        const bolt = new THREE.Mesh(this._gBox(r * 0.11, r * 0.11, 0.04), B.chrome);
+        bolt.position.set(side * (w * 0.5 + 0.065), Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4); bolt.castShadow = true; wg.add(bolt);
       }
     }
+    // Staggered off-road tread blocks plus shoulder lugs.
+    const nT = 18;
+    for (let i = 0; i < nT; i++) {
+      const a = (i / nT) * Math.PI * 2;
+      const tb = new THREE.Mesh(this._gBox(w * 0.94, r * 0.14, r * 0.22), B.tireTread);
+      tb.position.set(i % 2 ? w * 0.07 : -w * 0.07, Math.cos(a) * r * 0.97, Math.sin(a) * r * 0.97); tb.rotation.x = a; tb.castShadow = true; wg.add(tb);
+      for (const side of [-1, 1]) {
+        const lug = new THREE.Mesh(this._gBox(w * 0.22, r * 0.16, r * 0.18), B.tireTread);
+        lug.position.set(side * w * 0.4, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); lug.rotation.x = a; lug.castShadow = true; wg.add(lug);
+      }
+    }
+    // Merge the wheel by material so the extra detail stays cheap while the group still spins.
+    this._compact(wg, null);
+    wheels.push(wg); return wg;
+  }
+
+  // ---------------------------------------------------------------- detail kits
+  _detailHumvee(g, body, turret) {
+    const B = this.baseMats;
+    // Hood vents, bulge, latches and brush-guard mesh.
+    for (const sx of [-0.62, 0.62]) {
+      for (let i = 0; i < 3; i++) this._b(g, B.dark, 0.42, 0.035, 0.085, sx, 1.57 - i * 0.006, -1.42 + i * 0.12);
+      this._b(g, B.steel, 0.09, 0.05, 0.16, sx * 1.48, 1.56, -2.18);
+    }
+    this._b(g, body, 0.78, 0.045, 0.9, 0, 1.589, -1.68);
+    for (const sx of [-0.12, 0.12]) for (let i = 0; i < 3; i++) this._b(g, B.dark, 0.1, 0.02, 0.16, sx, 1.614, -1.92 + i * 0.24);
+    for (const sx of [-0.42, -0.21, 0.21, 0.42]) this._b(g, B.dark, 0.055, 0.66, 0.055, sx, 1.28, -2.5);
+    this._b(g, B.dark, 1.06, 0.055, 0.055, 0, 1.58, -2.5);
+    for (let i = -3; i <= 3; i++) this._b(g, B.steel, 0.62, 0.025, 0.025, 0, 0.96 + i * 0.08, -2.44);
+    for (const sx of [-0.44, 0.44]) {
+      this._c(g, B.dark, 0.09, 0.09, 0.1, 10, sx, 0.92, -2.48, Math.PI / 2);
+      this._c(g, B.amber, 0.065, 0.065, 0.04, 10, sx, 0.92, -2.54, Math.PI / 2);
+    }
+    // Snorkel and air intake on the right A-pillar.
+    this._c(g, B.dark, 0.065, 0.075, 1.05, 10, 1.03, 2.02, -1.14);
+    this._c(g, B.dark, 0.085, 0.085, 0.16, 10, 1.03, 2.55, -1.18, Math.PI / 2);
+    this._b(g, B.steel, 0.12, 0.05, 0.18, 1.03, 2.58, -1.26);
+    // Ballistic side plates, window frames, doors, hinges, handles, mirrors, steps and mud flaps.
+    for (const sx of [-1, 1]) {
+      const x = sx * 1.14;
+      for (const z of [-0.45, 0.45]) {
+        this._b(g, body, 0.06, 0.5, 0.72, x, 1.55, z, 0, 0, sx * -0.06);
+        this._b(g, B.dark, 0.07, 0.05, 0.74, x + sx * 0.025, 1.81, z);
+        this._bolts(g, B.steel, x + sx * 0.04, 1.75, z - 0.3, 4, 0, 0, 0.2, 0.04);
+        this._bolts(g, B.steel, x + sx * 0.04, 1.35, z - 0.3, 4, 0, 0, 0.2, 0.04);
+      }
+      this._b(g, B.dark, 0.07, 0.08, 1.62, sx * 1.08, 2.34, 0.2);
+      this._b(g, B.dark, 0.07, 0.08, 1.62, sx * 1.08, 1.8, 0.2);
+      this._b(g, B.dark, 0.07, 0.62, 0.06, sx * 1.08, 2.07, -0.72);
+      this._b(g, B.dark, 0.07, 0.62, 0.06, sx * 1.08, 2.07, 0.24);
+      this._b(g, B.glassDark, 0.035, 0.16, 0.58, sx * 1.055, 2.07, -0.24);
+      for (const z of [-0.72, 0.24, 1.16]) this._b(g, B.dark, 0.035, 1.0, 0.03, sx * 1.045, 1.98, z);
+      for (const y of [1.58, 2.34]) this._b(g, B.steel, 0.06, 0.1, 0.16, sx * 1.07, y, -0.66);
+      this._b(g, B.steel, 0.055, 0.055, 0.2, sx * 1.075, 1.88, -0.02);
+      this._b(g, B.dark, 0.06, 0.04, 0.16, sx * 1.08, 1.88, -0.02);
+      this._b(g, B.dark, 0.16, 0.04, 0.04, sx * 1.17, 2.12, -1.04);
+      this._b(g, B.dark, 0.05, 0.26, 0.2, sx * 1.26, 2.05, -1.04);
+      this._b(g, B.glassDark, 0.035, 0.2, 0.15, sx * 1.29, 2.05, -1.04);
+      this._b(g, B.steel, 0.32, 0.05, 2.15, sx * 1.14, 0.63, 0.0);
+      for (let i = 0; i < 6; i++) this._b(g, B.rubber, 0.24, 0.025, 0.16, sx * 1.14, 0.665, -0.78 + i * 0.31);
+      for (const z of [-0.72, 0.72]) this._b(g, B.dark, 0.08, 0.16, 0.08, sx * 1.02, 0.62, z);
+      for (const wz of [-1.5, 1.45]) {
+        this._b(g, B.dark, 0.1, 0.66, 1.16, sx * 0.88, 0.95, wz);
+        this._b(g, B.rubber, 0.32, 0.36, 0.06, sx * 1.06, 0.78, wz + (wz < 0 ? 0.74 : -0.74));
+        this._b(g, B.steel, 0.04, 0.1, 0.04, sx * 1.02, 0.72, wz + (wz < 0 ? 0.74 : -0.74));
+        this._bolts(g, B.steel, sx * 1.21, 1.22, wz - 0.5, 5, 0, 0, 0.25, 0.04);
+      }
+      this._c(g, B.dark, 0.075, 0.075, 0.04, 10, sx * 1.075, 1.42, 1.16, 0, 0, Math.PI / 2);
+      this._b(g, B.steel, 0.07, 0.24, 0.56, sx * 0.98, 2.88, 0.98);
+    }
+    // Rear door frame, hinges, handle, ladder, step and mud flaps.
+    for (const y of [2.32, 1.84]) this._b(g, B.dark, 1.92, 0.06, 0.07, 0, y, 1.75);
+    for (const sx of [-0.32, 0.32]) this._b(g, B.steel, 0.12, 0.08, 0.08, sx, 1.86, 1.78);
+    for (const y of [1.55, 2.18]) this._b(g, B.steel, 0.06, 0.16, 0.06, 0.94, y, 1.76);
+    this._c(g, B.steel, 0.06, 0.08, 0.06, 10, -0.7, 1.36, 1.82, Math.PI / 2);
+    this._c(g, B.dark, 0.035, 0.035, 0.46, 8, 0.86, 1.5, 1.92);
+    for (const y of [1.42, 1.58]) this._b(g, B.steel, 0.34, 0.035, 0.035, 0.72, y, 1.92);
+    this._b(g, B.steel, 0.16, 0.05, 0.28, 0, 0.55, 2.28);
+    for (const sx of [-0.9, 0.9]) this._b(g, B.rubber, 0.34, 0.32, 0.06, sx, 0.72, 2.3);
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2;
-      const tb = new THREE.Mesh(this._gBox(w * 0.96, r * 0.16, r * 0.34), this.baseMats.tireTread);
-      tb.position.set(0, Math.cos(a) * r * 0.96, Math.sin(a) * r * 0.96); tb.rotation.x = a; tb.castShadow = true; wg.add(tb);
+      this._b(g, B.tireTread, 0.07, 0.11, 0.12, Math.cos(a) * 0.4, 1.72 + Math.sin(a) * 0.4, 1.86);
     }
-    wheels.push(wg); return wg;
+    // Roof rails, cargo straps, spotlight, exhaust and antenna mount.
+    for (const sx of [-0.95, 0.95]) {
+      this._b(g, B.steel, 0.07, 0.09, 2.72, sx, 2.54, 0.36);
+      this._bolts(g, B.steel, sx, 2.6, -0.72, 6, 0, 0, 0.42, 0.035);
+    }
+    for (const z of [0.72, 1.02]) this._b(g, B.dark, 1.86, 0.045, 0.06, 0, 2.98, z);
+    for (const sx of [-0.42, 0.42]) this._b(g, B.dark, 0.06, 0.045, 1.8, sx, 2.98, 1.06);
+    this._c(g, B.dark, 0.11, 0.13, 0.2, 12, -0.78, 2.5, -0.94, Math.PI / 2);
+    this._c(g, B.light, 0.085, 0.085, 0.045, 12, -0.78, 2.5, -1.05, Math.PI / 2);
+    this._sprite(g, this.glowWarm, -0.78, 2.5, -1.16, 1.0, 0.7);
+    this._c(g, B.exhaust, 0.055, 0.065, 0.9, 8, -0.94, 0.7, 1.35, Math.PI / 2);
+    this._c(g, B.exhaust, 0.075, 0.075, 0.12, 10, -0.94, 0.7, 1.82, Math.PI / 2);
+    this._b(g, B.dark, 0.16, 0.12, 0.16, -0.86, 2.7, 1.35);
+    // Turret shield bolts, ammo can and gunner sight hood.
+    this._bolts(turret, B.steel, -0.56, 0.92, -0.25, 5, 0.028, 0, 0, 0.045);
+    this._b(turret, B.oliveDark, 0.34, 0.26, 0.22, 0.48, 0.38, 0.1);
+    this._b(turret, B.accentYellow, 0.35, 0.05, 0.23, 0.48, 0.52, 0.1);
+    this._b(turret, B.dark, 0.26, 0.05, 0.16, 0.26, 0.94, -0.26);
+    this._b(turret, B.steel, 0.2, 0.1, 0.05, 0, 0.84, -0.32);
+  }
+
+  _detailTechnical(g, body, turret) {
+    const B = this.baseMats;
+    // Hood scoop, vents, latches, brush guard, winch, skid plate and fog lights.
+    this._b(g, body, 0.92, 0.05, 0.62, 0, 1.565, -1.55);
+    for (const sx of [-0.25, 0.25]) for (let i = 0; i < 3; i++) this._b(g, B.dark, 0.14, 0.025, 0.08, sx, 1.6, -1.72 + i * 0.16);
+    for (const sx of [-0.82, 0.82]) {
+      this._b(g, B.steel, 0.08, 0.05, 0.14, sx, 1.5, -1.82);
+      this._b(g, B.steel, 0.08, 0.05, 0.14, sx, 1.48, -1.3);
+    }
+    for (const sx of [-0.34, -0.11, 0.11, 0.34]) this._b(g, B.dark, 0.045, 0.58, 0.045, sx, 1.12, -2.5);
+    this._b(g, B.dark, 0.86, 0.045, 0.045, 0, 1.4, -2.5);
+    for (let i = -2; i <= 2; i++) this._b(g, B.steel, 0.5, 0.025, 0.025, 0, 0.95 + i * 0.09, -2.38);
+    this._b(g, B.steel, 1.1, 0.04, 0.9, 0, 0.5, -2.65, 0.25);
+    for (const sx of [-0.48, 0.48]) {
+      this._c(g, B.dark, 0.085, 0.085, 0.1, 10, sx, 0.9, -2.44, Math.PI / 2);
+      this._c(g, B.amber, 0.06, 0.06, 0.04, 10, sx, 0.9, -2.5, Math.PI / 2);
+    }
+    // Steps, flares, door detail, mirrors, decals and mud flaps.
+    for (const sx of [-1, 1]) {
+      const x = sx * 1.0;
+      this._b(g, B.steel, 0.3, 0.05, 1.75, x + sx * 0.06, 0.58, -0.42);
+      for (let i = 0; i < 5; i++) this._b(g, B.rubber, 0.22, 0.025, 0.15, x + sx * 0.06, 0.615, -1.06 + i * 0.32);
+      for (const z of [-1.0, 0.1]) this._b(g, B.dark, 0.08, 0.14, 0.08, x - sx * 0.05, 0.58, z);
+      for (const wz of [-1.42, 1.36]) {
+        this._b(g, B.dark, 0.1, 0.62, 1.06, sx * 0.82, 0.85, wz);
+        this._b(g, body, 0.1, 0.1, 1.24, sx * 1.04, 1.18, wz, 0, 0, sx * -0.1);
+        this._bolts(g, B.steel, sx * 1.09, 1.22, wz - 0.46, 5, 0, 0, 0.23, 0.04);
+        this._b(g, B.rubber, 0.3, 0.32, 0.06, sx * 0.98, 0.68, wz + (wz < 0 ? 0.66 : -0.66));
+      }
+      for (const z of [-1.38, -0.46]) this._b(g, B.dark, 0.035, 0.72, 0.03, sx * 0.945, 1.68, z);
+      this._b(g, B.steel, 0.05, 0.05, 0.18, sx * 0.96, 1.56, -0.62);
+      for (const y of [1.44, 1.9]) this._b(g, B.steel, 0.06, 0.09, 0.13, sx * 0.96, y, -1.3);
+      this._b(g, body, 0.16, 0.035, 1.1, sx * 0.95, 2.0, -0.92);
+      this._b(g, B.dark, 0.14, 0.03, 0.04, sx * 1.12, 1.92, -1.62);
+      this._b(g, B.dark, 0.05, 0.22, 0.17, sx * 1.19, 1.84, -1.62);
+      this._b(g, B.glassDark, 0.035, 0.16, 0.12, sx * 1.215, 1.84, -1.62);
+      this._decal(g, this.decalSRT, 0.56, 0.2, sx * 0.955, 1.62, -0.92, 0, sx * Math.PI / 2, 0);
+    }
+    // Bed rails, tie-downs, cargo straps, tailgate chains and rear step.
+    for (const sx of [-0.86, 0.86]) {
+      this._b(g, B.steel, 0.07, 0.08, 2.2, sx, 1.7, 1.04);
+      this._bolts(g, B.steel, sx, 1.74, 0.1, 6, 0, 0, 0.36, 0.035);
+      this._c(g, B.dark, 0.035, 0.035, 0.42, 8, sx, 1.55, 2.08);
+    }
+    for (const z of [0.55, 1.05, 1.55]) this._b(g, B.dark, 1.7, 0.04, 0.055, 0, 1.72, z);
+    for (const sx of [-0.42, 0.42]) this._b(g, B.dark, 0.055, 0.04, 1.1, sx, 1.72, 1.05);
+    this._b(g, B.steel, 1.2, 0.05, 0.26, 0, 0.5, 2.32);
+    for (const sx of [-0.55, 0.55]) this._b(g, B.rubber, 0.3, 0.28, 0.06, sx * 1.25, 0.66, 2.12);
+    // Roll-bar braces, roof rack rails, spotlight, antennas and exhaust.
+    for (const sx of [-0.82, 0.82]) this._b(g, B.dark, 0.06, 0.06, 1.2, sx, 2.48, -0.5, 0.38);
+    this._b(g, B.dark, 1.64, 0.06, 0.06, 0, 2.62, 0.02);
+    this._c(g, B.dark, 0.1, 0.12, 0.2, 10, 0, 2.24, -1.7, Math.PI / 2);
+    this._c(g, B.light, 0.08, 0.08, 0.04, 10, 0, 2.24, -1.81, Math.PI / 2);
+    this._b(g, B.dark, 0.16, 0.12, 0.16, 0.84, 2.5, 1.2);
+    this._c(g, B.exhaust, 0.055, 0.065, 1.8, 8, -0.86, 0.5, 0.7, Math.PI / 2);
+    // Turret shield braces, ammo box and sight hood.
+    this._b(turret, B.dark, 0.06, 0.5, 0.06, -0.42, 0.72, -0.12, 0, 0, -0.25);
+    this._b(turret, B.dark, 0.06, 0.5, 0.06, 0.42, 0.72, -0.12, 0, 0, 0.25);
+    this._b(turret, B.oliveDark, 0.34, 0.22, 0.24, -0.4, 0.42, 0.08);
+    this._b(turret, B.accentYellow, 0.35, 0.05, 0.25, -0.4, 0.54, 0.08);
+    this._b(turret, B.dark, 0.24, 0.05, 0.14, 0.26, 1.02, -0.2);
+  }
+
+  _detailApc(g, body, turret) {
+    const B = this.baseMats;
+    // Sloped glacis applique, bow rail, tow shackles, headlight cages and nose bolts.
+    this._b(g, body, 2.1, 0.08, 1.05, 0, 1.62, -3.06, 0.42);
+    this._b(g, B.accentYellow, 1.6, 0.06, 0.07, 0, 1.7, -3.4, 0.42);
+    this._b(g, B.steel, 2.3, 0.07, 0.2, 0, 1.12, -3.8, 0.42);
+    for (const sx of [-0.55, 0.55]) {
+      this._c(g, B.steel, 0.07, 0.07, 0.18, 10, sx, 0.86, -3.72, Math.PI / 2);
+      this._b(g, B.steel, 0.3, 0.06, 0.06, sx, 0.86, -3.82);
+    }
+    for (const sx of [-0.86, 0.86]) {
+      for (const dx of [-0.18, 0.18]) this._b(g, B.steel, 0.035, 0.34, 0.035, sx + dx, 1.36, -3.92);
+      this._b(g, B.steel, 0.38, 0.035, 0.035, sx, 1.53, -3.92);
+      for (const dz of [-0.12, 0.12]) this._b(g, B.steel, 0.38, 0.035, 0.035, sx, 1.36, -3.92 + dz);
+    }
+    this._bolts(g, B.steel, -1.0, 1.52, -3.6, 10, 0.22, 0, 0, 0.045);
+    // Spaced side armor, firing ports, stowage, mud flaps, grab rails and wheels.
+    for (const sx of [-1, 1]) {
+      const x = sx * 1.47;
+      for (const z of [-2.7, -1.95, -0.35, 0.4, 1.1, 1.9, 2.7]) {
+        this._b(g, body, 0.08, 0.42, 0.62, x, 1.42, z, 0, 0, sx * -0.05);
+        this._bolts(g, B.steel, x + sx * 0.05, 1.59, z - 0.24, 3, 0, 0, 0.24, 0.04);
+        this._bolts(g, B.steel, x + sx * 0.05, 1.25, z - 0.24, 3, 0, 0, 0.24, 0.04);
+      }
+      for (const wz of [-1.9, -0.3, 1.3]) {
+        this._b(g, B.dark, 0.1, 0.28, 0.5, sx * 1.34, 1.86, wz);
+        this._b(g, B.glassDark, 0.045, 0.16, 0.36, sx * 1.39, 1.86, wz);
+        this._b(g, body, 0.14, 0.08, 0.56, sx * 1.37, 2.04, wz, 0, 0, sx * -0.18);
+      }
+      for (const wz of [-2.65, 2.55]) {
+        this._b(g, B.oliveDark, 0.16, 0.42, 0.82, sx * 1.5, 1.56, wz);
+        this._b(g, B.steel, 0.18, 0.05, 0.84, sx * 1.5, 1.78, wz);
+        this._b(g, B.accentOrange, 0.03, 0.08, 0.7, sx * 1.59, 1.56, wz);
+        this._b(g, B.steel, 0.06, 0.14, 0.1, sx * 1.59, 1.56, wz);
+      }
+      for (const wz of [-2.25, -1.1, 1.1, 2.25]) {
+        this._b(g, B.rubber, 0.34, 0.34, 0.06, sx * 1.42, 0.78, wz + (wz < 0 ? -0.5 : 0.5));
+        this._b(g, B.steel, 0.05, 0.12, 0.05, sx * 1.44, 0.74, wz + (wz < 0 ? -0.5 : 0.5));
+      }
+      this._c(g, B.steel, 0.035, 0.035, 2.1, 8, sx * 1.16, 2.06, 0.4, Math.PI / 2);
+      for (const wz of [-0.6, 0.4, 1.4]) this._b(g, B.steel, 0.06, 0.12, 0.06, sx * 1.16, 2.0, wz);
+    }
+    // Rear ramp frame, hinges, vision block and ladder.
+    for (const y of [1.96, 1.1]) this._b(g, B.dark, 1.9, 0.08, 0.08, 0, y, 3.66);
+    for (const sx of [-0.85, 0.85]) this._b(g, B.steel, 0.12, 0.2, 0.08, sx, 1.56, 3.7);
+    this._b(g, B.glassDark, 0.5, 0.16, 0.05, 0, 2.04, 3.62);
+    this._b(g, body, 0.7, 0.06, 0.2, 0, 2.16, 3.6, 0.2);
+    for (const y of [1.35, 1.6, 1.85]) this._b(g, B.steel, 0.56, 0.04, 0.04, -1.0, y, 3.76);
+    for (const z of [3.64, 3.76]) this._b(g, B.steel, 0.04, 0.62, 0.04, -1.26, 1.56, z);
+    // Roof hatches, stowage rails and antennas.
+    for (const sx of [-1.25, 1.25]) {
+      this._b(g, B.steel, 0.14, 0.06, 0.3, sx, 2.06, 2.72);
+      for (const dz of [-0.2, 0.2]) this._b(g, B.steel, 0.08, 0.12, 0.08, sx + 0.3, 2.0, 2.35 + dz);
+    }
+    for (const sx of [-1.0, 1.0]) {
+      this._b(g, B.dark, 0.05, 0.05, 1.3, sx, 2.19, 2.5);
+      this._c(g, B.steel, 0.018, 0.018, 2.1, 6, sx, 3.0, 2.0);
+      this._b(g, B.accentOrange, 0.06, 0.07, 0.06, sx, 4.02, 2.0);
+    }
+    // Turret roof ribs, lifting hooks and extra smoke canisters.
+    this._b(turret, B.oliveDark, 1.5, 0.08, 0.2, 0, 0.94, 0.66);
+    this._bolts(turret, B.steel, -0.7, 0.97, 0.74, 8, 0.2, 0, 0, 0.045);
+    for (const sx of [-0.4, 0, 0.4]) this._b(turret, body, 0.08, 0.06, 1.35, sx, 0.95, 0.02);
+    for (const sx of [-1, 1]) {
+      for (const dz of [-0.2, 0.15]) {
+        this._c(turret, B.dark, 0.065, 0.065, 0.3, 8, sx * 0.98, 0.78, 0.1 + dz, 0.55, 0, sx > 0 ? -0.4 : 0.4);
+        this._c(turret, B.accentYellow, 0.07, 0.07, 0.05, 8, sx * 0.94, 0.88, 0.04 + dz, 0.55, 0, sx > 0 ? -0.4 : 0.4);
+      }
+    }
+    this._b(turret, B.steel, 0.3, 0.22, 0.36, 0.55, 0.8, 0.66);
+    this._b(turret, B.accentYellow, 0.31, 0.05, 0.37, 0.55, 0.93, 0.66);
+  }
+
+  _detailTank(g, body, turret) {
+    const B = this.baseMats;
+    // Track guide horns, ERA side blocks, stowage boxes, tow hooks and mud guards.
+    for (const sx of [-1, 1]) {
+      const tx = sx * 1.58;
+      for (let i = 0; i < 11; i++) {
+        const wz = -3.1 + i * 0.62;
+        for (const sy of [1.34, 0.02]) this._b(g, B.steel, 0.16, 0.08, 0.16, tx + sx * 0.02, sy, wz);
+      }
+      for (let i = 0; i < 7; i++) {
+        const wz = -2.85 + i * 0.95;
+        this._b(g, body, 0.2, 0.34, 0.62, sx * 1.94, 1.44, wz, 0, 0, sx * -0.04);
+        this._bolts(g, B.steel, sx * 2.045, 1.54, wz - 0.22, 3, 0, 0, 0.22, 0.045);
+        this._b(g, B.dark, 0.22, 0.05, 0.64, sx * 1.94, 1.3, wz);
+      }
+      this._b(g, B.oliveDark, 0.18, 0.3, 0.9, sx * 1.88, 1.72, 2.2);
+      this._b(g, B.steel, 0.2, 0.05, 0.92, sx * 1.88, 1.89, 2.2);
+      for (const wz of [-1.8, -0.6, 0.6, 1.8]) this._b(g, B.steel, 0.08, 0.1, 0.16, sx * 1.96, 1.66, wz);
+      this._b(g, B.rubber, 0.72, 0.3, 0.06, sx * 1.58, 1.08, -3.58);
+      this._b(g, B.rubber, 0.72, 0.3, 0.06, sx * 1.58, 1.08, 3.58);
+    }
+    // Glacis applique, driver periscopes, bow MG, tow shackles.
+    this._b(g, body, 2.7, 0.08, 1.15, 0, 1.54, -3.02, 0.42);
+    this._bolts(g, B.steel, -1.15, 1.56, -3.55, 10, 0.25, 0.1, 0, 0.045);
+    for (const sx of [-0.3, 0, 0.3]) this._b(g, B.glassDark, 0.2, 0.08, 0.1, sx, 1.78, -2.86);
+    this._b(g, B.dark, 0.22, 0.22, 0.24, 0.72, 1.74, -2.8);
+    this._c(g, B.gunDark, 0.035, 0.04, 0.8, 8, 0.72, 1.74, -3.3, Math.PI / 2);
+    for (const sx of [-0.62, 0.62]) {
+      this._c(g, B.steel, 0.08, 0.08, 0.2, 10, sx, 0.96, -3.68, Math.PI / 2);
+      this._b(g, B.steel, 0.34, 0.07, 0.07, sx, 0.96, -3.8);
+    }
+    // Engine deck grilles, exhaust guards, fuel drum straps and roof handles.
+    for (let i = 0; i < 8; i++) this._b(g, B.dark, 2.0, 0.03, 0.08, 0, 1.84, 1.95 + i * 0.16);
+    for (const sx of [-0.75, 0.75]) {
+      for (const dz of [-0.2, 0.2]) this._b(g, B.dark, 0.06, 0.56, 0.04, sx + dz, 2.2, 3.3);
+      this._b(g, B.steel, 0.4, 0.05, 0.05, sx, 2.48, 3.3);
+    }
+    for (const sx of [-1.05, 1.05]) this._b(g, B.steel, 0.6, 0.1, 0.16, sx, 1.62, 3.55);
+    for (const sx of [-0.9, 0.9]) {
+      this._c(g, B.steel, 0.03, 0.03, 1.2, 8, sx, 1.96, 1.2, Math.PI / 2);
+      this._b(g, B.steel, 0.07, 0.12, 0.07, sx, 1.9, 0.7);
+      this._b(g, B.steel, 0.07, 0.12, 0.07, sx, 1.9, 1.7);
+    }
+    // Turret mantlet cover, coax MG, cupola vision blocks, roof ribs, side blocks and bustle rack.
+    this._b(turret, B.oliveDark, 0.62, 0.4, 0.5, 0, 0.5, -1.08);
+    this._c(turret, B.gunDark, 0.035, 0.04, 0.7, 8, 0.32, 0.6, -1.6, Math.PI / 2);
+    for (const dx of [-0.2, 0.2]) this._c(turret, B.glassDark, 0.06, 0.06, 0.09, 10, 0.42 + dx, 0.95, 0.33, 0, 0, Math.PI / 2);
+    for (const sx of [-0.7, 0, 0.7]) this._b(turret, body, 0.1, 0.06, 1.3, sx, 0.78, 0.22);
+    this._bolts(turret, B.steel, -0.86, 0.78, -0.72, 6, 0.34, 0, 0, 0.045);
+    for (const sx of [-1, 1]) {
+      for (const dz of [-0.15, 0.65]) {
+        this._b(turret, body, 0.1, 0.34, 0.62, sx * 1.26, 0.56, dz);
+        this._bolts(turret, B.steel, sx * 1.32, 0.66, dz - 0.2, 3, 0, 0, 0.2, 0.04);
+      }
+      for (const dz of [-0.5, 0.9]) this._c(turret, B.steel, 0.05, 0.05, 0.1, 8, sx * 1.2, 0.4, dz, 0, 0, Math.PI / 2);
+    }
+    for (const sz of [-1, 1]) this._c(turret, B.steel, 0.025, 0.025, 1.7, 8, 0, 0.62, 1.55 + sz * 0.3, 0, 0, Math.PI / 2);
+    for (const sx of [-0.82, -0.4, 0, 0.4, 0.82]) this._b(turret, B.steel, 0.04, 0.24, 0.04, sx, 0.52, 1.84);
+    this._b(turret, B.canvas, 0.5, 0.24, 0.38, 0.48, 0.58, 1.55);
+    this._b(turret, B.steel, 0.32, 0.04, 0.04, -0.5, 1.2, -0.32);
+    for (const dx of [-0.14, 0.14]) this._b(turret, B.steel, 0.04, 0.2, 0.04, -0.5 + dx, 1.1, -0.32);
+    this._b(turret, B.steel, 0.12, 0.08, 0.22, 0.42, 1.06, 0.78);
+    this._b(turret, B.dark, 0.24, 0.05, 0.24, -0.5, 1.06, 0.6);
   }
 
   // ---------------------------------------------------------------- model builders
@@ -323,6 +710,7 @@ export class VehicleManager {
     this._b(turret, B.dark, 0.16, 0.12, 0.2, 0.26, 0.88, -0.1);
     this._b(turret, B.cyanLight, 0.1, 0.07, 0.04, 0.26, 0.9, -0.21);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.7, -2.7); turret.add(muzzle);
+    this._detailHumvee(g, body, turret);
     return { group: g, turret, muzzle, wheels };
   }
 
@@ -473,6 +861,7 @@ export class VehicleManager {
     this._b(turret, B.dark, 0.14, 0.1, 0.18, -0.26, 0.98, -0.1);
     this._b(turret, B.cyanLight, 0.09, 0.06, 0.04, -0.26, 1.0, -0.2);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.82, -2.28); turret.add(muzzle);
+    this._detailTechnical(g, body, turret);
     return { group: g, turret, muzzle, wheels };
   }
 
@@ -598,6 +987,7 @@ export class VehicleManager {
     }
     this._c(turret, B.dark, 0.015, 0.015, 1.4, 5, -0.55, 1.45, 0.55);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.64, -3.75); turret.add(muzzle);
+    this._detailApc(g, body, turret);
     return { group: g, turret, muzzle, wheels };
   }
 
@@ -735,6 +1125,7 @@ export class VehicleManager {
     this._c(turret, B.light, 0.12, 0.12, 0.05, 12, -0.5, 1.05, -0.28, Math.PI / 2);
     this._sprite(turret, this.glowWarm, -0.5, 1.05, -0.36, 0.9, 0.65);
     const muzzle = new THREE.Object3D(); muzzle.position.set(0, 0.53, -5.75); turret.add(muzzle);
+    this._detailTank(g, body, turret);
     return { group: g, turret, muzzle, wheels };
   }
 
@@ -992,7 +1383,7 @@ export class VehicleManager {
       if (g.vm) { g.vm.setVisible(false); g.vm.setWeapon?.(p.primaryId); }
       g.audio?.playUi?.('click');
       if (unsafe && !p.dead) p.takeDamage(9, { ignoreVehicle: true, weapon: 'DISMOUNT' });
-      if (!p.dead) { p._camInit = false; p.syncCamera(0.016); g.notify?.('ON FOOT', ''); }
+      if (!p.dead) { p._camInit = false; p.syncCamera(0.016); g.ui?.hud?.clearTransient?.(); g.notify?.('ON FOOT', ''); }
       if (g.touch) g.touch.update({ interactNear: false, driving: false });
     }
     this.aimBlend = 0;

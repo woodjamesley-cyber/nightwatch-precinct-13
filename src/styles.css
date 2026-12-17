@@ -2155,3 +2155,35 @@ select:focus { border-color: var(--amber); }
     bottom: max(8px, env(safe-area-inset-bottom));
   }
 }
+
+/* ============================================================================
+   WAVE 5 LAYOUT FIXES — desktop banner clearance and tablet touch HUD
+   ============================================================================ */
+
+/* Desktop: the mode banner drops below the objective card, and toasts drop below the banner. */
+@media (min-width: 901px) and (min-height: 561px) {
+  .hud:not(.touch) .hud-banner { top: calc(max(76px, calc(env(safe-area-inset-top) + 70px)) + 140px); width: min(860px, 74vw); }
+  .hud:not(.touch).banner-up .hud-toasts { top: calc(max(76px, calc(env(safe-area-inset-top) + 70px)) + 250px); }
+  .hud:not(.touch).assault .hud-banner { top: calc(max(160px, calc(env(safe-area-inset-top) + 154px)) + 60px); }
+  .hud:not(.touch).assault.banner-up .hud-toasts { top: calc(max(160px, calc(env(safe-area-inset-top) + 154px)) + 180px); }
+}
+
+/* Touch on tablets / large screens: keep every card clear of the stick and action buttons. */
+@media (min-width: 901px) and (min-height: 561px) {
+  .hud.touch .hud-radar { display: none; }
+  .hud.touch .hud-vitals { left: 50%; transform: translateX(-50%); bottom: max(14px, env(safe-area-inset-bottom)); width: 270px; z-index: 3; }
+  .hud.touch .hud-weapon { top: max(88px, calc(env(safe-area-inset-top) + 82px)); right: max(20px, env(safe-area-inset-right)); bottom: auto; width: 176px; padding: 5px 8px 6px; z-index: 4; }
+  .hud.touch .wpn-name { font-size: 14px; }
+  .hud.touch #wpn-mag { font-size: 26px; }
+  .hud.touch #wpn-reserve { font-size: 13px; }
+  .hud.touch .wpn-meta, .hud.touch .wpn-flags { display: none; }
+  .hud.touch .hud-killfeed { top: max(204px, calc(env(safe-area-inset-top) + 198px)); right: max(20px, env(safe-area-inset-right)); max-width: 200px; }
+  .hud.touch .hud-objective { width: min(300px, 30vw); }
+  .touch-layer .touch-util { top: calc(max(76px, calc(env(safe-area-inset-top) + 70px)) + 146px); left: max(24px, env(safe-area-inset-left)); flex-direction: row; flex-wrap: wrap; width: 292px; gap: 6px; }
+  .hud.touch .hud-banner { top: 42%; width: min(680px, 62vw); }
+  .hud.touch .hud-toasts, .hud.touch.banner-up .hud-toasts { top: 56%; }
+  .hud.touch .hud-radio { bottom: 108px; width: min(440px, 46vw); }
+  .hud.touch .hud-vehicle { top: max(88px, calc(env(safe-area-inset-top) + 82px)); right: max(20px, env(safe-area-inset-right)); bottom: auto; width: 184px; padding: 5px 8px 6px; }
+  .hud.touch .hud-build { bottom: max(122px, calc(env(safe-area-inset-bottom) + 118px)); }
+  .hud.touch.build-up .hud-radio { bottom: 190px; }
+}

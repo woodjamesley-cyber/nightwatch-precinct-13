@@ -190,10 +190,11 @@ export class Player {
     const sy = Math.sin(this.yaw), cy = Math.cos(this.yaw);
     _camRight.set(cy, 0, -sy);
     _camBack.set(sy, 0, cy);
-    const bob = bc.cameraBob ?? 0.85;
+    const bodycamOn = bc.enabled === true;
+    const bob = bodycamOn ? (bc.cameraBob ?? 0.85) : 0;
     const adsCut = 1 - ads * 0.72;
     const bobY = Math.sin(this.bobT * 2) * 0.018 * this.bobAmt * bob * adsCut;
-    const breathe = Math.sin(g.time * 1.35) * 0.004 * (this.crouching ? 1.5 : 1) * (bc.breathing ?? 0.8) * adsCut;
+    const breathe = bodycamOn ? Math.sin(g.time * 1.35) * 0.004 * (this.crouching ? 1.5 : 1) * (bc.breathing ?? 0.8) * adsCut : 0;
     _camTarget.set(this.x, this.cameraEyeY(), this.z);
     _camTarget.addScaledVector(_camRight, this.lean * 0.22);
     _camTarget.y += bobY + breathe - this.landKick * 0.12 - deadE * 0.25;

@@ -340,6 +340,199 @@ function texFabric() {
 }
 
 // ---------------------------------------------------------------------------
+// Grayscale height / bump maps (small, tileable, shared across materials)
+// ---------------------------------------------------------------------------
+function grayGrain(ctx, w, h, rng, amount = 18) {
+  const img = ctx.getImageData(0, 0, w, h), d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const n = (rng() - 0.5) * 2 * amount;
+    const v = d[i] + n < 0 ? 0 : d[i] + n > 255 ? 255 : d[i] + n;
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+function grayBlob(ctx, w, h, rng, value, count, rMin, rMax, alpha = 0.35) {
+  for (let i = 0; i < count; i++) {
+    const x = rng() * w, y = rng() * h, r = rMin + rng() * (rMax - rMin);
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${value},${value},${value},${alpha})`);
+    g.addColorStop(1, `rgba(${value},${value},${value},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+}
+function texAsphaltBump() {
+  const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(301);
+  ctx.fillStyle = '#7c7c7c'; ctx.fillRect(0, 0, s, s);
+  grayBlob(ctx, s, s, rng, 170, 16, 20, 70, 0.28);
+  grayBlob(ctx, s, s, rng, 70, 16, 18, 60, 0.3);
+  // raised aggregate chips
+  for (let i = 0; i < 2800; i++) {
+    const v = 115 + rng() * 105 | 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.22 + rng() * 0.42})`;
+    ctx.beginPath(); ctx.arc(rng() * s, rng() * s, 0.4 + rng() * 1.3, 0, 7); ctx.fill();
+  }
+  cracks(ctx, s, s, rng, 10, 'rgba(18,18,18,0.72)', 86);
+  ctx.strokeStyle = 'rgba(205,205,205,0.22)'; ctx.lineWidth = 1.2;
+  ctx.strokeRect(38, 168, 116, 46);
+  grayGrain(ctx, s, s, rng, 20);
+  return c;
+}
+function texConcreteBump(seed = 311) {
+  const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(seed);
+  ctx.fillStyle = '#828282'; ctx.fillRect(0, 0, s, s);
+  grayBlob(ctx, s, s, rng, 168, 18, 20, 86, 0.22);
+  grayBlob(ctx, s, s, rng, 78, 16, 16, 70, 0.22);
+  // trowel arcs and pores
+  for (let i = 0; i < 26; i++) {
+    const x = rng() * s, y = rng() * s, r = 14 + rng() * 46;
+    ctx.strokeStyle = rng() > 0.5 ? 'rgba(205,205,205,0.16)' : 'rgba(48,48,48,0.18)';
+    ctx.lineWidth = 0.8 + rng() * 2;
+    ctx.beginPath(); ctx.arc(x, y, r, rng() * 1.4, rng() * 1.4 + 1.2); ctx.stroke();
+  }
+  for (let i = 0; i < 380; i++) {
+    const v = rng() > 0.55 ? 40 : 190;
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.2 + rng() * 0.35})`;
+    ctx.beginPath(); ctx.arc(rng() * s, rng() * s, 0.5 + rng() * 1.5, 0, 7); ctx.fill();
+  }
+  // form seams with recessed groove
+  ctx.strokeStyle = 'rgba(28,28,28,0.6)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(0, 128); ctx.lineTo(s, 128); ctx.moveTo(128, 0); ctx.lineTo(128, s); ctx.stroke();
+  ctx.strokeStyle = 'rgba(215,215,215,0.2)'; ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(0, 131); ctx.lineTo(s, 131); ctx.moveTo(131, 0); ctx.lineTo(131, s); ctx.stroke();
+  cracks(ctx, s, s, rng, 4, 'rgba(32,32,32,0.62)', 64);
+  grayGrain(ctx, s, s, rng, 13);
+  return c;
+}
+function texPlasterBump(seed = 317) {
+  const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(seed);
+  ctx.fillStyle = '#888888'; ctx.fillRect(0, 0, s, s);
+  // stucco pebble relief
+  for (let i = 0; i < 2600; i++) {
+    const v = 80 + rng() * 125 | 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.16 + rng() * 0.26})`;
+    ctx.beginPath(); ctx.ellipse(rng() * s, rng() * s, 1 + rng() * 3, 0.8 + rng() * 2.2, rng() * 3, 0, 7); ctx.fill();
+  }
+  grayBlob(ctx, s, s, rng, 165, 12, 24, 76, 0.2);
+  grayBlob(ctx, s, s, rng, 84, 12, 20, 68, 0.22);
+  // trowel sweeps
+  for (let i = 0; i < 18; i++) {
+    const y = rng() * s;
+    ctx.strokeStyle = rng() > 0.5 ? 'rgba(205,205,205,0.14)' : 'rgba(52,52,52,0.16)';
+    ctx.lineWidth = 1 + rng() * 3;
+    ctx.beginPath(); ctx.moveTo(-10, y); ctx.bezierCurveTo(s * 0.3, y + (rng() - 0.5) * 30, s * 0.7, y + (rng() - 0.5) * 30, s + 10, y + (rng() - 0.5) * 16); ctx.stroke();
+  }
+  cracks(ctx, s, s, rng, 4, 'rgba(38,38,38,0.55)', 58);
+  grayGrain(ctx, s, s, rng, 16);
+  return c;
+}
+function texWoodBump() {
+  const s = 256, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(323);
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, s, s);
+  // plank seams
+  for (const y of [0, 64, 128, 192]) {
+    ctx.fillStyle = 'rgba(20,20,20,0.62)'; ctx.fillRect(0, y, s, 3);
+    ctx.fillStyle = 'rgba(205,205,205,0.18)'; ctx.fillRect(0, y + 3, s, 1.2);
+  }
+  // grain ridges running along X, matching the colour wood texture
+  for (let i = 0; i < 140; i++) {
+    const y = rng() * s, depth = rng() > 0.5 ? 198 : 54;
+    ctx.strokeStyle = `rgba(${depth},${depth},${depth},${0.1 + rng() * 0.22})`;
+    ctx.lineWidth = 0.6 + rng() * 2.2;
+    ctx.beginPath(); ctx.moveTo(0, y);
+    for (let x = 0; x <= s; x += 24) ctx.lineTo(x, y + Math.sin(x * 0.04 + i * 1.7) * 3.2 + (rng() - 0.5) * 2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 5; i++) {
+    const x = rng() * s, y = rng() * s;
+    ctx.strokeStyle = 'rgba(26,26,26,0.5)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.ellipse(x, y, 11, 5, 0, 0, 7); ctx.stroke();
+  }
+  grayGrain(ctx, s, s, rng, 9);
+  return c;
+}
+function texMetalBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(331);
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 380; i++) {
+    const y = rng() * s, x = rng() * s, l = 14 + rng() * 70;
+    const v = rng() > 0.5 ? 210 : 48;
+    ctx.strokeStyle = `rgba(${v},${v},${v},${0.08 + rng() * 0.16})`;
+    ctx.lineWidth = 0.5 + rng() * 1.2;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + l, y + (rng() - 0.5) * 1.5); ctx.stroke();
+  }
+  // rivet dimples
+  for (let gy = 16; gy < s; gy += 32) for (let gx = 16; gx < s; gx += 32) {
+    const g = ctx.createRadialGradient(gx, gy, 0, gx, gy, 5);
+    g.addColorStop(0, 'rgba(225,225,225,0.5)'); g.addColorStop(0.55, 'rgba(120,120,120,0.2)'); g.addColorStop(1, 'rgba(40,40,40,0)');
+    ctx.fillStyle = g; ctx.fillRect(gx - 5, gy - 5, 10, 10);
+  }
+  grayBlob(ctx, s, s, rng, 55, 6, 8, 26, 0.2);
+  grayGrain(ctx, s, s, rng, 9);
+  return c;
+}
+function texCorrugatedBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(337);
+  for (let x = 0; x < s; x++) {
+    const v = 128 + Math.sin(((x % 16) / 16) * Math.PI * 2) * 84;
+    ctx.fillStyle = `rgb(${v | 0},${v | 0},${v | 0})`;
+    ctx.fillRect(x, 0, 1, s);
+  }
+  grayBlob(ctx, s, s, rng, 70, 6, 8, 26, 0.22);
+  grayGrain(ctx, s, s, rng, 8);
+  return c;
+}
+function texFabricBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d');
+  ctx.fillStyle = '#7e7e7e'; ctx.fillRect(0, 0, s, s);
+  for (let y = 0; y < s; y += 4) {
+    ctx.fillStyle = 'rgba(205,205,205,0.34)'; ctx.fillRect(0, y, s, 2);
+    ctx.fillStyle = 'rgba(42,42,42,0.28)'; ctx.fillRect(0, y + 2, s, 1);
+  }
+  for (let x = 0; x < s; x += 4) {
+    ctx.fillStyle = 'rgba(35,35,35,0.3)'; ctx.fillRect(x, 0, 1, s);
+    ctx.fillStyle = 'rgba(190,190,190,0.18)'; ctx.fillRect(x + 2, 0, 1, s);
+  }
+  return c;
+}
+function texPaintBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(347);
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, s, s);
+  grayBlob(ctx, s, s, rng, 162, 14, 6, 24, 0.22);
+  grayBlob(ctx, s, s, rng, 76, 12, 4, 20, 0.2);
+  scratches(ctx, s, s, rng, 26, 'rgba(205,205,205,0.2)');
+  grayGrain(ctx, s, s, rng, 14);
+  return c;
+}
+function texRubberBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(353);
+  ctx.fillStyle = '#7e7e7e'; ctx.fillRect(0, 0, s, s);
+  for (let i = 0; i < 1500; i++) {
+    const v = 80 + rng() * 110 | 0;
+    ctx.fillStyle = `rgba(${v},${v},${v},${0.18 + rng() * 0.28})`;
+    ctx.beginPath(); ctx.arc(rng() * s, rng() * s, 0.6 + rng() * 1.7, 0, 7); ctx.fill();
+  }
+  // shallow tread lines
+  for (let y = 0; y < s; y += 24) {
+    ctx.strokeStyle = 'rgba(30,30,30,0.28)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(s, y); ctx.stroke();
+  }
+  grayGrain(ctx, s, s, rng, 12);
+  return c;
+}
+function texCardboardBump() {
+  const s = 128, c = C(s, s), ctx = c.getContext('2d'), rng = mulberry32(359);
+  ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, s, s);
+  for (let x = 0; x < s; x += 6) {
+    ctx.fillStyle = 'rgba(190,190,190,0.18)'; ctx.fillRect(x, 0, 2, s);
+    ctx.fillStyle = 'rgba(58,58,58,0.18)'; ctx.fillRect(x + 3, 0, 1, s);
+  }
+  grayBlob(ctx, s, s, rng, 60, 6, 8, 28, 0.22);
+  grayGrain(ctx, s, s, rng, 10);
+  return c;
+}
+
+// ---------------------------------------------------------------------------
 // Signs, posters, screens, decals
 // ---------------------------------------------------------------------------
 function texSign({ w = 512, h = 192, bg = '#1c4a8a', fg = '#fff8e8', accent = '#ffc928', lines = [], border = true, transparent = false, wear = 0.25, seed = 1, stripe = 'left' }) {
@@ -669,6 +862,10 @@ export function createWorldTextures(renderer) {
     lobbyTile: texTiles('lobby'), morgueTile: texTiles('morgue'), tileBump4: texTileBump(4), tileBump8: texTileBump(8),
     ceiling: texCeiling(), carpet: texCarpet(), metal: texMetal(21), metalPainted: texMetal(25, [78, 128, 134]),
     corrugated: texCorrugated(), wood: texWood(), chainlink: texChainlink(), fabric: texFabric(),
+    asphaltBump: texAsphaltBump(), concreteBump: texConcreteBump(311), concreteBumpDark: texConcreteBump(313),
+    plasterBump: texPlasterBump(317), woodBump: texWoodBump(), metalBump: texMetalBump(),
+    corrugatedBump: texCorrugatedBump(), fabricBump: texFabricBump(), paintBump: texPaintBump(),
+    rubberBump: texRubberBump(), cardboardBump: texCardboardBump(),
   };
   // darken plaster texture for dark walls via variant
   const tex = {
@@ -679,6 +876,12 @@ export function createWorldTextures(renderer) {
     ceiling: make(canvases.ceiling), carpet: make(canvases.carpet), metal: make(canvases.metal),
     metalPainted: make(canvases.metalPainted), corrugated: make(canvases.corrugated), wood: make(canvases.wood),
     chainlink: make(canvases.chainlink, { aniso: true }), fabric: make(canvases.fabric),
+    asphaltBump: make(canvases.asphaltBump, { srgb: false }), concreteBump: make(canvases.concreteBump, { srgb: false }),
+    concreteBumpDark: make(canvases.concreteBumpDark, { srgb: false }), plasterBump: make(canvases.plasterBump, { srgb: false }),
+    woodBump: make(canvases.woodBump, { srgb: false }), metalBump: make(canvases.metalBump, { srgb: false }),
+    corrugatedBump: make(canvases.corrugatedBump, { srgb: false }), fabricBump: make(canvases.fabricBump, { srgb: false }),
+    paintBump: make(canvases.paintBump, { srgb: false }), rubberBump: make(canvases.rubberBump, { srgb: false }),
+    cardboardBump: make(canvases.cardboardBump, { srgb: false }),
   };
   // non-repeating utility textures
   const u = (canvas, opts = {}) => make(canvas, { repeat: false, ...opts });
@@ -742,46 +945,46 @@ export function createWorldTextures(renderer) {
   // -------------------------------------------------------------------------
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const mats = {
-    asphalt: std({ map: tex.asphalt, roughness: 0.86, metalness: 0.08, color: 0xc8d0dc }),
-    concrete: std({ map: tex.concrete, roughness: 0.9, metalness: 0.02, color: 0xdfe2e4 }),
-    concreteDark: std({ map: tex.concreteDark, roughness: 0.92, metalness: 0.02, color: 0xc2c8ce }),
-    concreteWall: std({ map: tex.concrete, roughness: 0.94, metalness: 0.02, color: 0xb8c0c6 }),
-    plaster: std({ map: tex.plaster, roughness: 0.92, metalness: 0.0, color: 0xf0ead8 }),
-    plasterDark: std({ map: tex.plasterDark, roughness: 0.94, metalness: 0.0, color: 0xc8cfc8 }),
+    asphalt: std({ map: tex.asphalt, bumpMap: tex.asphaltBump, bumpScale: 0.9, roughness: 0.86, metalness: 0.08, color: 0xc8d0dc }),
+    concrete: std({ map: tex.concrete, bumpMap: tex.concreteBump, bumpScale: 0.7, roughness: 0.9, metalness: 0.02, color: 0xdfe2e4 }),
+    concreteDark: std({ map: tex.concreteDark, bumpMap: tex.concreteBumpDark, bumpScale: 0.7, roughness: 0.92, metalness: 0.02, color: 0xc2c8ce }),
+    concreteWall: std({ map: tex.concrete, bumpMap: tex.concreteBump, bumpScale: 0.85, roughness: 0.94, metalness: 0.02, color: 0xb8c0c6 }),
+    plaster: std({ map: tex.plaster, bumpMap: tex.plasterBump, bumpScale: 0.85, roughness: 0.92, metalness: 0.0, color: 0xf0ead8 }),
+    plasterDark: std({ map: tex.plasterDark, bumpMap: tex.plasterBump, bumpScale: 0.85, roughness: 0.94, metalness: 0.0, color: 0xc8cfc8 }),
     brick: std({ map: tex.brick, bumpMap: tex.brickBump, bumpScale: 1.4, roughness: 0.93, metalness: 0.0, color: 0xf2d8c4 }),
     lobbyFloor: std({ map: tex.lobbyTile, bumpMap: tex.tileBump4, bumpScale: 0.8, roughness: 0.55, metalness: 0.08, color: 0xf0ede4 }),
     morgueFloor: std({ map: tex.morgueTile, bumpMap: tex.tileBump8, bumpScale: 0.7, roughness: 0.46, metalness: 0.1, color: 0xd8ecea }),
-    ceiling: std({ map: tex.ceiling, roughness: 0.95, metalness: 0.0, color: 0xe8e2d4 }),
-    carpet: std({ map: tex.carpet, roughness: 1.0, metalness: 0.0, color: 0x8fa8d8 }),
-    metal: std({ map: tex.metal, roughness: 0.45, metalness: 0.75, color: 0xc8d2dc }),
-    metalBlack: std({ color: 0x2a3038, roughness: 0.46, metalness: 0.7 }),
-    metalWhite: std({ color: 0xe2e6e8, roughness: 0.52, metalness: 0.35 }),
-    metalPainted: std({ map: tex.metalPainted, roughness: 0.62, metalness: 0.35, color: 0x9ad0cc }),
-    corrugated: std({ map: tex.corrugated, roughness: 0.58, metalness: 0.55, color: 0xc8d6e2 }),
-    wood: std({ map: tex.wood, roughness: 0.72, metalness: 0.02, color: 0xe0b888 }),
-    woodDark: std({ map: tex.wood, roughness: 0.78, metalness: 0.02, color: 0xa88868 }),
-    fabric: std({ map: tex.fabric, roughness: 0.95, metalness: 0, color: 0xb8c4d8 }),
-    fabricDark: std({ color: 0x2a3340, roughness: 0.96, metalness: 0 }),
-    fabricTan: std({ color: 0xb89a70, roughness: 0.92, metalness: 0 }),
-    fabricTanDark: std({ color: 0x7a6650, roughness: 0.92, metalness: 0 }),
-    plasticDark: std({ color: 0x2c3440, roughness: 0.7, metalness: 0.05 }),
-    plasticTan: std({ color: 0xc4aa80, roughness: 0.75, metalness: 0.03 }),
-    plasticWhite: std({ color: 0xf0f0ea, roughness: 0.6, metalness: 0.02 }),
-    plasticBlue: std({ color: 0x3f7fc4, roughness: 0.55, metalness: 0.05 }),
-    plasticRed: std({ color: 0xd63a32, roughness: 0.55, metalness: 0.05 }),
-    rubber: std({ color: 0x22262c, roughness: 0.95, metalness: 0 }),
+    ceiling: std({ map: tex.ceiling, bumpMap: tex.plasterBump, bumpScale: 0.55, roughness: 0.95, metalness: 0.0, color: 0xe8e2d4 }),
+    carpet: std({ map: tex.carpet, bumpMap: tex.fabricBump, bumpScale: 0.75, roughness: 1.0, metalness: 0.0, color: 0x8fa8d8 }),
+    metal: std({ map: tex.metal, bumpMap: tex.metalBump, bumpScale: 0.55, roughness: 0.45, metalness: 0.75, color: 0xc8d2dc }),
+    metalBlack: std({ color: 0x2a3038, roughness: 0.46, metalness: 0.7, bumpMap: tex.metalBump, bumpScale: 0.35 }),
+    metalWhite: std({ color: 0xe2e6e8, roughness: 0.52, metalness: 0.35, bumpMap: tex.paintBump, bumpScale: 0.3 }),
+    metalPainted: std({ map: tex.metalPainted, bumpMap: tex.metalBump, bumpScale: 0.5, roughness: 0.62, metalness: 0.35, color: 0x9ad0cc }),
+    corrugated: std({ map: tex.corrugated, bumpMap: tex.corrugatedBump, bumpScale: 1.3, roughness: 0.58, metalness: 0.55, color: 0xc8d6e2 }),
+    wood: std({ map: tex.wood, bumpMap: tex.woodBump, bumpScale: 0.8, roughness: 0.72, metalness: 0.02, color: 0xe0b888 }),
+    woodDark: std({ map: tex.wood, bumpMap: tex.woodBump, bumpScale: 0.85, roughness: 0.78, metalness: 0.02, color: 0xa88868 }),
+    fabric: std({ map: tex.fabric, bumpMap: tex.fabricBump, bumpScale: 0.7, roughness: 0.95, metalness: 0, color: 0xb8c4d8 }),
+    fabricDark: std({ color: 0x2a3340, roughness: 0.96, metalness: 0, bumpMap: tex.fabricBump, bumpScale: 0.65 }),
+    fabricTan: std({ color: 0xb89a70, roughness: 0.92, metalness: 0, bumpMap: tex.fabricBump, bumpScale: 0.65 }),
+    fabricTanDark: std({ color: 0x7a6650, roughness: 0.92, metalness: 0, bumpMap: tex.fabricBump, bumpScale: 0.65 }),
+    plasticDark: std({ color: 0x2c3440, roughness: 0.7, metalness: 0.05, bumpMap: tex.paintBump, bumpScale: 0.35 }),
+    plasticTan: std({ color: 0xc4aa80, roughness: 0.75, metalness: 0.03, bumpMap: tex.paintBump, bumpScale: 0.35 }),
+    plasticWhite: std({ color: 0xf0f0ea, roughness: 0.6, metalness: 0.02, bumpMap: tex.paintBump, bumpScale: 0.3 }),
+    plasticBlue: std({ color: 0x3f7fc4, roughness: 0.55, metalness: 0.05, bumpMap: tex.paintBump, bumpScale: 0.3 }),
+    plasticRed: std({ color: 0xd63a32, roughness: 0.55, metalness: 0.05, bumpMap: tex.paintBump, bumpScale: 0.3 }),
+    rubber: std({ color: 0x22262c, roughness: 0.95, metalness: 0, bumpMap: tex.rubberBump, bumpScale: 0.8 }),
     glassDark: std({ color: 0x1c3a52, roughness: 0.12, metalness: 0.65, transparent: true, opacity: 0.72, emissive: 0x2a5a7a, emissiveIntensity: 0.35 }),
     glassLitWarm: std({ color: 0xffd28a, roughness: 0.2, metalness: 0.2, emissive: 0xffb45e, emissiveIntensity: 0.55 }),
     glassLitRed: std({ color: 0xff6a4a, roughness: 0.2, metalness: 0.2, emissive: 0xff3a22, emissiveIntensity: 0.5 }),
-    paper: std({ color: 0xf2eedf, roughness: 0.95, metalness: 0, side: THREE.DoubleSide }),
-    paperYellow: std({ color: 0xffd23f, roughness: 0.9, metalness: 0, side: THREE.DoubleSide }),
-    cardboard: std({ color: 0xc49a6c, roughness: 0.95, metalness: 0 }),
+    paper: std({ color: 0xf2eedf, roughness: 0.95, metalness: 0, side: THREE.DoubleSide, bumpMap: tex.paintBump, bumpScale: 0.25 }),
+    paperYellow: std({ color: 0xffd23f, roughness: 0.9, metalness: 0, side: THREE.DoubleSide, bumpMap: tex.paintBump, bumpScale: 0.25 }),
+    cardboard: std({ color: 0xc49a6c, roughness: 0.95, metalness: 0, bumpMap: tex.cardboardBump, bumpScale: 0.7 }),
     chainlink: new THREE.MeshBasicMaterial({ map: tex.chainlink, transparent: true, alphaTest: 0.35, side: THREE.DoubleSide, color: 0xd0d8e0, fog: true }),
     glassBottle: std({ color: 0x3a8a6a, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.6 }),
-    orange: std({ color: 0xff7a1a, roughness: 0.7, metalness: 0.0 }),
-    blueTarp: std({ color: 0x2f6fb5, roughness: 0.85, metalness: 0 }),
-    hazardYellow: std({ color: 0xffc928, roughness: 0.7, metalness: 0.1 }),
-    white: std({ color: 0xf5f3ea, roughness: 0.65, metalness: 0.02 }),
+    orange: std({ color: 0xff7a1a, roughness: 0.7, metalness: 0.0, bumpMap: tex.paintBump, bumpScale: 0.35 }),
+    blueTarp: std({ color: 0x2f6fb5, roughness: 0.85, metalness: 0, bumpMap: tex.fabricBump, bumpScale: 0.65 }),
+    hazardYellow: std({ color: 0xffc928, roughness: 0.7, metalness: 0.1, bumpMap: tex.paintBump, bumpScale: 0.35 }),
+    white: std({ color: 0xf5f3ea, roughness: 0.65, metalness: 0.02, bumpMap: tex.paintBump, bumpScale: 0.3 }),
     blood: std({ color: 0x8a1414, roughness: 0.35, metalness: 0.1 }),
     skin: std({ color: 0xc08a6a, roughness: 0.82, metalness: 0 }),
     // emissive materials (no real lights, but read as light sources)

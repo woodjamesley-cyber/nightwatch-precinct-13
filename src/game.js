@@ -196,8 +196,13 @@ export class Game {
     this.saveSettingsSoon();
     return v;
   }
+  _lowPost() {
+    const v = this.settings.video;
+    return v.preset === 'minimal' || v.preset === 'low' || v.resolutionScale <= 0.6 || v.lighting === 'low' || v.shadows === 'low' || v.resolutionScale < 0.8;
+  }
   applyBodycamOnly() {
     this.pipeline.applyBodycam(this.settings);
+    this.pipeline.setPostLow(this._lowPost());
     // Keep post uniforms in sync immediately even while paused or frozen.
     this.pipeline.uniforms.uExposure.value = this._exposure();
     if (this.settings.bodycam?.enabled !== true) this.pipeline.uniforms.uMotionBlur.value = 0;
@@ -258,7 +263,7 @@ export class Game {
   applyVisualSettings() {
     const v = this.settings.video;
     this.pipeline.applyBodycam(this.settings);
-    this.pipeline.setPostLow(v.preset === 'minimal' || v.preset === 'low' || v.resolutionScale <= 0.6 || v.lighting === 'low' || v.shadows === 'low' || v.resolutionScale < 0.8);
+    this.pipeline.setPostLow(this._lowPost());
     this.renderer.shadowMap.enabled = v.shadows !== 'off';
     this.renderer.shadowMap.type = v.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.renderer.shadowMap.needsUpdate = true;

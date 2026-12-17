@@ -108,6 +108,86 @@ function addTree(m, x, z, s = 1) {
   m.addCollider(x, z, 0.42 * s, 0.42 * s, 1.6 * s, { tag: 'prop' });
 }
 
+// ---- Alley detail helpers ---------------------------------------------------
+function addSecurityBarsZ(m, x, y, zFace, nz, w, h) {
+  const z = zFace + nz * 0.2;
+  m.box(w + 0.18, 0.06, 0.06, m.M.metalBlack, x, y + h / 2, z, { lod: 2 });
+  m.box(w + 0.18, 0.06, 0.06, m.M.metalBlack, x, y - h / 2, z, { lod: 2 });
+  for (let i = -2; i <= 2; i++) m.box(0.045, h, 0.045, m.M.metalBlack, x + i * (w / 5), y, z, { lod: 2 });
+  for (const sx of [-1, 1]) m.box(0.07, h + 0.12, 0.07, m.M.metalBlack, x + sx * (w / 2 + 0.09), y, z, { lod: 2 });
+}
+function addSecurityBarsX(m, xFace, z, y, nx, w, h) {
+  const x = xFace + nx * 0.2;
+  m.box(0.06, 0.06, w + 0.18, m.M.metalBlack, x, y + h / 2, z, { lod: 2 });
+  m.box(0.06, 0.06, w + 0.18, m.M.metalBlack, x, y - h / 2, z, { lod: 2 });
+  for (let i = -2; i <= 2; i++) m.box(0.045, h, 0.045, m.M.metalBlack, x, y, z + i * (w / 5), { lod: 2 });
+  for (const sz of [-1, 1]) m.box(0.07, h + 0.12, 0.07, m.M.metalBlack, x, y, z + sz * (w / 2 + 0.09), { lod: 2 });
+}
+function addWallVentZ(m, x, y, zFace, nz, w = 0.85, h = 0.55) {
+  const z = zFace + nz * 0.08;
+  m.box(w, h, 0.06, m.M.metal, x, y, z, { lod: 1 });
+  for (const sy of [-1, 1]) m.box(w + 0.1, 0.07, 0.09, m.M.metalBlack, x, y + sy * h / 2, z + nz * 0.01, { lod: 2 });
+  for (let i = 0; i < 4; i++) m.box(w - 0.1, 0.045, 0.03, m.M.metalBlack, x, y - h * 0.3 + i * h * 0.2, z + nz * 0.045, { lod: 2 });
+}
+function addWallVentX(m, xFace, z, y, nx, w = 0.85, h = 0.55) {
+  const x = xFace + nx * 0.08;
+  m.box(0.06, h, w, m.M.metal, x, y, z, { lod: 1 });
+  for (const sy of [-1, 1]) m.box(0.09, 0.07, w + 0.1, m.M.metalBlack, x + nx * 0.01, y + sy * h / 2, z, { lod: 2 });
+  for (let i = 0; i < 4; i++) m.box(0.03, 0.045, w - 0.1, m.M.metalBlack, x + nx * 0.045, y - h * 0.3 + i * h * 0.2, z, { lod: 2 });
+}
+function addUtilityBoxZ(m, x, y, zFace, nz) {
+  const z = zFace + nz * 0.11;
+  m.box(0.42, 0.56, 0.18, m.M.metalPainted, x, y, z, { lod: 1, cast: true });
+  m.box(0.46, 0.06, 0.2, m.M.metal, x, y + 0.29, z, { lod: 2 });
+  m.box(0.28, 0.2, 0.02, m.M.metalBlack, x, y + 0.07, z + nz * 0.1, { lod: 2 });
+  m.cyl(0.08, 0.08, 0.025, 12, m.M.metal, x - 0.09, y - 0.08, z + nz * 0.1, { rx: Math.PI / 2, lod: 2 });
+  m.box(0.05, 1.25, 0.05, m.M.metal, x + 0.12, y + 0.9, z, { lod: 2 });
+}
+function addUtilityBoxX(m, xFace, z, y, nx) {
+  const x = xFace + nx * 0.11;
+  m.box(0.18, 0.56, 0.42, m.M.metalPainted, x, y, z, { lod: 1, cast: true });
+  m.box(0.2, 0.06, 0.46, m.M.metal, x, y + 0.29, z, { lod: 2 });
+  m.box(0.02, 0.2, 0.28, m.M.metalBlack, x + nx * 0.1, y + 0.07, z, { lod: 2 });
+  m.cyl(0.08, 0.08, 0.025, 12, m.M.metal, x + nx * 0.1, y - 0.08, z - 0.09, { rz: Math.PI / 2, lod: 2 });
+  m.box(0.05, 1.25, 0.05, m.M.metal, x, y + 0.9, z + 0.12, { lod: 2 });
+}
+function addWallLadderZ(m, x, zFace, nz, yTop = 4.5, yBottom = 1.25) {
+  const z = zFace + nz * 0.3;
+  for (const sx of [-0.28, 0.28]) m.box(0.055, yTop - yBottom, 0.055, m.M.metalBlack, x + sx, (yTop + yBottom) / 2, z, { lod: 1, cast: true });
+  const rungs = Math.max(4, Math.floor((yTop - yBottom) / 0.36));
+  for (let i = 0; i < rungs; i++) m.box(0.62, 0.04, 0.04, m.M.metal, x, yBottom + 0.14 + i * 0.36, z, { lod: 2 });
+  for (const by of [yTop - 0.15, yBottom + 0.2]) for (const sx of [-0.28, 0.28]) m.box(0.06, 0.06, 0.26, m.M.metalBlack, x + sx, by, zFace + nz * 0.15, { lod: 2 });
+}
+function addWallLadderX(m, xFace, z, nx, yTop = 4.5, yBottom = 1.25) {
+  const x = xFace + nx * 0.3;
+  for (const sz of [-0.28, 0.28]) m.box(0.055, yTop - yBottom, 0.055, m.M.metalBlack, x, (yTop + yBottom) / 2, z + sz, { lod: 1, cast: true });
+  const rungs = Math.max(4, Math.floor((yTop - yBottom) / 0.36));
+  for (let i = 0; i < rungs; i++) m.box(0.04, 0.04, 0.62, m.M.metal, x, yBottom + 0.14 + i * 0.36, z, { lod: 2 });
+  for (const by of [yTop - 0.15, yBottom + 0.2]) for (const sz of [-0.28, 0.28]) m.box(0.26, 0.06, 0.06, m.M.metalBlack, xFace + nx * 0.15, by, z + sz, { lod: 2 });
+}
+function addBollard(m, x, z, mat) {
+  const body = mat || m.M.metalPainted;
+  m.cyl(0.09, 0.11, 0.9, 10, body, x, 0.45, z, { cast: true, lod: 1 });
+  m.cyl(0.11, 0.11, 0.1, 10, m.M.hazardYellow, x, 0.84, z, { lod: 2 });
+  m.sphere(0.095, body, x, 0.93, z, { ws: 10, hs: 6, lod: 2 });
+  m.addCollider(x, z, 0.12, 0.12, 0.98, { tag: 'post' });
+}
+function addPallet(m, x, z, ry = 0, y = 0) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = ry; m.root.add(g);
+  for (const dz of [-0.46, 0, 0.46]) m.box(1.22, 0.08, 0.1, m.M.woodDark, 0, 0.04, dz, { parent: g, lod: 2 });
+  for (let i = 0; i < 5; i++) m.box(0.2, 0.035, 1.1, m.M.wood, -0.5 + i * 0.25, 0.1, 0, { parent: g, lod: 2 });
+  return g;
+}
+function addStreetSign(m, x, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  m.cyl(0.045, 0.055, 2.9, 8, m.M.metal, 0, 1.45, 0, { parent: g, cast: true, lod: 1 });
+  m.box(0.98, 0.18, 0.035, m.M.plasticBlue, 0.4, 2.72, 0, { parent: g, lod: 1 });
+  m.box(0.84, 0.15, 0.04, m.M.plasticWhite, 0.32, 2.48, 0.01, { parent: g, lod: 2 });
+  m.box(0.36, 0.04, 0.05, m.M.paper, 0.55, 2.72, 0.02, { parent: g, lod: 2 });
+  m.box(0.34, 0.035, 0.05, m.M.plasticDark, 0.45, 2.48, 0.02, { parent: g, lod: 2 });
+  m.addCollider(x, z, 0.1, 0.1, 2.6, { tag: 'post' });
+}
+
 // ============================================================================
 // REAR ALLEY
 // ============================================================================
@@ -180,6 +260,23 @@ export function buildRearAlley(m) {
     m.cyl(0.035, 0.035, 6.3, 6, M.metal, px, 3.25, -12.3, { lod: 2 });
   }
   for (const py of [2.5, 4.8]) m.box(37.2, 0.07, 0.07, M.metalBlack, 0, py, -12.32, { lod: 2 });
+  // Barred ground windows, wall vents, meters and a fire ladder add layered facade detail.
+  addSecurityBarsZ(m, -11.6, 1.95, -12.25, -1, 1.4, 1.55);
+  addSecurityBarsZ(m, -1.4, 1.95, -12.25, -1, 1.4, 1.55);
+  addWallVentZ(m, -13.8, 3.62, -12.25, -1, 0.95, 0.58);
+  addWallVentZ(m, 4.4, 3.62, -12.25, -1, 0.95, 0.58);
+  addWallVentZ(m, 13.2, 3.62, -12.25, -1, 0.95, 0.58);
+  addUtilityBoxZ(m, 0.2, 1.52, -12.25, -1);
+  addUtilityBoxZ(m, -13.6, 1.52, -12.25, -1);
+  addWallLadderZ(m, -15.8, -12.25, -1, 4.35, 1.25);
+  addBollard(m, -2.75, -13.0);
+  addBollard(m, -5.05, -13.0);
+  addBollard(m, 4.65, -13.0);
+  addBollard(m, 6.55, -13.0);
+  addPallet(m, 12.4, -20.6, 0.12, 0);
+  addPallet(m, 12.45, -20.55, -0.08, 0.14);
+  m.addCollider(12.4, -20.55, 0.64, 0.58, 0.28, { tag: 'prop' });
+  addStreetSign(m, 24.4, -12.9, 0);
   // Graffiti
   graffitiZ(m, 'noOneLeaves', -5.9, 2.25, -12.26, 2.55, 0.8, -1, 0.78);
   graffitiZ(m, 'theyHear', -1.0, 3.25, -12.26, 2.4, 0.75, -1, 0.74);
@@ -260,6 +357,20 @@ export function buildWestAlley(m) {
   addHangingCable(m, -19.3, 5.7, -2.8, -27.95, 5.85, -2.6, 0.7, 6, M.rubber);
   addHangingCable(m, -19.3, 5.85, 2.4, -27.95, 5.85, -2.6, 0.95, 8, M.rubber);
   addHangingCable(m, -19.3, 5.6, 8.5, -27.95, 5.7, -2.6, 1.1, 9, M.rubber);
+  // Barred windows, vents, meters, fire ladder, bollards and pallets.
+  addSecurityBarsX(m, -19.25, -3.6, 1.95, -1, 1.5, 1.55);
+  addSecurityBarsX(m, -19.25, 0.8, 1.95, -1, 1.5, 1.55);
+  addWallVentX(m, -19.25, -6.3, 3.62, -1, 0.92, 0.58);
+  addWallVentX(m, -19.25, 2.9, 3.62, -1, 0.92, 0.58);
+  addWallVentX(m, -19.25, 6.6, 3.62, -1, 0.92, 0.58);
+  addUtilityBoxX(m, -19.25, -6.4, 1.52, -1);
+  addUtilityBoxX(m, -19.25, 6.6, 1.52, -1);
+  addWallLadderX(m, -19.25, 3.6, -1, 4.35, 1.25);
+  addBollard(m, -19.65, 4.05);
+  addBollard(m, -19.65, 6.0);
+  addPallet(m, -24.25, -4.55, 0.25, 0);
+  addPallet(m, -24.3, -4.5, 0.1, 0.14);
+  m.addCollider(-24.27, -4.52, 0.66, 0.56, 0.28, { tag: 'prop' });
   // Trash bags, cones, body bag
   m.sphere(0.34, C.bag, -21.8, 0.27, 3.8, { sx: 1.1, sy: 0.8, sz: 1.0, lod: 1, cast: true });
   m.sphere(0.28, C.bag2, -21.6, 0.22, 4.5, { lod: 2, cast: true });
@@ -327,6 +438,21 @@ export function buildEastAlley(m) {
   m.box(1.5, 0.08, 0.08, M.woodDark, 27.95, 5.7, 9.4, { lod: 1 });
   addHangingCable(m, 19.3, 5.7, 0.4, 27.95, 5.85, 9.4, 1.0, 8, M.rubber);
   addHangingCable(m, 19.3, 5.85, 5.6, 27.95, 5.85, 9.4, 0.6, 6, M.rubber);
+  // Barred windows, vents, meters, fire ladder, bollards, pallets and a street sign.
+  addSecurityBarsX(m, 19.25, -4.0, 1.95, 1, 1.5, 1.55);
+  addSecurityBarsX(m, 19.25, 1.2, 1.95, 1, 1.5, 1.55);
+  addWallVentX(m, 19.25, -8.9, 3.62, 1, 0.92, 0.58);
+  addWallVentX(m, 19.25, -3.1, 3.62, 1, 0.92, 0.58);
+  addWallVentX(m, 19.25, 4.8, 3.62, 1, 0.92, 0.58);
+  addUtilityBoxX(m, 19.25, -9.7, 1.52, 1);
+  addUtilityBoxX(m, 19.25, 4.4, 1.52, 1);
+  addWallLadderX(m, 19.25, -5.2, 1, 4.35, 1.25);
+  addBollard(m, 19.65, 6.7);
+  addBollard(m, 19.65, 8.6);
+  addPallet(m, 25.6, 5.6, -0.15, 0);
+  addPallet(m, 25.65, 5.55, 0.05, 0.14);
+  m.addCollider(25.62, 5.58, 0.65, 0.56, 0.28, { tag: 'prop' });
+  addStreetSign(m, 25.4, -9.2, Math.PI);
   // Trash bags + body bag + cones
   m.sphere(0.34, C.bag, 22.8, 0.27, -7.9, { sx: 1.1, sy: 0.8, sz: 1.0, lod: 1, cast: true });
   m.sphere(0.27, C.bag2, 22.0, 0.21, -7.2, { lod: 2, cast: true });
@@ -450,6 +576,9 @@ export function buildBackdrop(m) {
     // parapet + bright cornice trim
     m.box(boxW + 0.35, 0.55, boxD + 0.35, matC, x, height + 0.25, z, { tile: 2.5, lod: 1, cast: true });
     m.box(boxW + 0.5, 0.16, boxD + 0.5, C.trim, x, height + 0.58, z, { lod: 1 });
+    // Floor ledges and corner pilasters break up the flat tower faces.
+    for (let by = 5.6; by < height - 1.2; by += 4.9) m.box(boxW + 0.2, 0.18, boxD + 0.2, C.trim, x, by, z, { lod: 1 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(0.34, height - 0.9, 0.34, matC, x + sx * (boxW / 2 - 0.05), (height - 0.9) / 2, z + sz * (boxD / 2 - 0.05), { lod: 1 });
     // Colourful ground-floor band + striped awning on the street face.
     const accent = C.awnings[mi % C.awnings.length];
     m.box(boxW + 0.08, 0.34, boxD + 0.08, accent, x, 2.72, z, { lod: 1 });
@@ -466,6 +595,13 @@ export function buildBackdrop(m) {
     } else {
       m.box(out, 0.3, aw, accent, frontCoord + out / 2, 3.12, z, { cast: true, receive: true, lod: 1 });
       m.box(out + 0.04, 0.08, aw, C.trim, frontCoord + out / 2, 3.31, z, { lod: 2 });
+    }
+    // Ground-floor shopfront glazing under the awning.
+    const shopCols = Math.max(2, Math.floor((width - 1.6) / 3.1));
+    for (let cIdx = 0; cIdx < shopCols; cIdx++) {
+      const a = -((shopCols - 1) / 2) * 3.1 + cIdx * 3.1;
+      if (alongAxis === 'x') addWin(x + a, 1.55, frontCoord + (face === '-z' ? -0.035 : 0.035), ry, 2.2, 1.8, 'glass');
+      else addWin(frontCoord + (face === '-x' ? -0.035 : 0.035), 1.55, z + a, ry, 2.2, 1.8, 'glass');
     }
     // window grid: every window is visible as sky-blue glass; a few are lit.
     const cols = Math.max(2, Math.floor((width - 1.8) / 2.3));
@@ -501,6 +637,19 @@ export function buildBackdrop(m) {
   addTower('+x', -29.1, -14.6, 12.5, 18, 10, 2, 0.22);
   addTower('+x', -29.1, 0.0, 14, 23, 12, 3, 0.25);
   addTower('+x', -29.1, 14.2, 12, 16, 10, 0, 0.24);
+
+  // Rooftop billboards on three skyline towers.
+  const billboard = (x, y, z, ry, w, signKey, frameH) => {
+    const nx = Math.sin(ry), nz = Math.cos(ry), cx = Math.cos(ry), sxAxis = -Math.sin(ry);
+    m.box(w + 0.5, frameH + 0.5, 0.22, roofMat, x, y, z, { lod: 1, cast: true, ry });
+    m.plane(w, frameH, m.M.sign(signKey, 0.28), x + nx * 0.13, y, z + nz * 0.13, { ry, lod: 1, renderOrder: 2 });
+    for (const s of [-1, 1]) m.box(0.16, 1.5, 0.16, m.M.metalBlack, x + s * w * 0.32 * cx - nx * 0.2, y - frameH / 2 - 0.75, z + s * w * 0.32 * sxAxis - nz * 0.2, { lod: 1 });
+    m.box(w + 0.7, 0.09, 0.3, C.gold, x, y + frameH / 2 + 0.34, z, { lod: 1, ry });
+    addGlow(m, x + nx * 0.5, y + frameH / 2 + 0.45, z + nz * 0.5, 0xffe2a8, w * 0.55, 0.16, 1);
+  };
+  billboard(9.0, 18.15, 26.35, Math.PI, 6.8, 'precinct', 2.0);
+  billboard(-5.5, 18.0, -26.35, 0, 6.9, 'calder', 1.33);
+  billboard(30.0, 28.15, 0.0, -Math.PI / 2, 6.2, 'calder', 1.2);
 
   // Instanced windows
   const planeGeo = new THREE.PlaneGeometry(1, 1);

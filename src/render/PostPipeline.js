@@ -258,8 +258,6 @@ export class PostPipeline {
     const num = (val, fallback) => (Number.isFinite(Number(val)) ? Number(val) : fallback);
     this.bodycamEnabled = enabled;
     u.uBrightness.value = num(v.brightness, 1.0);
-    // Keep low-post selection consistent when bodycam is toggled without a full applyVisualSettings().
-    u.uPostHigh.value = (v.preset === 'minimal' || v.preset === 'low' || num(v.resolutionScale, 1) <= 0.6) ? 0 : 1;
     if (!enabled) {
       // Clean default look: no bodycam lens, grain, distortion or stamp effects.
       u.uGrain.value = 0;

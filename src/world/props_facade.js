@@ -71,6 +71,10 @@ function windowZ(m, x, y, zFace, nz, w, h, matKey = 'dark', boards = 0, rng = Ma
   m.box(0.045, h, 0.045, M.white, x, y, zFace + nz * 0.115, { lod: 2 });
   m.box(w, 0.045, 0.045, M.white, x, y, zFace + nz * 0.115, { lod: 2 });
   m.box(w + 0.34, 0.1, 0.22, M.concrete, x, y - h / 2 - 0.13, zFace + nz * 0.11, { lod: 1 });
+  // Lintel and white casing give the opening a deeper, more realistic reveal.
+  m.box(w + 0.36, 0.12, 0.22, M.concrete, x, y + h / 2 + 0.14, zFace + nz * 0.11, { lod: 1 });
+  m.box(w + 0.28, 0.05, 0.07, M.white, x, y + h / 2 + 0.085, zFace + nz * 0.14, { lod: 2 });
+  for (const sx of [-1, 1]) m.box(0.07, h + 0.12, 0.16, M.white, x + sx * (w / 2 + 0.085), y, zFace + nz * 0.075, { lod: 1 });
   for (let i = 0; i < boards; i++) {
     m.box(w + 0.38, 0.15, 0.035, M.wood, x, y - h * 0.28 + i * h * 0.42, zFace + nz * 0.15, { rz: (i % 2 ? 0.07 : -0.09) + (rng() - 0.5) * 0.05, lod: 1 });
   }
@@ -84,6 +88,9 @@ function windowX(m, xFace, z, y, nx, w, h, matKey = 'dark', boards = 0, rng = Ma
   m.box(0.045, h, 0.045, M.white, xFace + nx * 0.115, y, z, { lod: 2 });
   m.box(0.045, 0.045, w, M.white, xFace + nx * 0.115, y, z, { lod: 2 });
   m.box(0.22, 0.1, w + 0.34, M.concrete, xFace + nx * 0.11, y - h / 2 - 0.13, z, { lod: 1 });
+  m.box(0.22, 0.12, w + 0.36, M.concrete, xFace + nx * 0.11, y + h / 2 + 0.14, z, { lod: 1 });
+  m.box(0.07, 0.05, w + 0.28, M.white, xFace + nx * 0.14, y + h / 2 + 0.085, z, { lod: 2 });
+  for (const sz of [-1, 1]) m.box(0.16, h + 0.12, 0.07, M.white, xFace + nx * 0.075, y, z + sz * (w / 2 + 0.085), { lod: 1 });
   for (let i = 0; i < boards; i++) {
     m.box(0.035, 0.15, w + 0.38, M.wood, xFace + nx * 0.15, y - h * 0.28 + i * h * 0.42, z, { rz: 0, rx: (i % 2 ? 0.06 : -0.08) + (rng() - 0.5) * 0.05, lod: 1 });
   }
@@ -133,6 +140,14 @@ export function buildFacade(m) {
   }
   m.box(38.5, 0.24, 0.14, facadeCream, 0, 3.9, 10.32, { lod: 1 });
   m.box(38.5, 0.06, 0.16, facadeGold, 0, 4.05, 10.34, { lod: 1 });
+  // Upper string course under the roofline, with gold edging and dentil blocks.
+  m.box(38.5, 0.2, 0.16, facadeCream, 0, 6.24, 10.32, { lod: 1 });
+  m.box(38.5, 0.055, 0.18, facadeGold, 0, 6.11, 10.34, { lod: 1 });
+  for (let i = -9; i <= 9; i++) m.box(0.46, 0.12, 0.1, facadeWhite, i * 2.0, 6.05, 10.37, { lod: 2 });
+  for (const sx of [-1, 1]) {
+    m.box(0.16, 0.2, 22.5, facadeCream, sx * 19.32, 6.24, -1.0, { lod: 1 });
+    m.box(0.18, 0.055, 22.5, facadeGold, sx * 19.34, 6.11, -1.0, { lod: 1 });
+  }
   for (const px of [-13.65, -9.5, 9.5, 13.65]) {
     m.box(0.4, 3.9, 0.16, facadeCream, px, 1.98, 10.33, { lod: 1, cast: true });
     m.box(0.55, 0.14, 0.22, facadeGold, px, 3.9, 10.35, { lod: 1 });
@@ -174,6 +189,12 @@ export function buildFacade(m) {
   m.box(5.8, 0.025, 0.06, facadeGold, 0, 0.125, 11.3, { lod: 2 });
   m.box(6.2, 0.02, 0.06, facadeGold, 0, 0.065, 11.68, { lod: 2 });
   m.box(6.46, 0.07, 0.1, M.hazardYellow, 0, 3.09, 12.66, { lod: 1 });
+  // Slim steel handrails on both sides of the entrance steps.
+  for (const sx of [-2.72, 2.72]) {
+    for (const hz of [10.76, 11.38]) m.box(0.06, 0.92, 0.06, M.metal, sx, 0.5, hz, { lod: 1, cast: true });
+    m.box(0.075, 0.075, 0.82, M.metal, sx, 0.98, 11.08, { lod: 1, cast: true, rx: 0.14 });
+    m.sphere(0.055, facadeGold, sx, 1.04, 10.76, { lod: 2 });
+  }
   for (const sx of [-2.95, 2.95]) {
     m.box(0.36, 3.06, 0.36, M.concrete, sx, 1.53, 12.35, { tile: 1.4, cast: true, receive: true });
     m.box(0.52, 0.24, 0.52, M.concreteDark, sx, 0.12, 12.35, {});
@@ -190,6 +211,29 @@ export function buildFacade(m) {
   // landing
   m.box(6.1, 0.06, 1.0, M.concrete, 0, 0.03, 10.75, { tile: 1.6, receive: true, lod: 1 });
 
+  // Door surround, transom trim and address plaque.
+  for (const sx of [-1, 1]) {
+    m.box(0.2, 2.82, 0.24, facadeBlue, sx * 2.34, 1.41, 10.3, { lod: 1, cast: true });
+    m.box(0.28, 0.16, 0.3, facadeGold, sx * 2.34, 2.84, 10.32, { lod: 1 });
+    m.box(0.26, 0.18, 0.28, facadeCream, sx * 2.34, 0.09, 10.32, { lod: 1 });
+  }
+  m.box(4.9, 0.2, 0.24, facadeBlue, 0, 2.84, 10.3, { lod: 1, cast: true });
+  m.box(5.0, 0.07, 0.28, facadeGold, 0, 2.95, 10.32, { lod: 1 });
+  m.box(1.55, 0.58, 0.08, facadeBlue, 8.35, 2.5, 10.31, { lod: 1, cast: true });
+  m.box(1.65, 0.08, 0.1, facadeGold, 8.35, 2.83, 10.32, { lod: 1 });
+  m.box(1.65, 0.08, 0.1, facadeGold, 8.35, 2.17, 10.32, { lod: 1 });
+  // Gold "13" numerals on the address plaque.
+  m.box(0.1, 0.34, 0.04, facadeGold, 7.95, 2.5, 10.37, { lod: 2 });
+  m.box(0.16, 0.09, 0.04, facadeGold, 7.95, 2.67, 10.37, { lod: 2 });
+  for (const ny of [2.67, 2.5, 2.33]) m.box(0.18, 0.085, 0.04, facadeGold, 8.25, ny, 10.37, { lod: 2 });
+  m.box(0.085, 0.085, 0.04, facadeGold, 8.32, 2.585, 10.37, { lod: 2 });
+  m.box(0.085, 0.085, 0.04, facadeGold, 8.32, 2.415, 10.37, { lod: 2 });
+  // Public notice board on the opposite side of the entrance.
+  m.box(0.92, 1.2, 0.07, facadeCream, -8.35, 2.45, 10.31, { lod: 1, cast: true });
+  m.box(1.0, 0.08, 0.1, facadeGold, -8.35, 3.08, 10.32, { lod: 1 });
+  m.box(1.0, 0.08, 0.1, facadeGold, -8.35, 1.82, 10.32, { lod: 1 });
+  posterZ(m, 'curfew', -8.35, 2.45, 10.35, 0.68, 0.9, 1, 0.01, { glow: 0.22 });
+
   // Fixed open double doors (breached inward)
   const makeDoorLeaf = (hx, dir, angle, width = 1.04) => {
     const g = new THREE.Group(); g.position.set(hx, 0, 9.9); g.rotation.y = angle; m.root.add(g);
@@ -199,6 +243,8 @@ export function buildFacade(m) {
     m.box(width * 0.62, 1.18, 0.03, M.glassDark, dir * width / 2, 1.78, -0.045, { ...P, lod: 1 });
     m.box(width - 0.14, 0.34, 0.02, M.metal, dir * width / 2, 0.3, 0.05, { ...P, lod: 1 });
     m.box(0.16, 0.04, 0.2, M.metal, dir * (width - 0.17), 1.05, 0, { ...P, lod: 1 });
+    m.box(width * 0.72, 0.045, 0.045, M.metal, dir * width / 2, 1.05, 0.085, { ...P, lod: 2 });
+    m.box(width * 0.7, 0.2, 0.03, M.metal, dir * width / 2, 0.22, 0.05, { ...P, lod: 2 });
     // glass shards stuck in frame
     m.box(0.16, 0.34, 0.015, M.glassDark, dir * (width * 0.36), 1.2, 0.055, { ...P, rz: 0.5, lod: 2 });
   };
@@ -285,6 +331,125 @@ export function buildFacade(m) {
   addFlag(m, 0, 9.0, { y: 4.4, height: 3.8, w: 1.5, h: 0.95, collide: false });
 }
 
+// ---- Front plaza street furniture helpers -----------------------------------
+function addTrashCan(m, x, z, opts = {}) {
+  const body = opts.mat || m.M.metalPainted;
+  const g = new THREE.Group(); g.position.set(x, 0, z); m.root.add(g);
+  const P = { parent: g, cast: true, receive: true };
+  m.cyl(0.24, 0.21, 0.66, 12, body, 0, 0.35, 0, P);
+  m.cyl(0.27, 0.27, 0.07, 12, m.M.metalBlack, 0, 0.72, 0, { ...P, lod: 1 });
+  m.cyl(0.18, 0.18, 0.035, 12, opts.lidMat || m.M.metal, 0, 0.77, 0, { ...P, lod: 2 });
+  m.cyl(0.25, 0.25, 0.045, 12, m.M.metalBlack, 0, 0.12, 0, { ...P, lod: 2 });
+  m.box(0.3, 0.11, 0.03, m.M.hazardYellow, 0, 0.46, 0.235, { parent: g, lod: 2 });
+  if (opts.collide !== false) m.addCollider(x, z, 0.25, 0.25, 0.78, { tag: 'prop' });
+  return g;
+}
+
+function addMailbox(m, x, z, ry = 0) {
+  const blue = m._plazaMailBlue || (m._plazaMailBlue = new THREE.MeshStandardMaterial({ color: 0x2456b8, roughness: 0.42, metalness: 0.25 }));
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  const P = { parent: g, cast: true, receive: true };
+  for (const sx of [-1, 1]) m.box(0.09, 0.28, 0.36, m.M.metalBlack, sx * 0.22, 0.14, 0, { ...P, lod: 1 });
+  m.box(0.66, 0.78, 0.52, blue, 0, 0.92, 0, P);
+  m.cyl(0.33, 0.33, 0.66, 16, blue, 0, 1.31, 0, { ...P, rz: Math.PI / 2, ws: 16, hs: 8, lod: 1 });
+  m.box(0.5, 0.045, 0.535, m.M.metalBlack, 0, 0.55, 0, { ...P, lod: 2 });
+  m.box(0.5, 0.16, 0.02, m.M.paper, 0, 1.02, 0.268, { ...P, lod: 1 });
+  m.box(0.3, 0.025, 0.02, m.M.plasticRed, 0, 1.02, 0.282, { ...P, lod: 2 });
+  m.box(0.26, 0.05, 0.06, m.M.metal, 0, 0.86, 0.285, { ...P, lod: 2 });
+  m.addCollider(x, z, 0.34, 0.29, 1.55, { tag: 'prop' });
+  return g;
+}
+
+function addParkingMeter(m, x, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  const P = { parent: g, cast: true, receive: true };
+  m.cyl(0.11, 0.14, 0.08, 10, m.M.metalBlack, 0, 0.04, 0, { ...P, lod: 2 });
+  m.cyl(0.035, 0.045, 1.02, 8, m.M.metal, 0, 0.56, 0, { ...P, lod: 1 });
+  m.box(0.2, 0.3, 0.14, m.M.metalPainted, 0, 1.18, 0, { ...P, lod: 1 });
+  m.box(0.23, 0.05, 0.17, m.M.metalBlack, 0, 1.35, 0, { ...P, lod: 2 });
+  m.box(0.12, 0.07, 0.012, m.M.emitAmber, 0, 1.22, 0.076, { ...P, lod: 2 });
+  m.box(0.015, 0.035, 0.015, m.M.metal, 0.06, 1.13, 0.078, { parent: g, lod: 2 });
+  m.addCollider(x, z, 0.11, 0.11, 1.38, { tag: 'post' });
+  return g;
+}
+
+function addBikeAndRack(m, x, z, ry = 0) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  const frameMat = m._plazaBikeRed || (m._plazaBikeRed = new THREE.MeshStandardMaterial({ color: 0xe8483a, roughness: 0.4, metalness: 0.35 }));
+  const P = { parent: g, cast: true };
+  // Two wheels with rims and hubs.
+  for (const wx of [-0.54, 0.54]) {
+    m.cyl(0.34, 0.34, 0.05, 16, m.M.metalBlack, wx, 0.35, 0, { parent: g, rx: Math.PI / 2, cast: true, lod: 1 });
+    m.cyl(0.25, 0.25, 0.055, 16, m.M.metal, wx, 0.35, 0, { parent: g, rx: Math.PI / 2, lod: 2 });
+    m.cyl(0.07, 0.07, 0.11, 10, m.M.metalBlack, wx, 0.35, 0, { parent: g, rx: Math.PI / 2, lod: 2 });
+  }
+  // Frame triangle, fork, seat post and handlebars.
+  m.box(0.68, 0.045, 0.045, frameMat, 0.0, 0.67, 0, { ...P, lod: 1, rz: 0.08 });
+  m.box(0.55, 0.04, 0.04, frameMat, -0.28, 0.52, 0, { ...P, lod: 1, rz: -0.62 });
+  m.box(0.52, 0.04, 0.04, frameMat, 0.26, 0.52, 0, { ...P, lod: 1, rz: 0.66 });
+  m.box(0.42, 0.04, 0.04, frameMat, 0.41, 0.66, 0, { ...P, lod: 2, rz: -0.35 });
+  m.box(0.04, 0.4, 0.04, m.M.metal, -0.71, 0.61, 0, { ...P, lod: 2, rz: -0.28 });
+  m.box(0.04, 0.07, 0.04, m.M.metal, -0.78, 0.84, 0, { ...P, lod: 2 });
+  m.box(0.24, 0.06, 0.11, m.M.metalBlack, -0.8, 0.89, 0, { ...P, lod: 2 });
+  m.box(0.045, 0.38, 0.045, m.M.metal, 0.63, 0.71, 0, { ...P, lod: 2, rz: 0.2 });
+  m.box(0.045, 0.045, 0.46, m.M.metalBlack, 0.68, 0.91, 0, { ...P, lod: 2 });
+  m.box(0.08, 0.12, 0.045, m.M.metal, 0.03, 0.42, 0.08, { ...P, lod: 2 });
+  // Front wire basket.
+  m.box(0.3, 0.2, 0.28, m.M.metal, 0.72, 0.76, 0, { ...P, lod: 2 });
+  // Low steel rack the bike leans against.
+  for (const rz of [-0.35, 0.35]) {
+    m.cyl(0.035, 0.035, 0.78, 8, m.M.metal, 1.25, 0.39, rz, { ...P, lod: 2 });
+  }
+  m.box(0.07, 0.07, 1.0, m.M.metal, 1.25, 0.8, 0, { ...P, lod: 2 });
+  m.addCollider(x, z, 0.62, 0.3, 0.95, { tag: 'prop' });
+  return g;
+}
+
+function addPoleBanner(m, x, z, ry, matA, matB) {
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  m.box(0.04, 0.04, 0.62, m.M.metal, 0, 3.74, 0.3, { parent: g, lod: 2 });
+  m.box(0.04, 0.04, 0.62, m.M.metal, 0, 3.06, 0.3, { parent: g, lod: 2 });
+  m.box(0.84, 0.62, 0.035, matA, 0, 3.4, 0.6, { parent: g, lod: 1, cast: true });
+  m.box(0.84, 0.14, 0.045, matB, 0, 3.16, 0.62, { parent: g, lod: 2 });
+  m.box(0.18, 0.18, 0.05, matB, 0, 3.52, 0.63, { parent: g, lod: 2 });
+  return g;
+}
+
+function addNewsKiosk(m, x, z, ry = 0) {
+  const body = m._kioskBlue || (m._kioskBlue = new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.5, metalness: 0.14 }));
+  const trim = m._kioskOrange || (m._kioskOrange = new THREE.MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.55, metalness: 0.08 }));
+  const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; m.root.add(g);
+  const P = { parent: g, cast: true, receive: true };
+  m.box(2.12, 0.16, 0.9, trim, 0, 0.08, 0, { ...P, lod: 1 });
+  m.box(2.0, 1.02, 0.82, body, 0, 0.62, 0, P);
+  m.box(2.16, 0.1, 0.96, m.M.woodDark, 0, 1.17, 0.07, { ...P, lod: 1 });
+  m.box(2.0, 1.25, 0.09, body, 0, 1.82, -0.36, P);
+  for (const sx of [-1, 1]) {
+    m.box(0.11, 1.3, 0.11, m.M.metal, sx * 0.95, 1.8, 0.36, { ...P, lod: 1 });
+    m.box(0.11, 0.11, 0.82, m.M.metal, sx * 0.95, 2.45, 0.02, { ...P, lod: 1 });
+    m.box(0.8, 0.05, 0.86, trim, sx * 0.55, 2.24, 0.42, { ...P, lod: 1, rx: 0.2 });
+  }
+  m.box(0.8, 0.05, 0.86, trim, 0, 2.24, 0.42, { ...P, lod: 1, rx: 0.2 });
+  m.box(2.24, 0.12, 1.05, m.M.paper, 0, 2.52, 0.12, { ...P, lod: 1 });
+  m.box(2.28, 0.06, 1.08, trim, 0, 2.6, 0.12, { ...P, lod: 1 });
+  m.box(1.86, 0.44, 0.08, body, 0, 2.86, 0.52, { ...P, lod: 1 });
+  m.plane(1.72, 0.33, m.M.sign('calder', 0.3), 0, 2.86, 0.565, { parent: g, lod: 1, renderOrder: 1 });
+  // Magazine covers on the front rack.
+  const coverMats = [m.M.plasticRed, m.M.plasticBlue, m.M.hazardYellow, m.M.paper, m.M.plasticTan, m.M.plasticWhite];
+  for (let i = 0; i < 6; i++) {
+    const mx = -0.75 + i * 0.3;
+    m.box(0.24, 0.36, 0.035, coverMats[i % coverMats.length], mx, 1.44, 0.43, { parent: g, lod: 2, rz: (i % 2 ? 0.04 : -0.04) });
+    m.box(0.16, 0.08, 0.012, m.M.paper, mx, 1.52, 0.452, { parent: g, lod: 2 });
+  }
+  for (let i = 0; i < 4; i++) m.box(0.42, 0.05, 0.3, coverMats[(i + 2) % coverMats.length], -0.6 + i * 0.4, 1.24, 0.12, { parent: g, lod: 2, ry: (i - 1.5) * 0.08 });
+  // Small side display and price board.
+  m.box(0.04, 0.46, 0.5, trim, 1.02, 1.5, 0.32, { parent: g, lod: 1 });
+  m.box(0.03, 0.36, 0.4, m.M.paper, 1.045, 1.5, 0.32, { parent: g, lod: 2 });
+  addGlow(m, x, 2.0, z + 0.55, 0xffd27a, 2.2, 0.2, 1);
+  m.addCollider(x, z, 1.12, 0.52, 2.55, { tag: 'prop' });
+  return g;
+}
+
 // ============================================================================
 // FRONT PLAZA
 // ============================================================================
@@ -298,6 +463,16 @@ export function buildPlaza(m) {
   m.box(59.2, 0.08, 0.2, M.concreteDark, 0, 0.04, 12.36, { lod: 1, receive: true });
   for (let i = 0; i < 6; i++) m.box(0.42, 0.012, 3.0, M.white, -2.15 + i * 0.86, 0.013, 14.3, { lod: 1 });
   for (let x = -24; x <= 24; x += 4.8) m.box(2.2, 0.012, 0.14, M.hazardYellow, x, 0.014, 19.1, { lod: 2 });
+  // Manhole covers and curb drain grates.
+  for (const [mx, mz] of [[-10.6, 16.0], [16.6, 16.2], [-18.2, 20.7]]) {
+    m.cyl(0.44, 0.44, 0.025, 20, M.metalBlack, mx, 0.014, mz, { lod: 1, receive: true });
+    m.cyl(0.34, 0.34, 0.03, 20, M.metal, mx, 0.018, mz, { lod: 2, receive: true });
+    for (let i = -1; i <= 1; i++) m.box(0.56, 0.012, 0.035, M.metalBlack, mx, 0.036, mz + i * 0.12, { lod: 2 });
+  }
+  for (const gx of [-18.5, -9.0, 9.0, 18.5]) {
+    m.box(0.72, 0.03, 0.28, M.metalBlack, gx, 0.02, 12.18, { lod: 1 });
+    for (let i = -2; i <= 2; i++) m.box(0.05, 0.02, 0.24, M.metal, gx + i * 0.12, 0.035, 12.18, { lod: 2 });
+  }
   // Bright sky-reflecting puddles (one shared material).
   const puddleMat = new THREE.MeshPhongMaterial({ color: 0x4b8fc7, specular: 0xffffff, shininess: 180, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   for (const [px, pz, pw, pd, pr] of [[5.0, 17.6, 3.2, 1.6, 0.3], [-8.6, 15.3, 2.8, 1.4, 0.9], [14.8, 15.4, 4.2, 1.9, 0.2], [-14.5, 21.6, 3.1, 1.5, 0.4], [21.2, 15.2, 2.6, 1.3, 1.1], [-1.5, 12.9, 2.2, 0.9, 0.1]]) {
@@ -329,6 +504,16 @@ export function buildPlaza(m) {
   // Bright benches flank the entrance and face the plaza.
   addBench(m, -4.3, 12.35, Math.PI, 2.0);
   addBench(m, 4.4, 12.3, Math.PI, 2.0);
+
+  // Sidewalk street furniture: mailbox, bins, parking meters, bike rack and a news kiosk.
+  addMailbox(m, -10.2, 11.55, 0.06);
+  addTrashCan(m, 6.3, 11.55);
+  addTrashCan(m, -6.2, 11.55, { mat: M.plasticBlue });
+  addTrashCan(m, 19.9, 11.55, { mat: M.plasticRed });
+  for (const mx of [-17.2, -15.8, -20.6, -19.2]) addParkingMeter(m, mx, 12.02);
+  addBikeAndRack(m, 14.65, 11.55, 0.05);
+  m.addCollider(15.92, 11.55, 0.12, 0.52, 0.86, { tag: 'prop' });
+  addNewsKiosk(m, 17.8, 11.6, 0);
 
   // Police cruisers + vibrant civilian cars.
   const carNavy = new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.34, metalness: 0.45 });
@@ -398,9 +583,33 @@ export function buildPlaza(m) {
   addLampPost(m, 26.6, 11.6, Math.PI - 0.32, { lit: false, height: 5.4, color: 0xd9b36a, glowColor: 0xffd27a, flicker: 'bad' });
   addLampPost(m, 1.8, 23.02, Math.PI / 2, { lit: true, height: 5.0, color: 0xffe2a8, glowColor: 0xffd27a });
   addTrafficLight(m, 11.4, 22.95, Math.PI);
+  // Decorative blue and orange banners on the plaza lamp posts.
+  const bannerBlue = m._plazaBannerBlue || (m._plazaBannerBlue = new THREE.MeshStandardMaterial({ color: 0x1f5fa8, roughness: 0.72, metalness: 0.04, side: THREE.DoubleSide }));
+  const bannerOrange = m._plazaBannerOrange || (m._plazaBannerOrange = new THREE.MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.7, metalness: 0.04, side: THREE.DoubleSide }));
+  addPoleBanner(m, -25.0, 11.35, 0.42, bannerBlue, plazaGold);
+  addPoleBanner(m, 26.6, 11.6, Math.PI - 0.32, bannerBlue, bannerOrange);
+  addPoleBanner(m, 1.8, 23.02, Math.PI / 2, bannerOrange, plazaGold);
 
-  // Bus stop / shelter on far west of plaza? Small bench and ad panel
+  // Bus shelter on the west plaza: steel frame, glass back and side, bench, poster and route sign.
   m.box(2.6, 0.1, 0.9, M.metalBlack, -25.3, 0.06, 14.3, { lod: 1 });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) m.box(0.09, 2.45, 0.09, M.metal, -25.3 + sx * 1.3, 1.225, 14.3 + sz * 0.42, { cast: true, lod: 1 });
+  m.box(2.86, 0.1, 1.12, tarpMat, -25.3, 2.5, 14.3, { cast: true, lod: 1 });
+  m.box(2.92, 0.07, 0.09, plazaOrange, -25.3, 2.5, 14.86, { lod: 1 });
+  m.box(2.92, 0.07, 0.09, plazaOrange, -25.3, 2.5, 13.74, { lod: 1 });
+  m.box(2.55, 1.4, 0.035, M.glassDark, -25.3, 1.5, 14.74, { lod: 1 });
+  for (const gy of [0.78, 2.22]) m.box(2.6, 0.07, 0.07, M.metal, -25.3, gy, 14.74, { lod: 1 });
+  for (const gx of [-26.16, -25.3, -24.44]) m.box(0.05, 1.44, 0.05, M.metal, gx, 1.5, 14.74, { lod: 2 });
+  m.box(0.035, 1.4, 0.86, M.glassDark, -26.62, 1.5, 14.3, { lod: 1 });
+  for (const gy of [0.78, 2.22]) m.box(0.07, 0.07, 0.88, M.metal, -26.62, gy, 14.3, { lod: 1 });
+  m.plane(0.72, 1.1, M.sign('calder', 0.24), -26.59, 1.5, 14.3, { ry: Math.PI / 2, lod: 1, renderOrder: 1 });
+  m.box(1.9, 0.08, 0.36, M.woodDark, -25.35, 0.55, 14.48, { lod: 1, cast: true });
+  m.box(1.9, 0.32, 0.06, M.metalPainted, -25.35, 0.86, 14.67, { lod: 1, rx: 0.12 });
+  for (const bx of [-26.1, -24.6]) m.box(0.08, 0.44, 0.34, M.metal, bx, 0.3, 14.48, { lod: 1 });
+  m.box(0.5, 0.36, 0.06, plazaGold, -24.15, 2.05, 14.88, { lod: 1 });
+  m.box(0.34, 0.22, 0.03, M.plasticDark, -24.15, 2.05, 14.915, { lod: 2 });
+  m.addCollider(-25.3, 14.74, 1.35, 0.08, 2.3, { tag: 'prop' });
+  m.addCollider(-26.62, 14.3, 0.08, 0.5, 2.3, { tag: 'prop' });
+  m.addCollider(-25.35, 14.5, 0.98, 0.26, 0.95, { tag: 'prop' });
   addBarrier(m, -25.4, 12.7, 0.04);
 
   // Hydrant (bright red with gold caps)

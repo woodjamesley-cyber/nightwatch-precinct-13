@@ -4,7 +4,8 @@
 // Orientation: model local forward is -Z. Set group.rotation.y = yaw where world
 // forward = (-sin(yaw), 0, -cos(yaw)). Root `group` origin sits at the feet on the ground.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 export const CHARACTER_HEIGHT = 1.78;
 export const BOSS_HEIGHT = 2.05;
@@ -44,6 +45,25 @@ function domeGeo(r, ws = 12, hs = 6, phi = Math.PI * 0.46) {
 function planeGeo(w, h) {
   const k = `p|${w.toFixed(3)}|${h.toFixed(3)}`;
   return G[k] || (G[k] = new THREE.PlaneGeometry(w, h));
+}
+function rboxGeo(w, h, d, r = 0.02, seg = 1) {
+  const rr = Math.max(0.002, Math.min(r, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
+  const k = `rb|${w.toFixed(3)}|${h.toFixed(3)}|${d.toFixed(3)}|${rr.toFixed(3)}|${seg}`;
+  if (!G[k]) {
+    try {
+      // RoundedBoxGeometry is non-indexed; re-index it so it can merge with other primitives.
+      G[k] = mergeVertices(new RoundedBoxGeometry(w, h, d, seg, rr), 1e-4);
+    } catch (err) { G[k] = new THREE.BoxGeometry(w, h, d); }
+  }
+  return G[k];
+}
+function torusGeo(r, tube, radial = 6, tubular = 14, arc = Math.PI * 2) {
+  const k = `t|${r.toFixed(3)}|${tube.toFixed(3)}|${radial}|${tubular}|${arc.toFixed(2)}`;
+  return G[k] || (G[k] = new THREE.TorusGeometry(r, tube, radial, tubular, arc));
+}
+// Rounded box shortcut for layered armor, pouches and carriers.
+function soft(parent, w, h, d, mat, x, y, z, r = 0.022) {
+  return add(parent, rboxGeo(w, h, d, Math.min(r, w * 0.32, h * 0.32, d * 0.32), 1), mat, x, y, z);
 }
 function add(parent, geo, mat, x = 0, y = 0, z = 0) {
   const m = new THREE.Mesh(geo, mat);
@@ -102,6 +122,137 @@ function toTexture(canvas) {
   t.anisotropy = 4;
   return t;
 }
+function toLinearTexture(canvas) {
+  if (!canvas) return null;
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.NoColorSpace;
+  t.anisotropy = 2;
+  return t;
+}
+function seededRand(seed) {
+  let s = (seed >>> 0) || 1;
+  return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+}
+// Bright grayscale detail maps multiply the material colour, adding cloth weave,
+// ripstop, camo and brushed-metal variation without changing the palette.
+function patternTexture(style) {
+  const key = `pat|${style}`;
+  if (TEX[key] !== undefined) return TEX[key];
+  const S = 128;
+  const c = makeCanvas(S, S);
+  if (!c) return (TEX[key] = null);
+  const ctx = c.getContext('2d');
+  const rnd = seededRand(style.length * 7919 + style.charCodeAt(0) * 131 + (style.charCodeAt(style.length - 1) || 0));
+  ctx.fillStyle = '#f6f6f6';
+  ctx.fillRect(0, 0, S, S);
+  const blob = (x, y, rx, ry, rot, color) => {
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      ctx.save(); ctx.translate(x + ox, y + oy); ctx.rotate(rot);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  };
+  if (style === 'uniform') {
+    // Soft woodland-style camo blotches that pick up the uniform colour.
+    const cols = ['#dedede', '#cfcfcf', '#e8e8e8', '#c4c4c4', '#d6d6d6'];
+    for (let i = 0; i < 18; i++) blob(rnd() * S, rnd() * S, 11 + rnd() * 18, 6 + rnd() * 10, rnd() * Math.PI, cols[i % cols.length]);
+    ctx.globalAlpha = 0.1; ctx.strokeStyle = '#8f8f8f'; ctx.lineWidth = 1;
+    for (let y = 1; y < S; y += 4) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+    for (let x = 1; x < S; x += 4) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke(); }
+    ctx.globalAlpha = 1;
+  } else if (style === 'vest') {
+    // MOLLE webbing rows and stitching.
+    ctx.fillStyle = '#d2d2d2';
+    for (let y = 6; y < S; y += 16) ctx.fillRect(0, y, S, 4);
+    ctx.strokeStyle = 'rgba(120,120,120,0.35)'; ctx.lineWidth = 1;
+    for (let y = 6; y < S; y += 16) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.moveTo(0, y + 4); ctx.lineTo(S, y + 4); ctx.stroke(); }
+    for (let x = 8; x < S; x += 16) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke(); }
+    for (let i = 0; i < 900; i++) { ctx.fillStyle = `rgba(90,90,90,${0.04 + rnd() * 0.06})`; ctx.fillRect(rnd() * S, rnd() * S, 1, 1); }
+  } else if (style === 'pants') {
+    // Ripstop grid.
+    ctx.strokeStyle = 'rgba(145,145,145,0.32)'; ctx.lineWidth = 1;
+    for (let p = 0; p < S; p += 8) {
+      ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, S); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(S, p); ctx.stroke();
+    }
+    for (let i = 0; i < 600; i++) { ctx.fillStyle = `rgba(110,110,110,${0.05 + rnd() * 0.07})`; ctx.fillRect(rnd() * S, rnd() * S, 2, 1); }
+  } else if (style === 'hood') {
+    // Knit fabric ribs.
+    ctx.strokeStyle = 'rgba(135,135,135,0.33)'; ctx.lineWidth = 1.5;
+    for (let i = -S; i < S * 2; i += 7) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + S * 0.6, S); ctx.stroke(); }
+    for (let i = 0; i < 700; i++) { ctx.fillStyle = `rgba(95,95,95,${0.04 + rnd() * 0.07})`; ctx.fillRect(rnd() * S, rnd() * S, 1, 1); }
+  } else if (style === 'mask') {
+    ctx.strokeStyle = 'rgba(140,140,140,0.3)'; ctx.lineWidth = 2;
+    for (let x = 2; x < S; x += 9) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke(); }
+  } else if (style === 'armor') {
+    // Brushed metal streaks and light wear.
+    for (let i = 0; i < 160; i++) {
+      const y = rnd() * S, x = rnd() * S, len = 10 + rnd() * 34;
+      ctx.strokeStyle = rnd() > 0.5 ? 'rgba(120,120,120,0.18)' : 'rgba(255,255,255,0.28)';
+      ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y + (rnd() - 0.5) * 2); ctx.stroke();
+    }
+    for (let i = 0; i < 40; i++) blob(rnd() * S, rnd() * S, 2 + rnd() * 5, 1 + rnd() * 3, rnd() * Math.PI, 'rgba(115,115,115,0.12)');
+  } else if (style === 'gun') {
+    for (let i = 0; i < 140; i++) {
+      const y = rnd() * S, x = rnd() * S, len = 12 + rnd() * 40;
+      ctx.strokeStyle = rnd() > 0.45 ? 'rgba(110,110,110,0.16)' : 'rgba(255,255,255,0.22)';
+      ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y); ctx.stroke();
+    }
+  } else if (style === 'boots' || style === 'gloves') {
+    // Pebbled leather / grip texture.
+    for (let i = 0; i < 1500; i++) {
+      const g = 140 + Math.floor(rnd() * 90);
+      ctx.fillStyle = `rgba(${g},${g},${g},0.22)`;
+      ctx.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2);
+    }
+    ctx.strokeStyle = 'rgba(130,130,130,0.28)'; ctx.lineWidth = 1;
+    for (let y = 12; y < S; y += 24) { ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+    ctx.setLineDash([]);
+  } else if (style === 'skin') {
+    for (let i = 0; i < 500; i++) { ctx.fillStyle = `rgba(140,120,105,${0.03 + rnd() * 0.06})`; ctx.fillRect(rnd() * S, rnd() * S, 1, 1); }
+  }
+  const t = toTexture(c);
+  if (t) {
+    t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
+    const rep = style === 'uniform' ? 2 : style === 'vest' || style === 'pants' || style === 'hood' ? 1.6 : 1.2;
+    t.repeat.set(rep, rep);
+  }
+  return (TEX[key] = t);
+}
+function roughTexture(style) {
+  const key = `rough|${style}`;
+  if (TEX[key] !== undefined) return TEX[key];
+  const S = 64;
+  const c = makeCanvas(S, S);
+  if (!c) return (TEX[key] = null);
+  const ctx = c.getContext('2d');
+  const rnd = seededRand(style === 'metal' ? 90210 : 4177);
+  ctx.fillStyle = style === 'metal' ? '#c8c8c8' : '#dadada';
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 1600; i++) {
+    const v = style === 'metal' ? 150 + Math.floor(rnd() * 85) : 190 + Math.floor(rnd() * 55);
+    ctx.fillStyle = `rgba(${v},${v},${v},0.28)`;
+    ctx.fillRect(rnd() * S, rnd() * S, 1 + rnd() * 2, 1 + rnd() * 2);
+  }
+  if (style === 'fabric') {
+    ctx.strokeStyle = 'rgba(120,120,120,0.25)'; ctx.lineWidth = 1;
+    for (let y = 0; y < S; y += 4) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+  } else {
+    ctx.strokeStyle = 'rgba(110,110,110,0.22)'; ctx.lineWidth = 0.8;
+    for (let i = 0; i < 40; i++) { const y = rnd() * S; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(S, y); ctx.stroke(); }
+  }
+  const t = toLinearTexture(c);
+  if (t) { t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 2); }
+  return (TEX[key] = t);
+}
+const MATERIAL_SURFACE = {
+  uniform: ['uniform', 'fabric'], pants: ['pants', 'fabric'], vest: ['vest', 'fabric'],
+  armor: ['armor', 'metal'], hood: ['hood', 'fabric'], mask: ['mask', 'fabric'],
+  skin: ['skin', null], boots: ['boots', 'fabric'], gloves: ['gloves', 'fabric'],
+  gun: ['gun', 'metal'], gunAccent: ['gun', 'metal'], accent: ['vest', 'fabric'],
+  toolGrip: ['boots', 'fabric'], toolSteel: ['armor', 'metal'],
+};
 
 function glowTexture() {
   if (TEX.glow !== undefined) return TEX.glow;
@@ -328,7 +479,13 @@ export class CharacterModel {
 
   // ---- materials ----
   _mat(key, color, extra = {}) {
-    const m = new THREE.MeshStandardMaterial({ color, roughness: 0.62, metalness: 0.08, ...extra });
+    const params = { roughness: 0.62, metalness: 0.08, ...extra };
+    const surf = MATERIAL_SURFACE[key];
+    if (surf) {
+      if (!params.map) { const t = patternTexture(surf[0]); if (t) params.map = t; }
+      if (!params.roughnessMap && surf[1]) { const r = roughTexture(surf[1]); if (r) params.roughnessMap = r; }
+    }
+    const m = new THREE.MeshStandardMaterial({ color, ...params });
     this.mats[key] = m;
     this.flashMats.push({ m, baseE: m.emissive.clone(), baseI: m.emissiveIntensity });
     return m;
@@ -459,40 +616,71 @@ export class CharacterModel {
   }
 
   _buildLegs(m) {
-    const { bulkLeg, torsoD } = this._dims;
-    const boss = this.isBoss, srt = this.isSrt;
+    const { bulkLeg } = this._dims;
+    const boss = this.isBoss, srt = this.isSrt, player = this.isPlayer;
     this.legs = [-1, 1].map((side) => {
       const hip = new THREE.Group();
       hip.position.set(side * 0.115 * bulkLeg, 0, 0);
       this.hips.add(hip);
-      const thigh = add(hip, capsuleGeo(0.09 * bulkLeg, 0.28, 10), m.pants, 0, -0.22, 0);
+      // Hip joint, sculpted thigh and fabric cargo pocket.
+      add(hip, sphereGeo(0.098 * bulkLeg, 12, 8), m.pants, 0, -0.005, 0).scale.set(1.0, 0.86, 0.96);
+      const thigh = add(hip, capsuleGeo(0.093 * bulkLeg, 0.28, 12), m.pants, 0, -0.22, 0);
       thigh.scale.set(1.0, 1.0, 0.95);
-      add(hip, boxGeo(0.055, 0.14, 0.12), m.vest, side * 0.07 * bulkLeg, -0.25, 0.01);
-      if (srt && side === 1) {
-        add(hip, boxGeo(0.075, 0.17, 0.11), m.vest, 0.11, -0.25, 0.0);
-        add(hip, boxGeo(0.08, 0.025, 0.12), m.accent, 0.11, -0.17, 0.0);
+      soft(hip, 0.075, 0.135, 0.115, m.vest, side * 0.07 * bulkLeg, -0.25, 0.015, 0.02);
+      soft(hip, 0.08, 0.028, 0.12, m.vest, side * 0.07 * bulkLeg, -0.18, 0.015, 0.012);
+      // Outer thigh armor plate + retention straps on uniforms and the boss.
+      if (srt || boss) {
+        soft(hip, 0.05, 0.2, 0.14, m.armor, side * 0.095 * bulkLeg, -0.23, 0.0, 0.018);
+        soft(hip, 0.055, 0.03, 0.145, m.accent, side * 0.095 * bulkLeg, -0.15, 0.0, 0.012);
+        add(hip, torusGeo(0.089 * bulkLeg, 0.012, 5, 14), m.vest, 0, -0.17, 0).rotation.x = Math.PI / 2;
+        add(hip, torusGeo(0.084 * bulkLeg, 0.011, 5, 14), m.vest, 0, -0.31, 0).rotation.x = Math.PI / 2;
       }
-      if (boss) add(hip, boxGeo(0.2 * bulkLeg, 0.3, 0.08), m.armor, 0, -0.22, -0.11);
-      if (srt) add(hip, boxGeo(0.19 * bulkLeg, 0.028, 0.185), m.accent, 0, -0.16, 0);
-      add(hip, sphereGeo(0.086 * bulkLeg, 10, 7), m.pants, 0, -0.44, 0);
+      // Point officer gets a drop-leg holster and sidearm on the right thigh.
+      if (srt && side === 1) {
+        soft(hip, 0.072, 0.18, 0.12, m.vest, 0.112, -0.24, 0.022, 0.02);
+        soft(hip, 0.076, 0.032, 0.125, m.armor, 0.112, -0.155, 0.022, 0.012);
+        soft(hip, 0.036, 0.08, 0.05, m.gun, 0.132, -0.145, 0.022, 0.012).rotation.z = -0.24;
+        soft(hip, 0.032, 0.042, 0.065, m.gunAccent, 0.134, -0.185, 0.022, 0.01);
+        add(hip, torusGeo(0.09 * bulkLeg, 0.012, 5, 14), m.vest, 0, -0.16, 0).rotation.x = Math.PI / 2;
+        add(hip, torusGeo(0.086 * bulkLeg, 0.012, 5, 14), m.vest, 0, -0.29, 0).rotation.x = Math.PI / 2;
+      }
+      if (player) soft(hip, 0.03, 0.1, 0.07, m.accent, -side * 0.09 * bulkLeg, -0.21, 0.03, 0.012);
+      if (boss) soft(hip, 0.2 * bulkLeg, 0.3, 0.085, m.armor, 0, -0.22, -0.115, 0.026);
+      if (srt) soft(hip, 0.19 * bulkLeg, 0.028, 0.19, m.accent, 0, -0.16, 0, 0.012);
+      add(hip, sphereGeo(0.088 * bulkLeg, 12, 8), m.pants, 0, -0.44, 0);
 
       const knee = new THREE.Group();
       knee.position.set(0, -0.44, 0);
       hip.add(knee);
-      const shin = add(knee, capsuleGeo(0.075 * bulkLeg, 0.24, 10), m.pants, 0, -0.2, 0);
+      const shin = add(knee, capsuleGeo(0.078 * bulkLeg, 0.24, 12), m.pants, 0, -0.2, 0);
       shin.scale.set(1.0, 1.0, 0.96);
-      const kp = add(knee, sphereGeo(0.086 * bulkLeg, 10, 7), boss || srt ? m.armor : m.accent, 0, -0.045, -0.072);
-      kp.scale.set(1.04, 1.12, 0.56);
+      // Articulated knee pad with upper and lower straps.
+      const kp = add(knee, sphereGeo(0.088 * bulkLeg, 12, 8), boss || srt ? m.armor : m.accent, 0, -0.045, -0.076);
+      kp.scale.set(1.05, 1.14, 0.58);
+      add(knee, torusGeo(0.08 * bulkLeg, 0.011, 5, 14), m.vest, 0, -0.06, 0.005).rotation.x = Math.PI / 2;
+      add(knee, torusGeo(0.074 * bulkLeg, 0.01, 5, 14), m.vest, 0, -0.3, 0).rotation.x = Math.PI / 2;
       if (boss) {
-        add(knee, boxGeo(0.14, 0.22, 0.06), m.armor, 0, -0.2, -0.075);
-        add(knee, boxGeo(0.03, 0.16, 0.024), m.glow, side * 0.072 * bulkLeg, -0.2, -0.06);
+        soft(knee, 0.14, 0.22, 0.065, m.armor, 0, -0.2, -0.075, 0.02);
+        add(knee, boxGeo(0.03, 0.16, 0.024), m.glow, side * 0.072 * bulkLeg, -0.2, -0.062);
+      } else if (srt) {
+        soft(knee, 0.112, 0.17, 0.042, m.armor, 0, -0.2, -0.076, 0.018);
+        soft(knee, 0.086, 0.026, 0.048, m.accent, 0, -0.142, -0.08, 0.01);
+      } else {
+        soft(knee, 0.105, 0.14, 0.036, m.vest, 0, -0.2, -0.072, 0.016);
+        soft(knee, 0.08, 0.022, 0.042, m.accent, 0, -0.16, -0.076, 0.009);
       }
-      add(knee, cylGeo(0.082 * bulkLeg, 0.09 * bulkLeg, 0.11, 10), m.boots, 0, -0.345, 0.0).scale.set(1, 1, 1.06);
-      add(knee, boxGeo(0.155 * bulkLeg, 0.1, 0.27), m.boots, 0, -0.42, -0.045);
-      const toe = add(knee, sphereGeo(0.078 * bulkLeg, 10, 7), m.boots, 0, -0.42, -0.17);
-      toe.scale.set(1.02, 0.72, 1.15);
-      add(knee, boxGeo(0.168 * bulkLeg, 0.045, 0.3), m.armor, 0, -0.482, -0.05);
-      add(knee, boxGeo(0.014, 0.03, 0.18), m.accent, side * 0.083 * bulkLeg, -0.42, -0.04);
+      // Rounded combat boot: padded collar, tongue, laces, toe cap and lugged sole.
+      add(knee, cylGeo(0.086 * bulkLeg, 0.096 * bulkLeg, 0.105, 12), m.boots, 0, -0.335, 0.0).scale.set(1, 1, 1.08);
+      add(knee, torusGeo(0.085 * bulkLeg, 0.015, 5, 14), m.armor, 0, -0.288, 0.0).rotation.x = Math.PI / 2;
+      soft(knee, 0.09 * bulkLeg, 0.1, 0.035, m.vest, 0, -0.345, -0.083, 0.014);
+      soft(knee, 0.148 * bulkLeg, 0.09, 0.255, m.boots, 0, -0.425, -0.05, 0.03);
+      const toe = add(knee, sphereGeo(0.08 * bulkLeg, 12, 8), m.boots, 0, -0.425, -0.175);
+      toe.scale.set(1.02, 0.72, 1.2);
+      soft(knee, 0.132 * bulkLeg, 0.032, 0.1, m.armor, 0, -0.405, -0.178, 0.013);
+      soft(knee, 0.166 * bulkLeg, 0.045, 0.3, m.armor, 0, -0.482, -0.05, 0.018);
+      for (const z of [-0.18, -0.1, -0.02, 0.06]) soft(knee, 0.152 * bulkLeg, 0.022, 0.036, m.boots, 0, -0.51, z, 0.007);
+      for (let i = 0; i < 3; i++) add(knee, boxGeo(0.075 * bulkLeg, 0.011, 0.012), m.accent, 0, -0.37 - i * 0.027, -0.118 - i * 0.019);
+      add(knee, boxGeo(0.014, 0.03, 0.17), m.accent, side * 0.084 * bulkLeg, -0.42, -0.04);
       return { hip, knee, side, thigh, shin };
     });
   }
@@ -502,45 +690,63 @@ export class CharacterModel {
     const boss = this.isBoss, srt = this.isSrt, player = this.isPlayer;
     const v = this.variant % 4;
 
-    // pelvis + belt + abdomen + chest mass
-    add(this.spine, boxGeo(torsoW * 0.82, 0.2, torsoD * 0.92), m.pants, 0, 0.05, 0);
-    add(this.spine, boxGeo(torsoW * 0.88, 0.075, torsoD + 0.03), m.vest, 0, 0.145, 0);
-    add(this.spine, boxGeo(0.075, 0.06, 0.035), srt ? m.accent : m.armor, 0, 0.145, -torsoD / 2 - 0.02);
-    add(this.spine, boxGeo(0.085, 0.105, 0.095), m.vest, -torsoW * 0.36, 0.125, 0.045);
-    add(this.spine, boxGeo(0.085, 0.105, 0.095), m.vest, torsoW * 0.36, 0.125, 0.045);
-    add(this.spine, boxGeo(0.085, 0.025, 0.1), m.accent, -torsoW * 0.36, 0.17, 0.045);
-    add(this.spine, boxGeo(0.085, 0.025, 0.1), m.accent, torsoW * 0.36, 0.17, 0.045);
-    add(this.spine, boxGeo(torsoW * 0.88, 0.24, torsoD * 0.92), m.uniform, 0, 0.27, 0);
-    add(this.spine, sphereGeo(torsoW * 0.52, 12, 8), m.uniform, 0, 0.45, 0).scale.set(1.0, 0.5, 0.62);
-    add(this.spine, boxGeo(torsoW, 0.36, torsoD), m.uniform, 0, chestY, 0);
-    add(this.spine, cylGeo(0.05, 0.054, 0.055, 10), m.vest, 0, 0.655, 0).scale.set(1.25, 1, 0.95);
-    add(this.spine, cylGeo(0.057, 0.057, 0.018, 10), m.accent, 0, 0.678, 0).scale.set(1.25, 1, 0.95);
+    // pelvis + belt + sculpted abdomen + tapered chest mass
+    soft(this.spine, torsoW * 0.8, 0.2, torsoD * 0.9, m.pants, 0, 0.05, 0, 0.035);
+    soft(this.spine, torsoW * 0.87, 0.075, torsoD + 0.035, m.vest, 0, 0.148, 0, 0.026);
+    soft(this.spine, 0.085, 0.07, 0.045, srt ? m.accent : m.armor, 0, 0.148, -torsoD / 2 - 0.025, 0.014);
+    for (const sx of [-1, 1]) soft(this.spine, 0.028, 0.085, torsoD + 0.045, m.armor, sx * torsoW * 0.28, 0.148, 0, 0.01);
+    // rounded hip pouches with flaps
+    soft(this.spine, 0.09, 0.11, 0.1, m.vest, -torsoW * 0.36, 0.125, 0.05, 0.022);
+    soft(this.spine, 0.09, 0.11, 0.1, m.vest, torsoW * 0.36, 0.125, 0.05, 0.022);
+    soft(this.spine, 0.09, 0.028, 0.105, m.accent, -torsoW * 0.36, 0.172, 0.05, 0.011);
+    soft(this.spine, 0.09, 0.028, 0.105, m.accent, torsoW * 0.36, 0.172, 0.05, 0.011);
+    for (const sx of [-1, 1]) soft(this.spine, 0.018, 0.08, 0.012, m.armor, sx * torsoW * 0.36, 0.13, -0.004, 0.005);
+    // torso under-suit: waist taper, ribcage and chest volume
+    add(this.spine, cylGeo(torsoW * 0.44, torsoW * 0.4, 0.26, 12), m.uniform, 0, 0.27, 0).scale.set(1.0, 1.0, 0.58);
+    add(this.spine, sphereGeo(torsoW * 0.53, 14, 9), m.uniform, 0, 0.45, 0).scale.set(1.0, 0.52, 0.64);
+    soft(this.spine, torsoW * 0.96, 0.34, torsoD * 0.96, m.uniform, 0, chestY, 0, 0.045);
+    // trapezius slopes, collar ring and sternum seam
+    for (const sx of [-1, 1]) {
+      add(this.spine, sphereGeo(0.1, 10, 7), m.uniform, sx * torsoW * 0.34, 0.635, 0.01).scale.set(1.1, 0.62, 1.0);
+      soft(this.spine, 0.11, 0.035, torsoD * 0.8, m.armor, sx * torsoW * 0.34, 0.672, 0, 0.014);
+    }
+    add(this.spine, cylGeo(0.052, 0.057, 0.06, 12), m.vest, 0, 0.655, 0).scale.set(1.25, 1, 0.95);
+    add(this.spine, cylGeo(0.06, 0.06, 0.02, 12), m.accent, 0, 0.68, 0).scale.set(1.25, 1, 0.95);
+    add(this.spine, torusGeo(0.064, 0.018, 6, 14), m.vest, 0, 0.642, 0).rotation.x = Math.PI / 2;
+    add(this.spine, boxGeo(0.014, 0.24, 0.012), m.vest, 0, chestY, -torsoD / 2 - 0.004);
 
     if (boss) {
-      add(this.spine, boxGeo(torsoW + 0.06, 0.44, torsoD + 0.08), m.vest, 0, chestY, 0);
-      add(this.spine, boxGeo(0.46, 0.2, 0.075), m.armor, 0, 0.54, -torsoD / 2 - 0.065);
-      add(this.spine, boxGeo(0.38, 0.11, 0.065), m.armor, 0, 0.42, -torsoD / 2 - 0.065);
-      add(this.spine, boxGeo(0.3, 0.035, 0.07), m.accent, 0, 0.49, -torsoD / 2 - 0.072);
-      add(this.spine, boxGeo(0.1, 0.05, 0.03), m.glow, 0, 0.49, -torsoD / 2 - 0.105);
-      add(this.spine, boxGeo(0.42, 0.18, 0.065), m.armor, 0, 0.38, torsoD / 2 + 0.06);
-      // power pack
-      add(this.spine, boxGeo(0.38, 0.36, 0.16), m.vest, 0, 0.5, torsoD / 2 + 0.13);
-      add(this.spine, boxGeo(0.42, 0.05, 0.17), m.armor, 0, 0.69, torsoD / 2 + 0.13);
-      add(this.spine, boxGeo(0.42, 0.05, 0.17), m.armor, 0, 0.31, torsoD / 2 + 0.13);
-      add(this.spine, boxGeo(0.035, 0.26, 0.03), m.glow, -0.13, 0.5, torsoD / 2 + 0.22);
-      add(this.spine, boxGeo(0.035, 0.26, 0.03), m.glow, 0.13, 0.5, torsoD / 2 + 0.22);
-      add(this.spine, boxGeo(0.2, 0.16, 0.04), m.armor, 0, 0.42, torsoD / 2 + 0.215);
-      add(this.spine, cylGeo(0.03, 0.03, 0.18, 8), m.armor, -0.12, 0.78, torsoD / 2 + 0.16);
-      add(this.spine, cylGeo(0.03, 0.03, 0.18, 8), m.armor, 0.12, 0.78, torsoD / 2 + 0.16);
-      // gorget + tassets
-      add(this.spine, boxGeo(torsoW + 0.14, 0.1, torsoD + 0.14), m.armor, 0, 0.66, 0);
-      add(this.spine, boxGeo(0.3, 0.03, 0.04), m.accent, 0, 0.66, -torsoD / 2 - 0.08);
-      add(this.spine, boxGeo(0.23, 0.2, 0.06), m.armor, -0.2, 0.0, -torsoD / 2 - 0.025);
-      add(this.spine, boxGeo(0.23, 0.2, 0.06), m.armor, 0.2, 0.0, -torsoD / 2 - 0.025);
-      add(this.spine, boxGeo(0.2, 0.2, 0.06), m.armor, -0.2, 0.0, torsoD / 2 + 0.025);
-      add(this.spine, boxGeo(0.2, 0.2, 0.06), m.armor, 0.2, 0.0, torsoD / 2 + 0.025);
-      add(this.spine, boxGeo(0.23, 0.025, 0.065), m.accent, -0.2, 0.085, -torsoD / 2 - 0.028);
-      add(this.spine, boxGeo(0.23, 0.025, 0.065), m.accent, 0.2, 0.085, -torsoD / 2 - 0.028);
+      // Layered heavy plate: chest slab, collar plates, abdomen lames and glowing core.
+      soft(this.spine, torsoW + 0.07, 0.44, torsoD + 0.09, m.vest, 0, chestY, 0, 0.04);
+      soft(this.spine, 0.46, 0.19, 0.08, m.armor, 0, 0.55, -torsoD / 2 - 0.075, 0.028);
+      soft(this.spine, 0.38, 0.11, 0.068, m.armor, 0, 0.425, -torsoD / 2 - 0.074, 0.022);
+      soft(this.spine, 0.3, 0.035, 0.078, m.accent, 0, 0.49, -torsoD / 2 - 0.084, 0.014);
+      soft(this.spine, 0.11, 0.055, 0.034, m.glow, 0, 0.49, -torsoD / 2 - 0.118, 0.012);
+      for (const sx of [-1, 1]) {
+        soft(this.spine, 0.16, 0.12, 0.085, m.armor, sx * 0.2, 0.625, -torsoD / 2 - 0.055, 0.024);
+        soft(this.spine, 0.11, 0.03, 0.03, m.accent, sx * 0.2, 0.665, -torsoD / 2 - 0.095, 0.01);
+        add(this.spine, cylGeo(0.02, 0.02, 0.2, 8), m.gun, sx * 0.16, 0.34, -torsoD / 2 - 0.11).rotation.z = sx * 0.35;
+      }
+      soft(this.spine, 0.42, 0.18, 0.07, m.armor, 0, 0.38, torsoD / 2 + 0.06, 0.026);
+      // power pack with rounded housing, cooling fins and vent strips
+      soft(this.spine, 0.38, 0.36, 0.17, m.vest, 0, 0.5, torsoD / 2 + 0.135, 0.04);
+      soft(this.spine, 0.42, 0.05, 0.18, m.armor, 0, 0.69, torsoD / 2 + 0.135, 0.02);
+      soft(this.spine, 0.42, 0.05, 0.18, m.armor, 0, 0.31, torsoD / 2 + 0.135, 0.02);
+      soft(this.spine, 0.035, 0.26, 0.032, m.glow, -0.13, 0.5, torsoD / 2 + 0.222, 0.01);
+      soft(this.spine, 0.035, 0.26, 0.032, m.glow, 0.13, 0.5, torsoD / 2 + 0.222, 0.01);
+      soft(this.spine, 0.2, 0.16, 0.045, m.armor, 0, 0.42, torsoD / 2 + 0.225, 0.018);
+      for (let i = 0; i < 4; i++) add(this.spine, boxGeo(0.2, 0.012, 0.02), m.armor, 0, 0.58 + i * 0.024, torsoD / 2 + 0.236);
+      add(this.spine, cylGeo(0.03, 0.03, 0.18, 8), m.armor, -0.12, 0.78, torsoD / 2 + 0.165);
+      add(this.spine, cylGeo(0.03, 0.03, 0.18, 8), m.armor, 0.12, 0.78, torsoD / 2 + 0.165);
+      // rounded gorget + tassets
+      soft(this.spine, torsoW + 0.14, 0.1, torsoD + 0.14, m.armor, 0, 0.66, 0, 0.03);
+      soft(this.spine, 0.3, 0.032, 0.045, m.accent, 0, 0.66, -torsoD / 2 - 0.085, 0.012);
+      soft(this.spine, 0.23, 0.2, 0.065, m.armor, -0.2, 0.0, -torsoD / 2 - 0.035, 0.024);
+      soft(this.spine, 0.23, 0.2, 0.065, m.armor, 0.2, 0.0, -torsoD / 2 - 0.035, 0.024);
+      soft(this.spine, 0.2, 0.2, 0.065, m.armor, -0.2, 0.0, torsoD / 2 + 0.03, 0.022);
+      soft(this.spine, 0.2, 0.2, 0.065, m.armor, 0.2, 0.0, torsoD / 2 + 0.03, 0.022);
+      soft(this.spine, 0.23, 0.025, 0.07, m.accent, -0.2, 0.082, -torsoD / 2 - 0.042, 0.01);
+      soft(this.spine, 0.23, 0.025, 0.07, m.accent, 0.2, 0.082, -torsoD / 2 - 0.042, 0.01);
       const pB = patchTexture('warden', true);
       if (pB) {
         this._mat('patchB', 0xffffff, { map: pB, roughness: 0.6, metalness: 0.0, emissive: 0xffffff, emissiveMap: pB, emissiveIntensity: 0.3 });
@@ -549,33 +755,51 @@ export class CharacterModel {
       }
     } else if (srt) {
       const carrierD = 0.055;
-      add(this.spine, boxGeo(torsoW * 0.94, 0.38, carrierD), m.vest, 0, chestY, -torsoD / 2 - carrierD / 2 + 0.005);
-      add(this.spine, boxGeo(torsoW * 0.86, 0.34, carrierD), m.vest, 0, chestY + 0.01, torsoD / 2 + carrierD / 2 - 0.005);
-      add(this.spine, boxGeo(torsoW * 0.72, 0.26, 0.035), m.armor, 0, chestY + 0.02, -torsoD / 2 - carrierD - 0.012);
-      add(this.spine, boxGeo(torsoW * 0.5, 0.035, 0.02), m.accent, 0, chestY + 0.13, -torsoD / 2 - carrierD - 0.032);
-      add(this.spine, boxGeo(0.075, 0.055, torsoD + 0.07), m.vest, -torsoW * 0.3, 0.64, 0);
-      add(this.spine, boxGeo(0.075, 0.055, torsoD + 0.07), m.vest, torsoW * 0.3, 0.64, 0);
-      add(this.spine, boxGeo(0.08, 0.025, 0.03), m.accent, -torsoW * 0.3, 0.64, -torsoD / 2 - 0.045);
-      add(this.spine, boxGeo(0.08, 0.025, 0.03), m.accent, torsoW * 0.3, 0.64, -torsoD / 2 - 0.045);
-      for (const px of [-0.12, 0, 0.12]) {
-        add(this.spine, boxGeo(0.085, 0.11, 0.06), m.vest, px, 0.31, -torsoD / 2 - carrierD - 0.02);
-        add(this.spine, boxGeo(0.08, 0.025, 0.065), m.accent, px, 0.36, -torsoD / 2 - carrierD - 0.023);
-      }
-      add(this.spine, boxGeo(0.055, 0.1, 0.045), m.armor, -torsoW * 0.3, 0.58, -torsoD / 2 - carrierD - 0.03);
-      add(this.spine, cylGeo(0.012, 0.012, 0.11, 6), m.armor, -torsoW * 0.3 - 0.02, 0.675, -torsoD / 2 - carrierD - 0.03);
-      add(this.spine, boxGeo(0.02, 0.02, 0.012), m.glow, -torsoW * 0.3, 0.6, -torsoD / 2 - carrierD - 0.055);
-      // hydration pack + side pouches
-      add(this.spine, boxGeo(torsoW * 0.66, 0.27, 0.14), m.vest, 0, 0.46, torsoD / 2 + 0.09);
-      add(this.spine, boxGeo(torsoW * 0.5, 0.06, 0.146), m.armor, 0, 0.57, torsoD / 2 + 0.09);
-      add(this.spine, boxGeo(torsoW * 0.66, 0.03, 0.145), m.accent, 0, 0.52, torsoD / 2 + 0.092);
-      add(this.spine, cylGeo(0.012, 0.012, 0.24, 6), m.armor, torsoW * 0.26, 0.72, torsoD / 2 + 0.11);
-      add(this.spine, boxGeo(0.04, 0.04, 0.03), m.glow, -torsoW * 0.2, 0.585, torsoD / 2 + 0.165);
+      // Padded plate carrier front and back with rounded edges.
+      soft(this.spine, torsoW * 0.94, 0.38, carrierD, m.vest, 0, chestY, -torsoD / 2 - carrierD / 2 + 0.005, 0.026);
+      soft(this.spine, torsoW * 0.86, 0.34, carrierD, m.vest, 0, chestY + 0.01, torsoD / 2 + carrierD / 2 - 0.005, 0.024);
+      soft(this.spine, torsoW * 0.72, 0.26, 0.035, m.armor, 0, chestY + 0.02, -torsoD / 2 - carrierD - 0.012, 0.022);
+      soft(this.spine, torsoW * 0.5, 0.035, 0.024, m.accent, 0, chestY + 0.13, -torsoD / 2 - carrierD - 0.034, 0.01);
+      // Side plate wings and MOLLE webbing rows across the chest.
       for (const sx of [-1, 1]) {
-        add(this.spine, boxGeo(0.075, 0.13, 0.09), m.vest, sx * torsoW * 0.39, 0.44, torsoD / 2 + 0.085);
-        add(this.spine, boxGeo(0.08, 0.025, 0.095), m.accent, sx * torsoW * 0.39, 0.5, torsoD / 2 + 0.087);
-        // front shoulder straps
-        add(this.spine, boxGeo(0.045, 0.3, 0.022), m.armor, sx * torsoW * 0.24, chestY + 0.02, -torsoD / 2 - carrierD - 0.03);
-        add(this.spine, boxGeo(0.05, 0.035, 0.028), m.accent, sx * torsoW * 0.24, chestY + 0.13, -torsoD / 2 - carrierD - 0.035);
+        const wing = soft(this.spine, 0.095, 0.24, 0.034, m.armor, sx * torsoW * 0.31, chestY + 0.01, -torsoD / 2 - carrierD - 0.01, 0.02);
+        wing.rotation.z = sx * -0.07;
+        for (let r = 0; r < 3; r++) soft(this.spine, torsoW * 0.66, 0.014, 0.016, m.armor, 0, 0.535 + r * 0.034, -torsoD / 2 - carrierD - 0.032, 0.005);
+      }
+      // Padded shoulder straps with rounded pads and accent tabs.
+      for (const sx of [-1, 1]) {
+        soft(this.spine, 0.078, 0.07, torsoD + 0.075, m.vest, sx * torsoW * 0.3, 0.64, 0, 0.024);
+        soft(this.spine, 0.084, 0.028, 0.034, m.accent, sx * torsoW * 0.3, 0.64, -torsoD / 2 - 0.05, 0.012);
+        soft(this.spine, 0.055, 0.3, 0.028, m.armor, sx * torsoW * 0.24, chestY + 0.02, -torsoD / 2 - carrierD - 0.036, 0.012);
+        soft(this.spine, 0.058, 0.04, 0.034, m.vest, sx * torsoW * 0.24, chestY - 0.055, -torsoD / 2 - carrierD - 0.04, 0.012);
+      }
+      // Three rounded magazine pouches with flaps and pull tabs.
+      for (const px of [-0.125, 0, 0.125]) {
+        soft(this.spine, 0.095, 0.125, 0.07, m.vest, px, 0.305, -torsoD / 2 - carrierD - 0.03, 0.022);
+        soft(this.spine, 0.098, 0.032, 0.076, m.armor, px, 0.362, -torsoD / 2 - carrierD - 0.031, 0.012);
+        soft(this.spine, 0.022, 0.04, 0.018, m.accent, px, 0.33, -torsoD / 2 - carrierD - 0.07, 0.006);
+      }
+      // Admin pouch, chest radio and flashlight on the opposite strap.
+      soft(this.spine, 0.115, 0.085, 0.04, m.armor, 0.02, 0.585, -torsoD / 2 - carrierD - 0.04, 0.018);
+      soft(this.spine, 0.105, 0.026, 0.044, m.accent, 0.02, 0.618, -torsoD / 2 - carrierD - 0.042, 0.01);
+      soft(this.spine, 0.06, 0.105, 0.05, m.vest, -torsoW * 0.3, 0.58, -torsoD / 2 - carrierD - 0.042, 0.016);
+      add(this.spine, cylGeo(0.012, 0.012, 0.12, 6), m.armor, -torsoW * 0.3 - 0.022, 0.685, -torsoD / 2 - carrierD - 0.04);
+      soft(this.spine, 0.024, 0.024, 0.016, m.glow, -torsoW * 0.3, 0.6, -torsoD / 2 - carrierD - 0.07, 0.006);
+      add(this.spine, cylGeo(0.018, 0.018, 0.085, 10), m.armor, torsoW * 0.24, 0.545, -torsoD / 2 - carrierD - 0.06).rotation.z = 0.12;
+      add(this.spine, cylGeo(0.02, 0.02, 0.012, 10), m.glow, torsoW * 0.24, 0.59, -torsoD / 2 - carrierD - 0.06);
+      add(this.spine, torusGeo(0.028, 0.008, 5, 12), m.vest, -torsoW * 0.24, 0.495, -torsoD / 2 - carrierD - 0.05).rotation.x = 0.2;
+      // Hydration pack with rounded housing, top handle, tube and side pouches.
+      soft(this.spine, torsoW * 0.66, 0.28, 0.145, m.vest, 0, 0.46, torsoD / 2 + 0.092, 0.04);
+      soft(this.spine, torsoW * 0.5, 0.06, 0.15, m.armor, 0, 0.575, torsoD / 2 + 0.092, 0.022);
+      soft(this.spine, torsoW * 0.66, 0.032, 0.15, m.accent, 0, 0.52, torsoD / 2 + 0.094, 0.014);
+      add(this.spine, torusGeo(0.045, 0.014, 5, 12, Math.PI), m.vest, 0, 0.61, torsoD / 2 + 0.11);
+      add(this.spine, cylGeo(0.012, 0.012, 0.26, 6), m.armor, torsoW * 0.26, 0.72, torsoD / 2 + 0.115);
+      add(this.spine, cylGeo(0.012, 0.012, 0.14, 6), m.armor, torsoW * 0.17, 0.555, torsoD / 2 + 0.185).rotation.z = 1.05;
+      soft(this.spine, 0.042, 0.042, 0.032, m.glow, -torsoW * 0.2, 0.585, torsoD / 2 + 0.172, 0.012);
+      for (const sx of [-1, 1]) {
+        soft(this.spine, 0.082, 0.14, 0.095, m.vest, sx * torsoW * 0.4, 0.44, torsoD / 2 + 0.088, 0.024);
+        soft(this.spine, 0.086, 0.028, 0.1, m.accent, sx * torsoW * 0.4, 0.502, torsoD / 2 + 0.09, 0.012);
+        soft(this.spine, 0.02, 0.1, 0.014, m.armor, sx * torsoW * 0.4, 0.435, torsoD / 2 + 0.14, 0.006);
       }
       // front + back patches
       const pT = patchTexture(player ? 'police' : 'srt', false);
@@ -592,127 +816,190 @@ export class CharacterModel {
       }
     } else {
       const carrierD = 0.05;
-      add(this.spine, boxGeo(torsoW * 0.9, 0.34, carrierD), m.vest, 0, chestY, -torsoD / 2 - carrierD / 2 + 0.005);
-      add(this.spine, boxGeo(torsoW * 0.82, 0.3, carrierD), m.vest, 0, chestY + 0.01, torsoD / 2 + carrierD / 2 - 0.005);
-      add(this.spine, boxGeo(torsoW * 0.86, 0.035, 0.02), m.accent, 0, 0.59, -torsoD / 2 - carrierD - 0.012);
-      add(this.spine, boxGeo(0.06, 0.42, 0.02), m.accent, 0.08, 0.45, -torsoD / 2 - carrierD - 0.012).rotation.z = -0.5;
-      for (const px of [-0.1, 0.1]) {
-        add(this.spine, boxGeo(0.09, 0.1, 0.055), m.vest, px, 0.31, -torsoD / 2 - carrierD - 0.02);
-        add(this.spine, boxGeo(0.085, 0.025, 0.06), m.accent, px, 0.355, -torsoD / 2 - carrierD - 0.023);
+      soft(this.spine, torsoW * 0.9, 0.34, carrierD, m.vest, 0, chestY, -torsoD / 2 - carrierD / 2 + 0.005, 0.028);
+      soft(this.spine, torsoW * 0.82, 0.3, carrierD, m.vest, 0, chestY + 0.01, torsoD / 2 + carrierD / 2 - 0.005, 0.026);
+      soft(this.spine, torsoW * 0.86, 0.038, 0.024, m.accent, 0, 0.59, -torsoD / 2 - carrierD - 0.014, 0.01);
+      const zip = soft(this.spine, 0.05, 0.38, 0.02, m.accent, 0.075, 0.45, -torsoD / 2 - carrierD - 0.012, 0.008);
+      zip.rotation.z = -0.42;
+      // Raised collar, hoodie drawstrings and metal aglets.
+      add(this.spine, torusGeo(0.07, 0.024, 6, 14), m.vest, 0, 0.655, 0.0).rotation.x = Math.PI / 2;
+      for (const sx of [-1, 1]) {
+        add(this.spine, cylGeo(0.006, 0.006, 0.17, 5), m.accent, sx * 0.038, 0.56, -torsoD / 2 - carrierD - 0.047).rotation.z = sx * 0.08;
+        add(this.spine, sphereGeo(0.011, 6, 5), m.armor, sx * 0.045, 0.475, -torsoD / 2 - carrierD - 0.047);
       }
+      for (const px of [-0.1, 0.1]) {
+        soft(this.spine, 0.095, 0.11, 0.065, m.vest, px, 0.31, -torsoD / 2 - carrierD - 0.026, 0.022);
+        soft(this.spine, 0.09, 0.028, 0.07, m.accent, px, 0.362, -torsoD / 2 - carrierD - 0.028, 0.012);
+        soft(this.spine, 0.02, 0.04, 0.016, m.armor, px, 0.332, -torsoD / 2 - carrierD - 0.064, 0.006);
+      }
+      soft(this.spine, 0.055, 0.13, 0.022, m.armor, -0.13, 0.52, -torsoD / 2 - carrierD - 0.04, 0.008);
+      soft(this.spine, 0.035, 0.035, 0.018, m.glow, 0.005, 0.612, -torsoD / 2 - carrierD - 0.042, 0.008);
       if (v === 0) {
-        // hoodie back panel + team stripe for rear silhouette readability
-        add(this.spine, boxGeo(0.22, 0.18, 0.045), m.vest, 0, 0.48, torsoD / 2 + 0.038);
-        add(this.spine, boxGeo(0.21, 0.03, 0.05), m.accent, 0, 0.555, torsoD / 2 + 0.041);
-        add(this.spine, boxGeo(0.07, 0.13, 0.024), m.accent, 0, 0.47, torsoD / 2 + 0.066);
+        // Hoodie back panel with rounded folds and a team stripe for rear readability.
+        soft(this.spine, 0.23, 0.19, 0.05, m.vest, 0, 0.48, torsoD / 2 + 0.04, 0.022);
+        soft(this.spine, 0.22, 0.032, 0.056, m.accent, 0, 0.555, torsoD / 2 + 0.043, 0.012);
+        soft(this.spine, 0.07, 0.13, 0.026, m.accent, 0, 0.47, torsoD / 2 + 0.072, 0.01);
+        add(this.spine, torusGeo(0.05, 0.022, 5, 12), m.hood, 0, 0.6, torsoD / 2 + 0.045).rotation.x = 0.25;
       }
       if (v === 1) {
-        add(this.spine, boxGeo(0.25, 0.12, 0.09), m.vest, 0, 0.19, torsoD / 2 + 0.055);
-        add(this.spine, boxGeo(0.25, 0.025, 0.095), m.accent, 0, 0.24, torsoD / 2 + 0.055);
+        // Compact waist pack with twin straps and buckle.
+        soft(this.spine, 0.26, 0.13, 0.095, m.vest, 0, 0.19, torsoD / 2 + 0.058, 0.026);
+        soft(this.spine, 0.26, 0.028, 0.102, m.accent, 0, 0.242, torsoD / 2 + 0.06, 0.012);
+        soft(this.spine, 0.05, 0.04, 0.022, m.armor, 0, 0.2, torsoD / 2 + 0.108, 0.008);
+        for (const sx of [-1, 1]) soft(this.spine, 0.025, 0.16, 0.02, m.vest, sx * 0.09, 0.27, torsoD / 2 + 0.105, 0.006);
       }
       if (v === 2 || v === 3) {
-        add(this.spine, boxGeo(0.26, 0.24, 0.11), m.vest, 0, 0.46, torsoD / 2 + 0.075);
-        add(this.spine, boxGeo(0.26, 0.03, 0.115), m.accent, 0, 0.55, torsoD / 2 + 0.077);
-        const roll = add(this.spine, cylGeo(0.055, 0.055, 0.28, 8), m.hood, 0, 0.61, torsoD / 2 + 0.075);
+        // Rounded field pack, compression straps and rolled blanket.
+        soft(this.spine, 0.27, 0.25, 0.125, m.vest, 0, 0.46, torsoD / 2 + 0.082, 0.034);
+        soft(this.spine, 0.27, 0.034, 0.13, m.accent, 0, 0.55, torsoD / 2 + 0.084, 0.014);
+        soft(this.spine, 0.2, 0.09, 0.045, m.vest, 0, 0.4, torsoD / 2 + 0.145, 0.018);
+        soft(this.spine, 0.018, 0.22, 0.016, m.armor, -0.08, 0.46, torsoD / 2 + 0.145, 0.006);
+        soft(this.spine, 0.018, 0.22, 0.016, m.armor, 0.08, 0.46, torsoD / 2 + 0.145, 0.006);
+        const roll = add(this.spine, cylGeo(0.06, 0.06, 0.29, 10), m.hood, 0, 0.62, torsoD / 2 + 0.078);
         roll.rotation.z = Math.PI / 2;
-        add(this.spine, cylGeo(0.058, 0.058, 0.03, 8), m.accent, -0.1, 0.61, torsoD / 2 + 0.075).rotation.z = Math.PI / 2;
-        add(this.spine, cylGeo(0.058, 0.058, 0.03, 8), m.accent, 0.1, 0.61, torsoD / 2 + 0.075).rotation.z = Math.PI / 2;
+        add(this.spine, cylGeo(0.064, 0.064, 0.032, 10), m.accent, -0.105, 0.62, torsoD / 2 + 0.078).rotation.z = Math.PI / 2;
+        add(this.spine, cylGeo(0.064, 0.064, 0.032, 10), m.accent, 0.105, 0.62, torsoD / 2 + 0.078).rotation.z = Math.PI / 2;
       }
     }
   }
 
   _buildSrtHead(m, player) {
     const h = this.headGroup;
-    add(h, cylGeo(0.06, 0.07, 0.09, 8), m.vest, 0, -0.08, 0);
-    this.headMesh = add(h, sphereGeo(0.14, 12, 9), m.skin, 0, 0.03, 0);
-    this.headMesh.scale.set(0.96, 1.08, 1.0);
-    add(h, sphereGeo(0.125, 12, 7), m.vest, 0, -0.045, -0.02).scale.set(1.0, 0.62, 1.02);
-    // rounded helmet top cap + rim + brim + side/rear shell
-    const dome = add(h, domeGeo(0.172, 14, 7, Math.PI * 0.46), m.armor, 0, 0.075, 0.005);
-    dome.scale.set(1.0, 1.0, 1.05);
-    add(h, cylGeo(0.176, 0.176, 0.03, 14), m.vest, 0, 0.095, 0.005).scale.set(1.0, 1.0, 1.05);
-    add(h, boxGeo(0.24, 0.025, 0.08), m.armor, 0, 0.105, -0.135);
-    add(h, boxGeo(0.055, 0.02, 0.26), m.accent, 0, 0.235, 0.01);
-    add(h, boxGeo(0.045, 0.11, 0.16), m.armor, -0.155, 0.05, 0.02);
-    add(h, boxGeo(0.045, 0.11, 0.16), m.armor, 0.155, 0.05, 0.02);
-    add(h, boxGeo(0.2, 0.12, 0.06), m.armor, 0, 0.04, 0.145);
-    add(h, boxGeo(0.06, 0.045, 0.12), m.vest, -0.16, 0.06, 0.0);
-    add(h, boxGeo(0.06, 0.045, 0.12), m.vest, 0.16, 0.06, 0.0);
-    // helmet side rails + rear neck guard
-    add(h, boxGeo(0.032, 0.06, 0.2), m.armor, -0.17, 0.09, 0.02);
-    add(h, boxGeo(0.032, 0.06, 0.2), m.armor, 0.17, 0.09, 0.02);
-    add(h, boxGeo(0.18, 0.055, 0.04), m.vest, 0, -0.055, 0.15);
-    add(h, boxGeo(0.1, 0.02, 0.045), m.accent, 0, -0.03, 0.155);
-    // two-lens tactical goggles with dark frames and a bright accent glow
+    // Neck, gaiter and sculpted head base.
+    add(h, cylGeo(0.06, 0.072, 0.1, 10), m.vest, 0, -0.08, 0);
+    add(h, torusGeo(0.062, 0.018, 6, 14), m.vest, 0, -0.058, 0).rotation.x = Math.PI / 2;
+    this.headMesh = add(h, sphereGeo(0.14, 14, 10), m.skin, 0, 0.03, 0);
+    this.headMesh.scale.set(0.95, 1.08, 1.0);
+    // Balaclava / chin strap wraps the lower face.
+    add(h, sphereGeo(0.128, 14, 8), m.vest, 0, -0.048, -0.018).scale.set(1.0, 0.7, 1.02);
+    for (const sx of [-1, 1]) soft(h, 0.018, 0.15, 0.026, m.vest, sx * 0.128, -0.045, -0.055, 0.008).rotation.z = sx * 0.16;
+    // Rounded helmet shell with rim, cover bands and raised top ridge.
+    const dome = add(h, domeGeo(0.176, 16, 8, Math.PI * 0.48), m.armor, 0, 0.072, 0.008);
+    dome.scale.set(1.0, 1.02, 1.06);
+    add(h, torusGeo(0.17, 0.018, 6, 20), m.vest, 0, 0.088, 0.008).rotation.x = Math.PI / 2;
+    const rim = add(h, cylGeo(0.178, 0.182, 0.034, 16), m.vest, 0, 0.096, 0.008);
+    rim.scale.set(1.0, 1.0, 1.05);
+    soft(h, 0.24, 0.028, 0.095, m.armor, 0, 0.108, -0.14, 0.014);
+    const ridge = soft(h, 0.075, 0.045, 0.28, m.armor, 0, 0.24, 0.01, 0.022);
+    ridge.rotation.x = -0.05;
+    soft(h, 0.032, 0.018, 0.25, m.accent, 0, 0.268, 0.01, 0.008);
+    for (const sx of [-1, 1]) {
+      soft(h, 0.036, 0.036, 0.26, m.vest, sx * 0.145, 0.17, 0.01, 0.016).rotation.z = sx * 0.35;
+      soft(h, 0.042, 0.075, 0.19, m.armor, sx * 0.168, 0.075, 0.02, 0.02);
+      soft(h, 0.03, 0.028, 0.22, m.armor, sx * 0.176, 0.1, 0.02, 0.012);
+      soft(h, 0.026, 0.06, 0.07, m.vest, sx * 0.14, 0.13, 0.135, 0.012);
+    }
+    // Rear shell cover, counterweight pouch and marker light.
+    soft(h, 0.215, 0.13, 0.065, m.armor, 0, 0.045, 0.15, 0.028);
+    soft(h, 0.13, 0.09, 0.05, m.vest, 0, 0.065, 0.19, 0.02);
+    soft(h, 0.075, 0.04, 0.036, m.glow, 0, 0.095, 0.19, 0.012);
+    soft(h, 0.195, 0.06, 0.045, m.vest, 0, -0.055, 0.148, 0.02);
+    soft(h, 0.105, 0.022, 0.048, m.accent, 0, -0.03, 0.153, 0.009);
+    // Two-lens tactical goggles: dark frames, reflective lenses, nose bridge, elastic strap.
     const accentHex = player ? 0xff9f1c : 0x2fe6ff;
-    this._mat('goggle', 0x0a1420, { roughness: 0.15, metalness: 0.55, emissive: accentHex, emissiveIntensity: 1.5 });
+    this._mat('goggle', 0x0a1420, { roughness: 0.08, metalness: 0.7, emissive: accentHex, emissiveIntensity: 1.35 });
     for (const sx of [-1, 1]) {
-      const frame = add(h, sphereGeo(0.095, 12, 7), m.armor, sx * 0.064, 0.04, -0.118);
-      frame.scale.set(0.64, 0.44, 0.26);
-      const lens = add(h, sphereGeo(0.09, 12, 7), m.goggle, sx * 0.064, 0.04, -0.136);
-      lens.scale.set(0.48, 0.32, 0.3);
-      add(h, boxGeo(0.07, 0.012, 0.026), m.glow, sx * 0.064, 0.062, -0.155);
+      const frame = soft(h, 0.118, 0.082, 0.07, m.armor, sx * 0.065, 0.04, -0.118, 0.03);
+      frame.rotation.y = sx * -0.1;
+      const lens = add(h, sphereGeo(0.09, 14, 9), m.goggle, sx * 0.065, 0.04, -0.138);
+      lens.scale.set(0.51, 0.33, 0.28);
+      add(h, boxGeo(0.062, 0.009, 0.022), m.glow, sx * 0.065, 0.064, -0.158);
+      soft(h, 0.026, 0.055, 0.04, m.vest, sx * 0.125, 0.04, -0.1, 0.01).rotation.y = sx * 0.55;
     }
-    add(h, boxGeo(0.03, 0.032, 0.04), m.armor, 0, 0.036, -0.156);
-    add(h, boxGeo(0.235, 0.024, 0.03), m.vest, 0, 0.096, -0.142);
-    add(h, boxGeo(0.18, 0.018, 0.026), m.vest, 0, -0.02, -0.146);
-    // lower-face respirator guard + visible cheeks/nose + side straps so the face is not a plain glow bar
-    add(h, boxGeo(0.036, 0.04, 0.02), m.skin, -0.078, -0.022, -0.148);
-    add(h, boxGeo(0.036, 0.04, 0.02), m.skin, 0.078, -0.022, -0.148);
-    add(h, boxGeo(0.03, 0.048, 0.03), m.skin, 0, -0.006, -0.148);
-    add(h, boxGeo(0.15, 0.072, 0.06), m.armor, 0, -0.078, -0.124);
+    add(h, torusGeo(0.152, 0.015, 6, 20), m.vest, 0, 0.045, 0.006).rotation.x = Math.PI / 2;
+    add(h, torusGeo(0.03, 0.012, 5, 12), m.armor, 0, 0.036, -0.162).rotation.y = Math.PI / 2;
+    soft(h, 0.245, 0.026, 0.036, m.vest, 0, 0.098, -0.142, 0.012);
+    // Visible cheeks and nose bridge above a rounded respirator with twin filter canisters.
+    add(h, boxGeo(0.036, 0.036, 0.02), m.skin, -0.08, -0.024, -0.148);
+    add(h, boxGeo(0.036, 0.036, 0.02), m.skin, 0.08, -0.024, -0.148);
+    soft(h, 0.032, 0.052, 0.034, m.skin, 0, -0.004, -0.146, 0.012);
+    soft(h, 0.15, 0.08, 0.07, m.armor, 0, -0.082, -0.12, 0.03);
     for (const sx of [-1, 1]) {
-      add(h, boxGeo(0.042, 0.026, 0.024), m.vest, sx * 0.036, -0.078, -0.16);
-      add(h, boxGeo(0.018, 0.14, 0.024), m.vest, sx * 0.128, -0.055, -0.062).rotation.z = sx * 0.16;
+      add(h, cylGeo(0.03, 0.034, 0.06, 12), m.vest, sx * 0.068, -0.092, -0.145).rotation.x = Math.PI / 2;
+      add(h, cylGeo(0.034, 0.034, 0.015, 12), m.armor, sx * 0.068, -0.092, -0.18);
+      add(h, cylGeo(0.02, 0.02, 0.018, 10), m.vest, sx * 0.068, -0.092, -0.19);
+      soft(h, 0.045, 0.026, 0.03, m.vest, sx * 0.036, -0.076, -0.168, 0.01);
     }
-    add(h, boxGeo(0.024, 0.014, 0.018), m.glow, 0.06, -0.078, -0.16);
-    // brim NVG mount + side headlamp
-    add(h, boxGeo(0.075, 0.06, 0.045), m.vest, 0, 0.162, -0.158);
-    add(h, boxGeo(0.045, 0.035, 0.035), m.armor, 0, 0.152, -0.186);
-    add(h, boxGeo(0.042, 0.034, 0.04), m.glow, -0.098, 0.16, -0.122);
-    // headset ear cups + boom mic
+    soft(h, 0.028, 0.016, 0.02, m.glow, 0.062, -0.076, -0.172, 0.007);
+    // Brim NVG mount, side headlamp, headset band, ear cups and boom mic.
+    soft(h, 0.08, 0.065, 0.05, m.vest, 0, 0.165, -0.16, 0.02);
+    soft(h, 0.052, 0.04, 0.04, m.armor, 0, 0.152, -0.19, 0.014);
+    soft(h, 0.044, 0.036, 0.042, m.glow, -0.1, 0.162, -0.124, 0.012);
+    add(h, torusGeo(0.165, 0.014, 5, 20, Math.PI), m.vest, 0, 0.04, 0.018);
     for (const sx of [-1, 1]) {
-      add(h, cylGeo(0.052, 0.052, 0.045, 10), m.vest, sx * 0.16, 0.02, 0.012).rotation.z = Math.PI / 2;
-      add(h, cylGeo(0.058, 0.058, 0.012, 10), m.accent, sx * 0.185, 0.02, 0.012).rotation.z = Math.PI / 2;
+      add(h, cylGeo(0.054, 0.054, 0.048, 12), m.vest, sx * 0.162, 0.02, 0.012).rotation.z = Math.PI / 2;
+      add(h, cylGeo(0.06, 0.06, 0.014, 12), m.accent, sx * 0.188, 0.02, 0.012).rotation.z = Math.PI / 2;
+      add(h, cylGeo(0.034, 0.034, 0.016, 10), m.armor, sx * 0.196, 0.02, 0.012).rotation.z = Math.PI / 2;
     }
-    add(h, cylGeo(0.008, 0.008, 0.12, 6), m.vest, -0.13, -0.01, -0.105).rotation.set(0.85, 0, 0.25);
-    add(h, sphereGeo(0.015, 6, 5), m.vest, -0.105, -0.058, -0.15);
-    // rear helmet marker light
-    add(h, boxGeo(0.07, 0.035, 0.03), m.glow, 0, 0.09, 0.18);
+    add(h, cylGeo(0.008, 0.008, 0.13, 6), m.vest, -0.132, -0.012, -0.105).rotation.set(0.85, 0, 0.25);
+    add(h, sphereGeo(0.016, 7, 5), m.vest, -0.105, -0.06, -0.152);
+    // Rear helmet retention bungee and side velcro patches.
+    add(h, torusGeo(0.025, 0.008, 5, 10), m.accent, 0.11, 0.1, 0.145);
+    soft(h, 0.05, 0.045, 0.02, m.vest, 0.1, 0.16, -0.1, 0.008);
   }
 
   _buildBossHead(m) {
     const h = this.headGroup;
-    add(h, cylGeo(0.075, 0.085, 0.1, 8), m.vest, 0, -0.08, 0);
-    this.headMesh = add(h, sphereGeo(0.15, 12, 9), m.skin, 0, 0.03, 0);
-    add(h, sphereGeo(0.185, 14, 9), m.armor, 0, 0.055, 0.0).scale.set(0.96, 1.0, 0.98);
-    add(h, boxGeo(0.26, 0.055, 0.32), m.vest, 0, 0.195, 0.01);
-    add(h, boxGeo(0.08, 0.035, 0.28), m.accent, 0, 0.228, 0.01);
-    add(h, boxGeo(0.31, 0.11, 0.08), m.armor, 0, -0.035, -0.14);
-    add(h, boxGeo(0.26, 0.1, 0.06), m.vest, 0, -0.05, -0.16);
-    add(h, cylGeo(0.032, 0.04, 0.07, 7), m.gun, -0.085, -0.07, -0.19);
-    add(h, cylGeo(0.032, 0.04, 0.07, 7), m.gun, 0.085, -0.07, -0.19);
-    this.visor = add(h, boxGeo(0.25, 0.052, 0.035), m.glow, 0, 0.065, -0.168);
-    add(h, boxGeo(0.04, 0.11, 0.06), m.vest, -0.14, 0.06, -0.145);
-    add(h, boxGeo(0.04, 0.11, 0.06), m.vest, 0.14, 0.06, -0.145);
-    add(h, boxGeo(0.27, 0.025, 0.04), m.accent, 0, 0.1, -0.165);
-    add(h, cylGeo(0.018, 0.018, 0.24, 5), m.gun, -0.09, 0.0, 0.17).rotation.x = 0.5;
-    add(h, cylGeo(0.018, 0.018, 0.24, 5), m.gun, 0.09, 0.0, 0.17).rotation.x = 0.5;
+    // Thick armored neck with collar ring.
+    add(h, cylGeo(0.078, 0.09, 0.105, 12), m.vest, 0, -0.08, 0);
+    add(h, torusGeo(0.08, 0.022, 6, 16), m.armor, 0, -0.055, 0).rotation.x = Math.PI / 2;
+    this.headMesh = add(h, sphereGeo(0.15, 14, 9), m.skin, 0, 0.03, 0);
+    // Layered skull helmet: under-shell, top crest, brow ridge and side plates.
+    add(h, sphereGeo(0.188, 16, 10), m.armor, 0, 0.055, 0.0).scale.set(0.96, 1.0, 0.98);
+    soft(h, 0.27, 0.06, 0.33, m.vest, 0, 0.195, 0.01, 0.026);
+    soft(h, 0.085, 0.04, 0.29, m.accent, 0, 0.232, 0.01, 0.016);
+    soft(h, 0.22, 0.06, 0.06, m.armor, 0, 0.135, -0.142, 0.02);
+    soft(h, 0.32, 0.115, 0.09, m.armor, 0, -0.035, -0.142, 0.03);
+    soft(h, 0.27, 0.105, 0.07, m.vest, 0, -0.052, -0.166, 0.028);
+    soft(h, 0.11, 0.085, 0.04, m.armor, 0, -0.045, -0.205, 0.018);
+    // Twin respirator canisters with glow cores.
+    for (const sx of [-1, 1]) {
+      add(h, cylGeo(0.034, 0.042, 0.075, 12), m.gun, sx * 0.088, -0.072, -0.195);
+      add(h, cylGeo(0.036, 0.036, 0.018, 12), m.armor, sx * 0.088, -0.072, -0.238);
+      add(h, cylGeo(0.02, 0.02, 0.014, 10), m.glow, sx * 0.088, -0.072, -0.25);
+      soft(h, 0.012, 0.09, 0.02, m.glow, sx * 0.135, 0.04, -0.135, 0.006).rotation.z = sx * 0.12;
+      soft(h, 0.045, 0.13, 0.07, m.vest, sx * 0.145, 0.055, -0.142, 0.02);
+      soft(h, 0.025, 0.05, 0.045, m.armor, sx * 0.165, 0.145, -0.085, 0.012);
+    }
+    // Main glowing visor slit, upper brow light bar and cheek vents.
+    this.visor = soft(h, 0.25, 0.055, 0.04, m.glow, 0, 0.065, -0.17, 0.014);
+    soft(h, 0.275, 0.026, 0.045, m.accent, 0, 0.103, -0.165, 0.012);
+    soft(h, 0.18, 0.02, 0.036, m.vest, 0, 0.03, -0.165, 0.009);
+    // Rear skull plate, cooling stacks and armored hoses.
+    soft(h, 0.25, 0.16, 0.08, m.armor, 0, 0.08, 0.13, 0.03);
+    soft(h, 0.16, 0.09, 0.05, m.vest, 0, 0.03, 0.185, 0.022);
+    for (const i of [-1, 0, 1]) soft(h, 0.024, 0.11, 0.03, m.glow, i * 0.055, 0.11, 0.176, 0.008);
+    for (const sx of [-1, 1]) {
+      add(h, cylGeo(0.02, 0.02, 0.26, 8), m.gun, sx * 0.092, 0.0, 0.17).rotation.x = 0.5;
+      add(h, torusGeo(0.036, 0.012, 5, 12), m.accent, sx * 0.13, 0.12, -0.12).rotation.y = Math.PI / 2;
+    }
+    // Heavy helmet crest fins.
+    for (const sx of [-1, 1]) {
+      const fin = soft(h, 0.045, 0.14, 0.2, m.armor, sx * 0.13, 0.22, 0.02, 0.022);
+      fin.rotation.z = sx * -0.32;
+    }
   }
 
   _buildSuspectHead(m, v) {
     const h = this.headGroup;
-    add(h, cylGeo(0.06, 0.07, 0.09, 8), m.skin, 0, -0.08, 0);
-    this.headMesh = add(h, sphereGeo(0.14, 12, 9), m.skin, 0, 0.03, 0);
+    add(h, cylGeo(0.06, 0.072, 0.095, 10), m.skin, 0, -0.08, 0);
+    add(h, torusGeo(0.064, 0.022, 6, 14), m.hood, 0, -0.062, 0).rotation.x = Math.PI / 2;
+    this.headMesh = add(h, sphereGeo(0.14, 14, 10), m.skin, 0, 0.03, 0);
     this.headMesh.scale.set(0.96, 1.08, 1.0);
+    for (const sx of [-1, 1]) add(h, sphereGeo(0.032, 8, 6), m.skin, sx * 0.132, 0.03, 0.0).scale.set(0.55, 1.0, 0.8);
     if (v === 0) {
-      const hood = add(h, sphereGeo(0.18, 12, 8), m.hood, 0, 0.045, 0.03);
+      const hood = add(h, sphereGeo(0.185, 14, 9), m.hood, 0, 0.045, 0.03);
       hood.scale.set(1.04, 1.06, 1.08);
-      add(h, sphereGeo(0.128, 10, 7), m.hood, 0, -0.04, 0.085).scale.set(1.02, 1.05, 0.86);
-      add(h, boxGeo(0.22, 0.035, 0.04), m.hood, 0, 0.155, -0.165);
-      add(h, boxGeo(0.035, 0.24, 0.04), m.hood, -0.105, 0.02, -0.165);
-      add(h, boxGeo(0.035, 0.24, 0.04), m.hood, 0.105, 0.02, -0.165);
-      add(h, boxGeo(0.2, 0.03, 0.04), m.accent, 0, 0.14, -0.12);
+      add(h, sphereGeo(0.128, 12, 8), m.hood, 0, -0.04, 0.085).scale.set(1.02, 1.05, 0.86);
+      soft(h, 0.225, 0.042, 0.05, m.hood, 0, 0.16, -0.16, 0.018);
+      soft(h, 0.04, 0.25, 0.05, m.hood, -0.108, 0.02, -0.16, 0.018);
+      soft(h, 0.04, 0.25, 0.05, m.hood, 0.108, 0.02, -0.16, 0.018);
+      soft(h, 0.2, 0.034, 0.046, m.accent, 0, 0.142, -0.125, 0.012);
+      // Hood drawstrings with metal tips.
+      for (const sx of [-1, 1]) {
+        add(h, cylGeo(0.006, 0.006, 0.17, 5), m.accent, sx * 0.045, -0.02, -0.188).rotation.z = sx * 0.1;
+        add(h, sphereGeo(0.011, 6, 5), m.armor, sx * 0.054, -0.105, -0.188);
+      }
       const mt = maskTexture('skull');
       if (mt) {
         this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.16 });
@@ -722,10 +1009,16 @@ export class CharacterModel {
       add(h, boxGeo(0.02, 0.02, 0.012), m.glow, -0.045, 0.065, -0.18);
       add(h, boxGeo(0.02, 0.02, 0.012), m.glow, 0.045, 0.065, -0.18);
     } else if (v === 1) {
-      add(h, sphereGeo(0.15, 12, 8), m.mask, 0, 0.035, 0);
-      const cap = add(h, domeGeo(0.162, 12, 6, Math.PI * 0.42), m.accent, 0, 0.08, 0.005);
-      cap.scale.set(1.0, 0.85, 1.0);
-      add(h, cylGeo(0.164, 0.164, 0.035, 12), m.accent, 0, 0.12, 0.005);
+      add(h, sphereGeo(0.152, 14, 9), m.mask, 0, 0.035, 0);
+      const cap = add(h, domeGeo(0.166, 14, 7, Math.PI * 0.44), m.accent, 0, 0.08, 0.005);
+      cap.scale.set(1.0, 0.86, 1.02);
+      add(h, torusGeo(0.158, 0.022, 6, 18), m.accent, 0, 0.115, 0.005).rotation.x = Math.PI / 2;
+      soft(h, 0.23, 0.028, 0.11, m.accent, 0, 0.122, -0.14, 0.012);
+      soft(h, 0.04, 0.03, 0.24, m.vest, 0, 0.168, 0.005, 0.012);
+      for (const sx of [-1, 1]) {
+        soft(h, 0.034, 0.1, 0.075, m.accent, sx * 0.136, 0.045, 0.0, 0.015);
+        soft(h, 0.022, 0.05, 0.024, m.accent, sx * 0.15, -0.012, 0.0, 0.009);
+      }
       const mt = maskTexture('balaclava');
       if (mt) {
         this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.85, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.14 });
@@ -733,13 +1026,14 @@ export class CharacterModel {
         face.rotation.y = Math.PI; face.castShadow = false; face.receiveShadow = false;
       }
     } else if (v === 2) {
-      const hood = add(h, sphereGeo(0.182, 12, 8), m.hood, 0, 0.045, 0.035);
+      const hood = add(h, sphereGeo(0.186, 14, 9), m.hood, 0, 0.045, 0.035);
       hood.scale.set(1.03, 1.08, 1.08);
-      add(h, sphereGeo(0.128, 10, 7), m.hood, 0, -0.03, 0.085).scale.set(1.02, 1.12, 0.86);
-      add(h, boxGeo(0.22, 0.035, 0.04), m.hood, 0, 0.155, -0.165);
-      add(h, boxGeo(0.035, 0.25, 0.04), m.hood, -0.105, 0.015, -0.165);
-      add(h, boxGeo(0.035, 0.25, 0.04), m.hood, 0.105, 0.015, -0.165);
-      add(h, boxGeo(0.2, 0.03, 0.04), m.accent, 0, 0.145, -0.12);
+      add(h, sphereGeo(0.128, 12, 8), m.hood, 0, -0.03, 0.085).scale.set(1.02, 1.12, 0.86);
+      soft(h, 0.225, 0.042, 0.05, m.hood, 0, 0.16, -0.16, 0.018);
+      soft(h, 0.04, 0.26, 0.05, m.hood, -0.108, 0.015, -0.16, 0.018);
+      soft(h, 0.04, 0.26, 0.05, m.hood, 0.108, 0.015, -0.16, 0.018);
+      soft(h, 0.2, 0.032, 0.046, m.accent, 0, 0.145, -0.125, 0.012);
+      add(h, torusGeo(0.07, 0.022, 6, 14), m.hood, 0, 0.185, 0.07).rotation.x = 1.1;
       const mt = maskTexture('ghost');
       if (mt) {
         this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.18 });
@@ -751,10 +1045,17 @@ export class CharacterModel {
       add(h, boxGeo(0.018, 0.018, 0.012), m.glow, -0.04, 0.065, -0.182);
       add(h, boxGeo(0.018, 0.018, 0.012), m.glow, 0.04, 0.065, -0.182);
     } else {
-      const cap = add(h, domeGeo(0.158, 12, 6, Math.PI * 0.42), m.accent, 0, 0.08, 0.02);
-      cap.scale.set(1.04, 0.82, 1.1);
-      add(h, boxGeo(0.22, 0.025, 0.1), m.accent, 0, 0.105, -0.13);
-      add(h, boxGeo(0.16, 0.035, 0.035), m.vest, 0, 0.12, -0.155);
+      const cap = add(h, domeGeo(0.162, 14, 7, Math.PI * 0.44), m.accent, 0, 0.08, 0.02);
+      cap.scale.set(1.05, 0.84, 1.12);
+      soft(h, 0.225, 0.028, 0.115, m.accent, 0, 0.108, -0.137, 0.012);
+      soft(h, 0.16, 0.04, 0.04, m.vest, 0, 0.125, -0.16, 0.012);
+      soft(h, 0.05, 0.055, 0.07, m.hood, 0, 0.155, 0.0, 0.016);
+      // Hair below the cap and bandana knot tails at the rear.
+      add(h, sphereGeo(0.145, 12, 8), m.hood, 0, 0.005, 0.035).scale.set(1.0, 0.74, 0.98);
+      for (const sx of [-1, 1]) {
+        soft(h, 0.024, 0.055, 0.07, m.hood, sx * 0.125, 0.01, 0.02, 0.009);
+        soft(h, 0.036, 0.025, 0.04, m.armor, sx * 0.128, 0.03, 0.0, 0.008);
+      }
       const mt = maskTexture('bandana');
       if (mt) {
         this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.14 });
@@ -773,52 +1074,80 @@ export class CharacterModel {
       const shoulder = new THREE.Group();
       shoulder.position.set(side * shoulderHalf, chestY + 0.14, 0);
       this.spine.add(shoulder);
-      add(shoulder, sphereGeo(0.085 * bulkArm, 10, 7), m.uniform, 0, 0.0, 0).scale.set(1.0, 0.95, 1.05);
+      // Deltoid volume.
+      add(shoulder, sphereGeo(0.09 * bulkArm, 12, 8), m.uniform, 0, 0.0, 0).scale.set(1.04, 0.96, 1.06);
       if (srt) {
-        add(shoulder, sphereGeo(0.095, 10, 7), m.armor, side * 0.015, 0.05, 0).scale.set(1.06, 0.62, 1.16);
-        add(shoulder, boxGeo(0.11, 0.025, 0.13), m.accent, side * 0.02, 0.085, 0);
+        // Layered rounded shoulder pad with trim and side strap.
+        soft(shoulder, 0.14, 0.075, 0.18, m.armor, side * 0.025, 0.062, 0, 0.032);
+        soft(shoulder, 0.15, 0.03, 0.19, m.accent, side * 0.028, 0.108, 0, 0.014);
+        soft(shoulder, 0.036, 0.05, 0.15, m.vest, side * 0.078, 0.055, 0, 0.014);
         if (side === -1) {
-          // shoulder radio + antenna
-          add(shoulder, boxGeo(0.075, 0.11, 0.055), m.vest, -0.02, 0.03, 0.085);
-          add(shoulder, boxGeo(0.05, 0.025, 0.02), m.glow, -0.02, 0.06, 0.115);
-          add(shoulder, cylGeo(0.008, 0.008, 0.16, 6), m.armor, -0.05, 0.14, 0.095);
+          // Shoulder radio, speaker grille, status light and antenna.
+          soft(shoulder, 0.08, 0.115, 0.06, m.vest, -0.02, 0.03, 0.088, 0.02);
+          soft(shoulder, 0.05, 0.028, 0.024, m.glow, -0.02, 0.06, 0.122, 0.008);
+          for (let i = 0; i < 3; i++) add(shoulder, boxGeo(0.045, 0.008, 0.012), m.armor, -0.02, 0.01 + i * 0.014, 0.12);
+          add(shoulder, cylGeo(0.008, 0.008, 0.17, 6), m.armor, -0.05, 0.15, 0.098);
+          add(shoulder, sphereGeo(0.011, 6, 5), m.accent, -0.05, 0.24, 0.098);
         }
+        if (player && side === 1) soft(shoulder, 0.075, 0.055, 0.02, m.armor, 0.015, 0.04, -0.088, 0.012);
       } else if (boss) {
-        add(shoulder, sphereGeo(0.15, 10, 7), m.armor, side * 0.04, 0.06, 0).scale.set(1.0, 0.78, 1.16);
-        add(shoulder, boxGeo(0.2, 0.05, 0.24), m.vest, side * 0.04, 0.155, 0);
-        add(shoulder, boxGeo(0.16, 0.03, 0.2), m.accent, side * 0.04, 0.185, 0);
+        // Massive layered pauldron with glowing vent.
+        soft(shoulder, 0.2, 0.12, 0.25, m.armor, side * 0.045, 0.075, 0, 0.04);
+        soft(shoulder, 0.22, 0.05, 0.27, m.vest, side * 0.045, 0.152, 0, 0.022);
+        soft(shoulder, 0.16, 0.035, 0.22, m.accent, side * 0.045, 0.188, 0, 0.014);
+        soft(shoulder, 0.035, 0.14, 0.05, m.glow, side * 0.125, 0.07, -0.06, 0.012);
+        for (const z of [-0.08, 0, 0.08]) soft(shoulder, 0.13, 0.025, 0.035, m.vest, side * 0.06, 0.12, z, 0.01);
       } else if ((v === 1 && side === 1) || (v === 2 && side === -1)) {
-        add(shoulder, sphereGeo(0.092, 9, 6), m.armor, side * 0.015, 0.045, 0).scale.set(1.04, 0.55, 1.12);
-        add(shoulder, boxGeo(0.1, 0.022, 0.12), m.accent, side * 0.02, 0.075, 0);
+        soft(shoulder, 0.13, 0.055, 0.17, m.armor, side * 0.02, 0.05, 0, 0.026);
+        soft(shoulder, 0.13, 0.026, 0.175, m.accent, side * 0.022, 0.085, 0, 0.012);
       }
-      const upper = add(shoulder, capsuleGeo(0.068 * bulkArm, 0.2, 10), m.uniform, 0, -0.15, 0);
+      // Upper arm sleeve, rolled cuff and elbow joint.
+      const upper = add(shoulder, capsuleGeo(0.07 * bulkArm, 0.2, 12), m.uniform, 0, -0.15, 0);
       upper.scale.set(1.0, 1.0, 1.04);
-      if (srt) add(shoulder, cylGeo(0.073 * bulkArm, 0.073 * bulkArm, 0.05, 10), m.accent, 0, -0.2, 0);
-      else if (!boss && (v === 0 || v === 3)) add(shoulder, cylGeo(0.072 * bulkArm, 0.072 * bulkArm, 0.04, 10), m.accent, 0, -0.2, 0);
-      add(shoulder, sphereGeo(0.074 * bulkArm, 9, 7), m.uniform, 0, -0.3, 0);
+      if (srt) {
+        add(shoulder, torusGeo(0.072 * bulkArm, 0.014, 6, 14), m.accent, 0, -0.185, 0).rotation.x = Math.PI / 2;
+        soft(shoulder, 0.05, 0.09, 0.13, m.vest, side * 0.06, -0.16, 0.0, 0.014);
+      } else if (!boss && (v === 0 || v === 3)) {
+        add(shoulder, torusGeo(0.07 * bulkArm, 0.015, 6, 14), m.accent, 0, -0.2, 0).rotation.x = Math.PI / 2;
+      }
+      add(shoulder, sphereGeo(0.075 * bulkArm, 10, 7), m.uniform, 0, -0.3, 0);
 
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.3, 0);
       shoulder.add(elbow);
-      const fore = add(elbow, capsuleGeo(0.06 * bulkArm, 0.16, 10), m.uniform, 0, -0.14, 0);
+      const fore = add(elbow, capsuleGeo(0.061 * bulkArm, 0.16, 12), m.uniform, 0, -0.14, 0);
       fore.scale.set(1.0, 1.0, 1.05);
       if (boss) {
-        add(elbow, boxGeo(0.14, 0.22, 0.06), m.armor, 0, -0.13, -0.075);
-        add(elbow, boxGeo(0.14, 0.03, 0.065), m.accent, 0, -0.1, -0.078);
+        soft(elbow, 0.145, 0.22, 0.07, m.armor, 0, -0.13, -0.075, 0.026);
+        soft(elbow, 0.15, 0.032, 0.075, m.accent, 0, -0.1, -0.08, 0.012);
+        soft(elbow, 0.03, 0.15, 0.04, m.glow, side * 0.062, -0.13, -0.055, 0.012);
       } else if (srt) {
-        add(elbow, sphereGeo(0.065, 9, 6), m.armor, 0, -0.05, 0.018).scale.set(1.0, 0.9, 1.0);
+        // Hard elbow cap with retention strap and forearm guard.
+        const cap = add(elbow, sphereGeo(0.072, 10, 8), m.armor, 0, -0.03, 0.025);
+        cap.scale.set(1.0, 0.86, 0.92);
+        add(elbow, torusGeo(0.062 * bulkArm, 0.012, 5, 14), m.vest, 0, -0.075, 0).rotation.x = Math.PI / 2;
+        soft(elbow, 0.105, 0.15, 0.045, m.armor, 0, -0.17, -0.058, 0.018);
+        soft(elbow, 0.11, 0.025, 0.05, m.accent, 0, -0.115, -0.062, 0.01);
+        add(elbow, torusGeo(0.06 * bulkArm, 0.011, 5, 14), m.vest, 0, -0.23, 0).rotation.x = Math.PI / 2;
+      } else {
+        add(elbow, torusGeo(0.06 * bulkArm, 0.011, 5, 14), m.vest, 0, -0.2, 0).rotation.x = Math.PI / 2;
+        if (v === 2) soft(elbow, 0.1, 0.11, 0.035, m.vest, 0, -0.16, -0.055, 0.014);
       }
+      // Glove cuff, hand, armored knuckles, fingers and thumb.
+      add(elbow, cylGeo(0.055 * bulkArm, 0.06 * bulkArm, 0.06, 12), m.gloves, 0, -0.25, 0);
+      add(elbow, torusGeo(0.057 * bulkArm, 0.012, 5, 14), srt ? m.accent : m.vest, 0, -0.252, 0).rotation.x = Math.PI / 2;
+      add(elbow, sphereGeo(0.065 * bulkArm, 12, 8), m.gloves, 0, -0.305, 0).scale.set(0.92, 1.05, 0.98);
       if (srt) {
-        // armored knuckle plate + accent tab on the back of each glove
-        add(elbow, boxGeo(0.072, 0.032, 0.07), m.armor, 0, -0.31, -0.042);
-        add(elbow, boxGeo(0.034, 0.012, 0.024), m.accent, 0, -0.31, -0.082);
+        soft(elbow, 0.078, 0.036, 0.075, m.armor, 0, -0.31, -0.044, 0.014);
+        soft(elbow, 0.036, 0.014, 0.028, m.accent, 0, -0.31, -0.086, 0.007);
       }
-      if (boss) {
-        // glowing forearm vent strips make the boss silhouette read in daylight
-        add(elbow, boxGeo(0.024, 0.15, 0.036), m.glow, side * 0.062, -0.13, -0.055);
+      for (let f = 0; f < 3; f++) soft(elbow, 0.028, 0.05, 0.026, m.gloves, (f - 1) * 0.028, -0.328, -0.05, 0.011);
+      soft(elbow, 0.032, 0.058, 0.034, m.gloves, side * -0.045 * bulkArm, -0.298, -0.025, 0.012).rotation.z = side * 0.35;
+      if (player && side === 1) {
+        // Wrist computer on the support forearm.
+        soft(elbow, 0.055, 0.045, 0.03, m.vest, 0, -0.215, -0.06, 0.012);
+        soft(elbow, 0.036, 0.022, 0.018, m.glow, 0, -0.215, -0.08, 0.007);
       }
-      add(elbow, cylGeo(0.054 * bulkArm, 0.058 * bulkArm, 0.055, 10), m.gloves, 0, -0.25, 0);
-      add(elbow, sphereGeo(0.064 * bulkArm, 10, 7), m.gloves, 0, -0.305, 0).scale.set(0.92, 1.05, 0.98);
       return { shoulder, elbow, side };
     });
     this.armL = this.arms[0];
@@ -859,7 +1188,9 @@ export class CharacterModel {
     const g = new THREE.Group();
     g.name = `weapon-${this.weaponKind}`;
     const bx = (w, h, d, mat, x, y, z, rx = 0, ry = 0, rz = 0) => {
-      const mesh = add(g, boxGeo(w, h, d), mat, x, y, z);
+      const minD = Math.min(w, h, d);
+      const geo = minD >= 0.035 ? rboxGeo(w, h, d, Math.min(0.012, minD * 0.22), 1) : boxGeo(w, h, d);
+      const mesh = add(g, geo, mat, x, y, z);
       if (rx || ry || rz) mesh.rotation.set(rx, ry, rz);
       return mesh;
     };
@@ -1093,6 +1424,7 @@ export class CharacterModel {
     this.armR.elbow.rotation.set(0.7, 0, 0);
     this.weaponPivot.position.set(0.17, 0.24, -0.18);
     this.weaponPivot.rotation.set(-0.32, 0.32, 0.1);
+    this.weaponPivot.visible = true;
   }
 
   setChemLight(on) {
@@ -1205,6 +1537,8 @@ export class CharacterModel {
       this.headGroup.rotation.set(-0.22 * e, lean * 0.1, 0.2 * e * (this.variant % 2 ? 1 : -1));
       this.weaponPivot.rotation.set(0.9, 0.4, 0.8 * splay);
       this.weaponPivot.position.set(0.24, 0.22, -0.16);
+      this.weaponPivot.visible = true;
+      if (this.toolGroup) this.toolGroup.visible = false;
       if (this.visorGlow) this.visorGlow.material.opacity = 0.6 * (1 - 0.75 * e);
       return;
     }
@@ -1309,6 +1643,9 @@ export class CharacterModel {
       lerp(0.1, 0, ab) + rb * 0.55
     );
     this.weaponPivot.position.y -= 0.14 * hb;
+    // Hide the firearm while the pickaxe is out so the two never show together.
+    this.weaponPivot.visible = hb < 0.35;
+    if (this.toolGroup) this.toolGroup.visible = this.toolKind === 'pickaxe' && hb >= 0.05;
     this.aimPitch = pitch;
   }
 }
