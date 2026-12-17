@@ -13,17 +13,25 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Download and unpack redesign source
+      - name: Debug download
         run: |
-          set -eux
+          set -ux
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
           DL="https://tmpfiles.org/dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz"
-          curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "$DL" -o /tmp/nw-redesign.tar.gz
-          ls -lh /tmp/nw-redesign.tar.gz
-          echo "aa83bdb90c828baf0b60815ac4b519372a28e91ac4326c89734c8f49077f472a  /tmp/nw-redesign.tar.gz" | sha256sum -c -
-          tar -xzf /tmp/nw-redesign.tar.gz -C .
+          rm -f /tmp/nw-redesign.tar.gz /tmp/curl.log
+          curl -v -L --retry 2 --retry-delay 2 --max-time 60 -A "$UA" "$DL" -o /tmp/nw-redesign.tar.gz > /tmp/curl.out 2> /tmp/curl.log || echo "CURL_EXIT=$?" >> /tmp/curl.log
+          {
+            echo "=== curl.log ==="
+            tail -60 /tmp/curl.log
+            echo "=== file ==="
+            ls -l /tmp/nw-redesign.tar.gz || true
+            file /tmp/nw-redesign.tar.gz || true
+            echo "=== head ==="
+            head -c 300 /tmp/nw-redesign.tar.gz | strings | head -20 || true
+          } > sync-debug.txt
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -m "Redesign NIGHTWATCH: third-person, Fortnite-style lighting, new models, optional bodycam [skip ci]" || true
-          git push origin HEAD:main
+          git add sync-debug.txt
+          git commit -m "debug sync download [skip ci]" || true
+          git push origin HEAD:main || true
+          exit 1
