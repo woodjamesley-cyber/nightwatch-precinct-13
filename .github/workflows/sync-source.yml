@@ -17,10 +17,9 @@ jobs:
         run: |
           set -eux
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
-          PAGE=$(curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "https://tmpfiles.org/wTAe29EYzoBT/nw-redesign.tar.gz")
-          DL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[^"]+' | head -n 1)
-          test -n "$DL"
+          DL="https://tmpfiles.org/dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz"
           curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "$DL" -o /tmp/nw-redesign.tar.gz
+          ls -lh /tmp/nw-redesign.tar.gz
           echo "aa83bdb90c828baf0b60815ac4b519372a28e91ac4326c89734c8f49077f472a  /tmp/nw-redesign.tar.gz" | sha256sum -c -
           tar -xzf /tmp/nw-redesign.tar.gz -C .
           git config user.name "github-actions[bot]"
