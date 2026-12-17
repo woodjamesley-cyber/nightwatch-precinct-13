@@ -1,70 +1,41 @@
-=== curl.log ===
-* TLSv1.3 (IN), TLS handshake, Finished (20):
-{ [52 bytes data]
-* TLSv1.3 (OUT), TLS change cipher, Change cipher spec (1):
-} [1 bytes data]
-* TLSv1.3 (OUT), TLS handshake, Finished (20):
-} [52 bytes data]
-* SSL connection using TLSv1.3 / TLS_AES_256_GCM_SHA384 / X25519MLKEM768 / id-ecPublicKey
-* ALPN: server accepted h2
-* Server certificate:
-*   subject: CN=tmpfiles.org
-*   start date: Nov 17 21:09:24 2026 GMT
-*   expire date: Feb 15 22:09:13 2027 GMT
-*   issuer: C=US; O=Google Trust Services; CN=WE1
-*   Certificate level 0: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA256
-*   Certificate level 1: Public key type EC/prime256v1 (256/128 Bits/secBits), signed using ecdsa-with-SHA384
-*   Certificate level 2: Public key type EC/secp384r1 (384/192 Bits/secBits), signed using ecdsa-with-SHA384
-*   subjectAltName: "tmpfiles.org" matches cert's "tmpfiles.org"
-* SSL certificate verified via OpenSSL.
-* Established connection to tmpfiles.org (104.21.15.43 port 443) from 10.1.0.206 port 54444 
-* using HTTP/2
-* [HTTP/2] [1] OPENED stream for https://tmpfiles.org/dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz
-* [HTTP/2] [1] [:method: GET]
-* [HTTP/2] [1] [:scheme: https]
-* [HTTP/2] [1] [:authority: tmpfiles.org]
-* [HTTP/2] [1] [:path: /dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz]
-* [HTTP/2] [1] [user-agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36]
-* [HTTP/2] [1] [accept: */*]
-} [5 bytes data]
-> GET /dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz HTTP/2
-> Host: tmpfiles.org
-> User-Agent: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36
-> Accept: */*
-> 
-* Request completely sent off
-} [5 bytes data]
-* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
-{ [230 bytes data]
-* TLSv1.3 (IN), TLS handshake, Newsession Ticket (4):
-{ [230 bytes data]
-< HTTP/2 200 
-< date: Thu, 17 Dec 2026 02:29:18 GMT
-< content-type: application/gzip
-< content-length: 1042518
-< server: cloudflare
-< last-modified: Thu, 17 Dec 2026 02:22:48 GMT
-< nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
-< content-disposition: attachment; filename=nw-redesign.tar.gz
-< cache-control: no-cache, private
-< set-cookie: XSRF-TOKEN=eyJpdiI6InpLSkFYV0o0cHFSVVNWUjAwVHBsSUE9PSIsInZhbHVlIjoibnRmL3hQaUtxSlV2TmJwb0N0SGxBdUJFZGI3SzZSai9xa0c4Rm9xVXgzcG9NUlk3aFZoZVQ4ZVRMaFQvek02VHI3WS9jYmVHZlJUWDJXNk04OXQyMDlZdG9WQXZOdGpFNnNtS0hiTytCVk9EM3MwRVVMV09zdTZQVGdnaTFSQ2siLCJtYWMiOiI1NTgzOGVkNWY3YzU3MDcwMzU1M2FiYThiMGMyODg4YjZmZmUyYzYyNmYyNTFlOTYwZGNkMWEwZDk4Njg3NzA3IiwidGFnIjoiIn0%3D; expires=Thu, 17 Dec 2026 04:29:18 GMT; Max-Age=7200; path=/; secure; samesite=lax
-< set-cookie: tmpfiles_session=eyJpdiI6IkJCeEFKdjA0NlphQ2pqMGxiZVdrMHc9PSIsInZhbHVlIjoiYmp0eDNscHc1NlNVMTJqS29sTmNnN0NSTW1SaVNQcE9lT1kwY2phbzA3cTNXL2RKazBTMmtoQVNMK283MmRoV0x1em80OXE4QnJlRVJSZks3WXh4UWJHTFJWV2xSR24wUEVWZUJlSDNSQU82bm95bm5kZzJkSy9tUHRLWE1NcUQiLCJtYWMiOiJhYmZiYTFiMGYxY2NlMzc2MWFiNGM4MmJkNjQxZTZhYTkyMzA5MzdlNzcxNmRmOTRkMDk0ZWE2ZjE4ZTlkMzRjIiwidGFnIjoiIn0%3D; expires=Thu, 17 Dec 2026 04:29:18 GMT; Max-Age=7200; path=/; secure; httponly; samesite=lax
-< etag: "6b234778-fe856"
-< accept-ranges: bytes
-< cf-cache-status: BYPASS
-< report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=vBS4YQ0hBCaNsmOQolX3opPWA0Srzjzxo%2B%2Fvau5QF655vbW1JydCYVWaQ2SgmC7WUwDwWYJZPGVXGGeMLtxR0F4VwcS%2Ffsu%2FncN6eBwp0ywBQjU4V5OZzNHbSbt6RU0%3D"}]}
-< cf-ray: a6b27fd3f823f370-MSP
-< alt-svc: h3=":443"; ma=86400
-< 
-{ [5 bytes data]
- 43  0.99M  43 439.9k   0      0 420.1k      0   00:02   00:01   00:01 420.6k100  0.99M 100  0.99M   0      0 865.6k      0   00:01   00:01         420.6k100  0.99M 100  0.99M   0      0 865.6k      0   00:01   00:01         420.6k100  0.99M 100  0.99M   0      0 865.5k      0   00:01   00:01         420.6k
-* Connection #0 to host tmpfiles.org:443 left intact
-=== file ===
--rw-r--r-- 1 runner runner 1042518 Dec 17 02:29 /tmp/nw-redesign.tar.gz
-/tmp/nw-redesign.tar.gz: gzip compressed data, from Unix, original size modulo 2^32 2324480
-=== head ===
-Wuop/ro
-cxml
-7O3/a
-hmop
-7xks
++ trap on_err ERR
++ UA='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36'
++ DL=https://tmpfiles.org/dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz
++ curl -fsSL --retry 5 --retry-delay 5 -A 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' https://tmpfiles.org/dl/1797474568.08313fdf2e9b8398/wTAe29EYzoBT/nw-redesign.tar.gz -o /tmp/nw-redesign.tar.gz
++ ls -lh /tmp/nw-redesign.tar.gz
+-rw-r--r-- 1 runner runner 2.8K Dec 17 02:30 /tmp/nw-redesign.tar.gz
++ sha256sum /tmp/nw-redesign.tar.gz
+fb2fda74b95486d5c17a812e937e09b23a1794e082ae7a4ae88882ee7cd522f9  /tmp/nw-redesign.tar.gz
++ echo 'aa83bdb90c828baf0b60815ac4b519372a28e91ac4326c89734c8f49077f472a  /tmp/nw-redesign.tar.gz'
++ sha256sum -c -
+/tmp/nw-redesign.tar.gz: FAILED
+sha256sum: WARNING: 1 computed checksum did NOT match
+++ on_err
+++ set +e
+++ cp /tmp/sync.log sync-debug.txt
+++ git add sync-debug.txt
+++ git commit -m 'debug sync failure [skip ci]'
+Author identity unknown
+
+*** Please tell me who you are.
+
+Run
+
+  git config --global user.email "you@example.com"
+  git config --global user.name "Your Name"
+
+to set your account's default identity.
+Omit --global to set the identity only in this repository.
+
+fatal: empty ident name (for <runner@runnervm5g69j.bo5t1dxqcrwu5gfyvsnzvi4j2h.xx.internal.cloudapp.net>) not allowed
+++ true
+++ git push origin HEAD:main
+Everything up-to-date
++ tar -xzf /tmp/nw-redesign.tar.gz -C .
+
+gzip: stdin: not in gzip format
+tar: Child returned status 1
+tar: Error is not recoverable: exiting now
+++ on_err
+++ set +e
+++ cp /tmp/sync.log sync-debug.txt
