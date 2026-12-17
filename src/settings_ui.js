@@ -31,7 +31,7 @@ const S = (path, label, options, desc = '') => ({ type: 'select', path, label, o
 
 export const SETTINGS_ITEMS = {
   controls: [
-    S('controls.inputMode', 'INPUT METHOD', [['auto', 'AUTOMATIC (DETECT)'], ['kbm', 'KEYBOARD + MOUSE'], ['touch', 'TOUCH CONTROLS'], ['controller', 'CONTROLLER']], 'Choose how you want to play. Automatic switches between touch, mouse and controller as you use them.'),
+    S('controls.inputMode', 'INPUT METHOD', [['auto', 'AUTOMATIC (DETECT)'], ['kbm', 'KEYBOARD + MOUSE'], ['touch', 'TOUCH CONTROLS'], ['controller', 'CONTROLLER']], 'Choose how you want to play. Automatic switches to keyboard + mouse when you use the mouse, and to touch or controller when you use them. Mouse look captures the pointer; the first click only captures.'),
     R('controls.mouseSensitivity', 'MOUSE LOOK SENSITIVITY', 0.0005, 0.006, 0.0001, 'sens', 'Only affects keyboard + mouse play.'),
     R('controls.adsSensitivity', 'AIM-DOWN-SIGHTS SENSITIVITY', 0.2, 1.2, 0.05, 'mult', 'Look speed multiplier while aiming.'),
     R('controls.controllerSensitivity', 'CONTROLLER LOOK SENSITIVITY', 0.6, 6, 0.1, 'mult', 'Right-stick look speed.'),

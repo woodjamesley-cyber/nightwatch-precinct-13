@@ -466,6 +466,7 @@ export class HUD {
     // FPS / lock hint
     if (s.fpsText) { R.fps.style.display = 'block'; this._txt(R.fps, s.fpsText); } else R.fps.style.display = 'none';
     R['lock-hint'].classList.toggle('show', !!s.lockHint);
+    if (s.lockHint) this._txt(R['lock-hint'], s.lockHintText || 'CLICK TO CAPTURE MOUSE');
     R['scoreboard'].classList.toggle('show', !!s.showScoreboard);
     if (s.showScoreboard && s.scoreboardHtml) { if (R['scoreboard']._h !== s.scoreboardHtml) { R['scoreboard']._h = s.scoreboardHtml; R['scoreboard'].innerHTML = s.scoreboardHtml; } }
 

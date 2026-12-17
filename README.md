@@ -16,6 +16,12 @@ A bodycam tactical FPS set in Calder City and its 13th Precinct. Built with Thre
 - Ranks, unlocks, loadout, after-action review with footage frames, and an on-request benchmark that tunes quality toward 30 FPS.
 - Touch controls, controller support with aim assist, and an input method setting. The in-game **Field Manual** covers Full Assault, vehicles and all controls.
 
+### Mouse look & pointer capture
+- On keyboard + mouse, the game captures the mouse when a match starts. If the pointer is not captured, click the game view. The first capture click only captures the mouse; it does not fire or aim.
+- If the browser blocks pointer lock, mouse look still works without holding aim. Use pause (`Esc` / `P`) to release the mouse.
+- In the Android app, a connected mouse uses Android native pointer capture, so the cursor locks in place and mouse look works without holding aim.
+- With Input Method set to Automatic, using the mouse switches to keyboard + mouse controls.
+
 ### Full Assault & vehicle controls (keyboard / mouse)
 | Action | Input |
 | --- | --- |

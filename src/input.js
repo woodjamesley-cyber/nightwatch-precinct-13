@@ -33,6 +33,11 @@ export class Input {
     this.pointerLocked = false;
     this.lockFailed = false;
     this.mouseInside = false;
+    this.nativeCapture = false;
+    this._nativeBridge = null;
+    this._nativeSupported = false;
+    this._nativeRequested = false;
+    this._captureClick = false;
     this.down = {}; this.prev = {}; this.pressed = {};
     this.padDown = {}; this.padBuffer = new Set(); this.padPrev = {};
     this.pad = null; this.padConnected = false; this.padName = ''; this.padActive = false;
@@ -48,6 +53,7 @@ export class Input {
     this.setPadBindings(settings.controls?.padBindings || DEFAULT_PAD_BINDINGS);
     this._bind();
     this._detectTouch();
+    this._setupNativeBridge();
   }
 
   setBindings(bindings = {}) {
@@ -92,6 +98,57 @@ export class Input {
     }
   }
 
+  _noteMouseUse() {
+    if (this.settings.controls?.inputMode === 'auto' && this.device !== 'kbm') {
+      this._sawKbm = true;
+      this._setDevice('kbm');
+    }
+  }
+
+  _setupNativeBridge() {
+    try {
+      const bridge = window.NwMouse;
+      if (!bridge) return;
+      const supported = typeof bridge.isSupported === 'function' ? !!bridge.isSupported() : true;
+      if (!supported) return;
+      this._nativeBridge = bridge;
+      this._nativeSupported = true;
+      window.__nwMouseMove = (dx, dy) => {
+        if (!this.enabled) return;
+        if (!dx && !dy) return;
+        this.lookDX += dx; this.lookDY += dy;
+        this.lookSource = 'mouse';
+        this._noteMouseUse();
+      };
+      window.__nwMouseButton = (button, down) => {
+        if (!this.enabled) return;
+        if (button === 0 || button === 2) {
+          this.mouseDown[button] = !!down;
+          if (down) this.mouseBuffer.add(button);
+        }
+      };
+      window.__nwMouseCapture = (active) => {
+        const on = !!active;
+        const prevLocked = this.pointerLocked;
+        const prevFailed = this.lockFailed;
+        if (on) {
+          this.nativeCapture = true; this.pointerLocked = true;
+          this.lockFailed = false; this._nativeRequested = false; this._captureClick = false;
+        } else {
+          const failed = this._nativeRequested;
+          this.nativeCapture = false; this.pointerLocked = false; this._nativeRequested = false;
+          if (failed) this.lockFailed = true;
+        }
+        if (this.onLockChange && (prevLocked !== this.pointerLocked || prevFailed !== this.lockFailed)) {
+          this.onLockChange(this.pointerLocked);
+        }
+      };
+    } catch {
+      this._nativeBridge = null;
+      this._nativeSupported = false;
+    }
+  }
+
   _bind() {
     this._onKeyDown = (e) => {
       if (isEditable(e.target)) return;
@@ -110,6 +167,11 @@ export class Input {
     this._onBlur = () => {
       this.keys.clear(); this.mouseDown = [false, false, false]; this.padPrev = {};
       this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear();
+      this._captureClick = false;
+      if (this.nativeCapture || this._nativeRequested) {
+        this._nativeRequested = false;
+        try { this._nativeBridge?.releaseCapture?.(); } catch { /* ignore */ }
+      }
     };
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
@@ -117,10 +179,12 @@ export class Input {
 
     this._onMouseMoveDoc = (e) => {
       if (!this.enabled) return;
-      const look = this.pointerLocked || (this.lockFailed && this.mouseInside);
-      if (!look) return;
+      if (this.nativeCapture) return;
+      if (e.sourceCapabilities?.firesTouchEvents) return;
       const dx = e.movementX || 0, dy = e.movementY || 0;
       if (dx === 0 && dy === 0) return;
+      this._noteMouseUse();
+      if (!this.pointerLocked && !this.lockFailed) return;
       this.lookDX += dx; this.lookDY += dy;
       this.lookSource = 'mouse';
     };
@@ -129,14 +193,29 @@ export class Input {
     this._onMouseDown = (e) => {
       if (!this.enabled) return;
       if (e.target !== this.canvas) return;
+      if (!e.sourceCapabilities?.firesTouchEvents) this._noteMouseUse();
       if (e.button === 0 || e.button === 2) {
+        if (!this.pointerLocked && this.device === 'kbm') {
+          const wasFailed = this.lockFailed;
+          const wasNative = this.nativeCapture;
+          this.requestLock();
+          if (!wasFailed && !wasNative) {
+            this._captureClick = true;
+            e.preventDefault();
+            return;
+          }
+        }
         this.mouseDown[e.button] = true;
         this.mouseBuffer.add(e.button);
-        if (!this.pointerLocked && this.device === 'kbm') this.requestLock();
         e.preventDefault();
       }
     };
-    this._onMouseUp = (e) => { if (e.button === 0 || e.button === 2) this.mouseDown[e.button] = false; };
+    this._onMouseUp = (e) => {
+      if (e.button === 0 || e.button === 2) {
+        this.mouseDown[e.button] = false;
+        if (this._captureClick) this._captureClick = false;
+      }
+    };
     window.addEventListener('mousedown', this._onMouseDown);
     window.addEventListener('mouseup', this._onMouseUp);
     this._onContext = (e) => { if (e.target === this.canvas) e.preventDefault(); };
@@ -147,12 +226,14 @@ export class Input {
     this.canvas.addEventListener('mouseleave', this._onLeaveCanvas);
 
     this._onLockChange = () => {
+      if (this.nativeCapture) return;
       this.pointerLocked = document.pointerLockElement === this.canvas;
       if (this.pointerLocked) this.lockFailed = false;
       if (this.onLockChange) this.onLockChange(this.pointerLocked);
     };
     document.addEventListener('pointerlockchange', this._onLockChange);
     this._onLockError = () => {
+      if (this.nativeCapture) return;
       this.lockFailed = true;
       if (this.onLockChange) this.onLockChange(false);
     };
@@ -168,6 +249,18 @@ export class Input {
   }
 
   requestLock() {
+    if (this.nativeCapture) return;
+    if (this._nativeBridge && this._nativeSupported) {
+      if (this._nativeRequested) return;
+      this._nativeRequested = true;
+      try {
+        this._nativeBridge.requestCapture();
+      } catch {
+        this._nativeRequested = false;
+        this.lockFailed = true;
+      }
+      return;
+    }
     if (document.pointerLockElement === this.canvas) return;
     try {
       const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
@@ -175,6 +268,10 @@ export class Input {
     } catch { this.lockFailed = true; }
   }
   exitLock() {
+    if (this.nativeCapture || this._nativeRequested) {
+      this._nativeRequested = false;
+      try { this._nativeBridge?.releaseCapture?.(); } catch { /* ignore */ }
+    }
     if (document.pointerLockElement === this.canvas) {
       try { document.exitPointerLock(); } catch { /* ignore */ }
     }
@@ -348,6 +445,14 @@ export class Input {
   }
 
   dispose() {
+    this.exitLock();
+    if (this._nativeSupported) {
+      try {
+        window.__nwMouseMove = null;
+        window.__nwMouseButton = null;
+        window.__nwMouseCapture = null;
+      } catch { /* ignore */ }
+    }
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
     window.removeEventListener('blur', this._onBlur);

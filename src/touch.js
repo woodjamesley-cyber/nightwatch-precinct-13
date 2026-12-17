@@ -57,12 +57,14 @@ export class TouchControls {
     const input = this.game.input;
     // look drag
     this.lookEl.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
       if (this.lookId !== null) return;
       e.preventDefault();
       this.lookId = e.pointerId; this.lookX = e.clientX; this.lookY = e.clientY;
       try { this.lookEl.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     });
     this.lookEl.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'mouse') return;
       if (e.pointerId !== this.lookId) return;
       e.preventDefault();
       const dx = e.clientX - this.lookX, dy = e.clientY - this.lookY;

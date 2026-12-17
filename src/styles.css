@@ -30,6 +30,7 @@ html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
 body { user-select: none; -webkit-user-select: none; }
 #app { position: fixed; inset: 0; overflow: hidden; }
 #game-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; outline: none; background: #05080b; }
+body.mouse-captured #game-canvas { cursor: none; }
 #ui-root { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 #ui-root button, #ui-root a, #ui-root input, #ui-root select, #ui-root .screen, #ui-root .bench-overlay { pointer-events: auto; }
 .hidden { display: none !important; }

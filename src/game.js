@@ -80,6 +80,7 @@ export class Game {
       if (this.state === 'playing') this.ui.hud.toast(`INPUT: ${dev === 'kbm' ? 'KEYBOARD + MOUSE' : dev.toUpperCase()}`, '');
     };
     this.input.onLockChange = (locked) => {
+      document.body.classList.toggle('mouse-captured', !!locked);
       if (!locked && this.state === 'playing' && this.input.device === 'kbm' && !this.input.lockFailed && performance.now() > this._pauseGuard) {
         this._pauseGuard = performance.now() + 320;
         this.togglePause();
@@ -1087,12 +1088,16 @@ export class Game {
       material: 'RMB', reset: 'RMB', fire: 'LMB', confirm: fk('buildEdit', 'KeyG'),
     };
     b.device = input.device;
+    document.body.classList.toggle('mouse-captured', !!(input.pointerLocked || input.nativeCapture));
+    const playMs = performance.now() - (this._playStartMs || 0);
     const state = {
       radar, markers, interact, build: b,
       interactKey: isPad ? padButtonShortName(s.controls.padBindings?.interact) : formatKeyName(s.controls.bindings.interact || 'KeyF'), touchMode: dev === 'touch',
       crosshairGap: gap, crosshairHide, crosshairStyle: style, scope,
       hints, fpsText: s.video.showFps ? `FPS ${Math.round(this._fpsAvg)}` : '',
-      lockHint: dev === 'kbm' && !input.pointerLocked && !input.lockFailed && (performance.now() - (this._playStartMs || 0)) > 900,
+      // If locking is unavailable, explain fallback look for a few seconds only.
+      lockHint: dev === 'kbm' && !input.pointerLocked && !input.nativeCapture && playMs > 900 && (!input.lockFailed || playMs < 6000),
+      lockHintText: input.lockFailed ? 'MOUSE LOOK ACTIVE — CLICK TO RETRY LOCK' : 'CLICK TO CAPTURE MOUSE',
       showScoreboard, scoreboardHtml: this._sbHtml, dead,
     };
     this.ui.hud.update(dt, state);
