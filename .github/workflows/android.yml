@@ -149,7 +149,7 @@ jobs:
           tag_name: v1.0.0
           name: "NIGHTWATCH: PRECINCT 13 — Android APK"
           body: |
-            NIGHTWATCH: PRECINCT 13 — bodycam tactical FPS for Android. Build ${{ github.run_number }}.
+            NIGHTWATCH: PRECINCT 13 — third-person over-the-shoulder action for Android with semi-realistic Fortnite-style lighting, new models, and an optional bodycam filter. Build ${{ github.run_number }}.
 
             Install `NIGHTWATCH-PRECINCT13.apk` on an Android 7.0+ phone or tablet (WebGL 3.0 required). Allow install from unknown sources when Android asks.
 
