@@ -240,9 +240,9 @@ export class Player {
     // look
     this._applyLook(dt);
 
-    // stance / crouch input (C is the stair build key while in build mode on keyboard)
+    // stance / crouch input (R3 is rotate/reset on controller while building; keyboard C is free to crouch)
     let crouchPressed = input.wasPressed('crouch');
-    if (g.building?.active && input.device === 'kbm') crouchPressed = false;
+    if (g.building?.active && input.device === 'controller') crouchPressed = false;
     const touchOrPad = input.device === 'touch' || input.device === 'controller';
     const toggleMode = ctl.crouchMode === 'toggle' || touchOrPad;
     const movingAxes = input.moveAxes();
@@ -272,7 +272,7 @@ export class Player {
 
     // sprinting
     const adsToggleMode = ctl.aimButtonMode === 'toggle' && input.device === 'touch';
-    if (adsToggleMode) { if (input.wasPressed('ads')) this.adsToggle = !this.adsToggle; }
+    if (adsToggleMode) { if (input.wasPressed('ads') && !g.building?.blocksWeapon) this.adsToggle = !this.adsToggle; }
     else this.adsToggle = false;
     const adsHeld = (adsToggleMode ? this.adsToggle : input.isDown('ads')) && !this.reloading && this.switchT <= 0 && !g.building?.blocksWeapon;
     const recentFire = (g.time - this.lastFireTime) < 0.35;
@@ -342,7 +342,7 @@ export class Player {
 
     // lean (hold)
     let leanInputWanted = (input.isDown('leanRight') ? 1 : 0) - (input.isDown('leanLeft') ? 1 : 0);
-    if (this.stance === 'slide' || g.building?.blocksWeapon) leanInputWanted = 0;
+    if (this.stance === 'slide' || g.building?.blocksWeapon || input.wasPressed('buildMode')) leanInputWanted = 0;
     let leanLimit = 1;
     if (leanInputWanted !== 0) {
       const side = leanInputWanted;
@@ -400,8 +400,8 @@ export class Player {
       this.health = Math.min(40, this.health + 4.5 * dt);
     }
 
-    // open a nearby door with interact
-    if (input.wasPressed('interact')) {
+    // open a nearby door with interact (controller Y is pickaxe toggle while building/harvesting)
+    if (input.wasPressed('interact') && !(input.device === 'controller' && g.building?.blocksWeapon)) {
       const door = map.findDoorNear(this.x, this.z, 2.35);
       if (door && !door.locked && door.target < 0.5) {
         map.openDoor(door, { fast: true });
@@ -418,11 +418,12 @@ export class Player {
     this._updateGrenades(dt);
     this._updateNV(dt);
 
-    // light toggle
-    if (input.wasPressed('flashlight')) { this.setLight(!this.lightOn); g.audio?.playUi('toggle'); }
-    if (input.wasPressed('nightVision')) { this.nvOn = !this.nvOn; g.audio?.playUi('toggle'); }
+    // light toggle (controller D-pad utilities are suppressed while building/harvesting)
+    const padBuild = input.device === 'controller' && g.building?.blocksWeapon;
+    if (input.wasPressed('flashlight') && !padBuild) { this.setLight(!this.lightOn); g.audio?.playUi('toggle'); }
+    if (input.wasPressed('nightVision') && !padBuild) { this.nvOn = !this.nvOn; g.audio?.playUi('toggle'); }
     // medkit (H / touch MED)
-    if (input.wasPressed('medkit')) this.useMedkit();
+    if (input.wasPressed('medkit') && !padBuild) this.useMedkit();
 
     // camera bob
     const speedNorm = clamp01(sp / 5.5);
@@ -451,7 +452,9 @@ export class Player {
     if (input.wasPressed('weapon2')) this.switchTo('sidearm');
     if (input.wasPressed('swapWeapon')) this.switchTo(this.current === 'primary' ? 'sidearm' : 'primary');
     if (input.wasPressed('reload')) this.startReload();
-    if (input.wasPressed('flashbang')) this.throwFlashbang();
+    // G is both flashbang and edit wall: aiming at your own wall opens edit mode instead of throwing.
+    const editIntent = input.wasPressed('buildEdit') && g.building?.canEditAimed?.();
+    if (input.wasPressed('flashbang') && !editIntent) this.throwFlashbang();
     if (input.wasPressed('melee') && this.meleeCd <= 0 && this.switchT <= 0 && !this.reloading) {
       this.meleeCd = 0.8; this.meleeHitT = 0.15;
       g.vm?.startMelee(); g.audio?.playMeleeSwing();

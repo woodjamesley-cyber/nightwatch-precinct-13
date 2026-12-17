@@ -40,6 +40,16 @@ const GROUND_Y = 0;
 const EYE_LIMIT = 1.6;
 const NAV_RADIUS = 0.34;
 const NAV_BUILD_PAD = 0.16;
+// A 1.3 m door opening needs a smaller pad so the 1 m nav cells in the doorway stay walkable.
+const NAV_DOOR_PAD = 0.065;
+function navBuildPad(c) {
+  if (!c.piece) return 0;
+  if (c.piece.type === 'wall') {
+    const m = c.piece.mask;
+    if (m !== undefined && m !== null && !(m & 2)) return NAV_DOOR_PAD;
+  }
+  return NAV_BUILD_PAD;
+}
 
 function makeWorldBoxGeo(w, h, d, tile = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -907,7 +917,7 @@ export class GameMap {
     const raster = (c) => {
       if (!c.blocksNav || !c.active || c.solid === false || c.minY > EYE_LIMIT) return;
       // Thin player walls sit on grid lines between nav cells; pad them so their cells block.
-      const ex = c.piece ? NAV_BUILD_PAD : 0;
+      const ex = navBuildPad(c);
       const x0 = Math.max(0, inX(c.minX - R - ex - 0.02)), x1 = Math.min(cols - 1, inX(c.maxX + R + ex + 0.02));
       const z0 = Math.max(0, inZ(c.minZ - R - ex - 0.02)), z1 = Math.min(rows - 1, inZ(c.maxZ + R + ex + 0.02));
       for (let cz = z0; cz <= z1; cz++) {
@@ -953,7 +963,7 @@ export class GameMap {
         else {
           for (let i = 0; i < cands.length; i++) {
             const c = cands[i];
-            const ex = c.piece ? NAV_BUILD_PAD : 0;
+            const ex = navBuildPad(c);
             const px = clamp(x, c.minX - ex, c.maxX + ex), pz = clamp(z, c.minZ - ex, c.maxZ + ex);
             const dx = x - px, dz = z - pz;
             if (dx * dx + dz * dz < R * R) { blocked = 1; break; }

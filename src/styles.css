@@ -1305,6 +1305,8 @@ body.driving .hud-hints { opacity: .9; }
 .bp-aim.show { display: flex; }
 .bp-ok { color: #bfe9dc; } .bp-warn { color: #ff9a90; font-weight: 600; }
 .hud-build.invalid { border-bottom-color: var(--red); }
+.hud-build.editing { border-bottom-color: #8affdf; }
+.hud-build.editing .bp-head b { color: #8affdf; }
 .bp-aim b { font-family: var(--font); font-weight: 800; font-size: 13px; color: var(--amber2); letter-spacing: .06em; }
 .bp-aim span { color: rgba(220, 232, 240, .82); }
 .bp-hint { display: none; text-align: center; font-size: 7.5px; letter-spacing: .06em; color: rgba(196, 210, 220, .72); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1350,6 +1352,8 @@ body.driving .hud-hints { opacity: .9; }
 .touch-buildbar .tbtn.piece.small { width: 38px; font-size: 7px; border-color: rgba(242, 183, 5, .5); }
 .touch-buildbar .tbtn.piece.sel { background: rgba(242, 183, 5, .34); border-color: var(--amber); color: #fff; }
 .touch-buildbar .tbtn.piece.down { background: rgba(242, 183, 5, .6); }
+.touch-layer.editing .touch-buildbar [data-piece] { opacity: .25; pointer-events: none; }
+.touch-layer.editing .touch-buildbar .tbtn.piece.small { border-color: #8affdf; }
 .tbtn.fire.ready { background: rgba(70, 200, 140, .34); border-color: #8ef0c4; }
 .tbtn.fire.on { font-size: 14px; }
 .touch-layer.lefty .touch-tools { right: auto; left: max(12px, env(safe-area-inset-left)); transform-origin: bottom left; }

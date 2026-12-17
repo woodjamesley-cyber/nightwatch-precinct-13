@@ -512,16 +512,22 @@ export class HUD {
     el.classList.toggle('show', show);
     if (!show) return;
     const R = this.refs, touch = this.game.input?.device === 'touch';
-    const mode = b.active ? 'build' : b.harvesting ? 'harvest' : 'idle';
-    el.classList.toggle('active', b.active); el.classList.toggle('harvest', b.harvesting); el.classList.toggle('idle', mode === 'idle');
-    el.classList.toggle('invalid', b.active && !b.valid);
+    const editing = !!(b && b.editing);
+    const mode = editing ? 'edit' : b.active ? 'build' : b.harvesting ? 'harvest' : 'idle';
+    el.classList.toggle('active', !!b.active); el.classList.toggle('harvest', !!b.harvesting); el.classList.toggle('idle', mode === 'idle'); el.classList.toggle('editing', editing);
+    el.classList.toggle('invalid', mode === 'build' && !b.valid);
     this.el.classList.toggle('build-up', !!(b.active || b.harvesting));
-    this.el.classList.toggle('building', !!b.active);
+    this.el.classList.toggle('building', !!(b.active || editing));
     this.el.classList.toggle('harvesting', !!b.harvesting);
     const keys = b.keys || {};
-    const title = mode === 'build' ? `BUILD MODE · ${b.pieceName}` : mode === 'harvest' ? 'HARVESTING TOOL' : 'BUILD & HARVEST';
+    const isPad = b.device === 'controller';
+    const title = mode === 'edit' ? 'EDIT WALL' : mode === 'build' ? `BUILD MODE · ${b.pieceName}` : mode === 'harvest' ? 'HARVESTING TOOL' : 'BUILD & HARVEST';
     this._txt(R['bp-title'], title);
-    const sub = mode === 'build' ? `${b.materialName} · ROT ${(b.rotation || 0) * 90}°${b.active && !b.valid && b.reason ? ' · ' + b.reason : ''}` : mode === 'harvest' ? `${b.counts.wood} WOOD · ${b.counts.brick} BRICK · ${b.counts.metal} METAL` : (touch ? 'BUILD / PICK BUTTONS' : `${keys.mode || 'Q'} BUILD · ${keys.harvest || 'B'} PICKAXE`);
+    const sub = mode === 'edit'
+      ? `${b.editRemoved || 0} / ${b.editTotal || 9} TILES REMOVED · ${keys.confirm || keys.edit || 'G'} CONFIRM`
+      : mode === 'build' ? `${b.materialName} · ROT ${(b.rotation || 0) * 90}°${b.active && !b.valid && b.reason ? ' · ' + b.reason : ''}`
+      : mode === 'harvest' ? `${b.counts.wood} WOOD · ${b.counts.brick} BRICK · ${b.counts.metal} METAL`
+      : (touch ? 'BUILD / PICK BUTTONS' : isPad ? `${keys.mode || 'B'} BUILD · HOLD ${keys.mode || 'B'} EDIT` : `${keys.mode || 'Q'} BUILD · ${keys.harvest || 'B'} PICKAXE`);
     this._txt(R['bp-sub'], sub);
     const matsKey = b.materials.map((m, i) => `${m.id}${m.count}${mode === 'build' && i === b.material ? '*' : ''}`).join('|');
     if (this._bpMatsKey !== matsKey) {
@@ -540,6 +546,13 @@ export class HUD {
       if (this._bpAimKey !== aimHtml) { this._bpAimKey = aimHtml; R['bp-aim'].innerHTML = aimHtml; }
       R['bp-aim'].classList.add('show');
       this._bpHintKey = '';
+    } else if (mode === 'edit') {
+      const html = b.editCanConfirm === false
+        ? `<span class="bp-warn">CANNOT REMOVE ALL TILES · RESTORE AT LEAST ONE</span>`
+        : `<span class="bp-ok">SELECT TILES TO REMOVE OR RESTORE · ${keys.confirm || keys.edit || 'G'} CONFIRM</span>`;
+      if (this._bpAimKey !== html) { this._bpAimKey = html; R['bp-aim'].innerHTML = html; }
+      R['bp-aim'].classList.add('show');
+      this._bpHintKey = '';
     } else if (mode === 'harvest') {
       const a = b.aim;
       const html = a ? `<b>${a.title}</b><span>${a.sub}</span>` : `<span class="bp-ok">AIM AT A TREE, CRATE, PALLET, SCRAP OR A BUILD PIECE</span>`;
@@ -547,11 +560,13 @@ export class HUD {
       R['bp-aim'].classList.add('show');
       this._bpHintKey = '';
     } else { R['bp-aim'].classList.remove('show'); this._bpHintKey = ''; }
-    const hint = mode === 'build'
-      ? (touch ? 'FIRE PLACE · AIM MAT/RESET · ROT / EDIT · BUILD EXIT' : `LMB PLACE · RMB MAT/RESET · ${keys.rotate || 'R'} ROT · ${keys.edit || 'G'} EDIT · ${keys.mode || 'Q'} EXIT`)
-      : mode === 'harvest'
-        ? (touch ? 'FIRE SWING · PICK HOLSTER' : `LMB SWING · ${keys.harvest || 'B'} HOLSTER`)
-        : (touch ? 'PICKAXE GATHERS WOOD, BRICK AND METAL' : `${keys.wall || 'Z'} / ${keys.floor || 'X'} / ${keys.stairs || 'C'} / ${keys.roof || 'V'} PIECES · ${keys.edit || 'G'} EDIT · ${keys.rotate || 'R'} ROTATE`);
+    const hint = mode === 'edit'
+      ? (touch ? 'FIRE SELECT · AIM / ROT RESET · EDIT CONFIRM · BUILD EXIT' : isPad ? `${keys.fire || 'RT'} SELECT / DRAG · ${keys.confirm || keys.edit || 'B'} CONFIRM · ${keys.reset || keys.rotate || 'R3'} RESET` : `LMB SELECT / DRAG · ${keys.confirm || keys.edit || 'G'} CONFIRM · ${keys.reset || 'RMB'} / ${keys.rotate || 'R'} RESET · ${keys.mode || 'Q'} EXIT`)
+      : mode === 'build'
+        ? (touch ? 'FIRE PLACE · AIM MAT · ROT / EDIT · BUILD EXIT' : isPad ? `${keys.wall || 'RT'}/${keys.floor || 'RB'}/${keys.stairs || 'LT'}/${keys.roof || 'LB'} SELECT / PLACE · ${keys.harvest || 'Y'} PICK · ${keys.material || 'D-LEFT'} MAT · ${keys.rotate || 'R3'} ROT · HOLD ${keys.edit || 'B'} EDIT · ${keys.mode || 'B'} EXIT` : `LMB PLACE · ${keys.material || 'RMB'} MAT · ${keys.rotate || 'R'} ROT · ${keys.edit || 'G'} EDIT · ${keys.mode || 'Q'} EXIT`)
+        : mode === 'harvest'
+          ? (touch ? 'FIRE SWING · PICK HOLSTER' : isPad ? `${keys.fire || 'RT'} SWING · ${keys.harvest || 'Y'} HOLSTER · ${keys.mode || 'B'} BUILD` : `LMB SWING · ${keys.harvest || 'B'} HOLSTER`)
+          : (touch ? 'PICKAXE GATHERS WOOD, BRICK AND METAL' : isPad ? `${keys.mode || 'B'} BUILD · HOLD ${keys.mode || 'B'} EDIT WALL · ${keys.harvest || 'Y'} PICKAXE` : `${keys.wall || 'F1'} / ${keys.floor || 'F2'} / ${keys.stairs || 'F3'} / ${keys.roof || 'F4'} PIECES · ${keys.edit || 'G'} EDIT · ${keys.rotate || 'R'} ROTATE`);
     if (this._bpHintKey2 !== hint) { this._bpHintKey2 = hint; R['bp-hint'].textContent = hint; }
   }
 

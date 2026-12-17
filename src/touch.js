@@ -164,18 +164,19 @@ export class TouchControls {
     const ads = this.el.querySelector('#t-ads');
     if (ads) ads.classList.toggle('on', !!state.adsOn);
     const b = state.build || null;
-    const building = !!(b && b.active), harvesting = !!(b && b.harvesting);
+    const editing = !!(b && b.editing), building = !!(b && b.active), harvesting = !!(b && b.harvesting);
     this.el.classList.toggle('building', building);
+    this.el.classList.toggle('editing', editing);
     this.el.classList.toggle('harvesting', harvesting);
     const fire = this.el.querySelector('#t-fire');
     if (fire) {
-      const label = building ? 'PLACE' : harvesting ? 'SWING' : 'FIRE';
+      const label = editing ? 'SELECT' : building ? 'PLACE' : harvesting ? 'SWING' : 'FIRE';
       if (fire.textContent !== label) fire.textContent = label;
-      fire.classList.toggle('ready', building && !!b.valid);
+      fire.classList.toggle('ready', editing ? (b.editHover >= 0) : (building && !!b.valid));
       fire.classList.toggle('on', building || harvesting);
     }
     if (ads) {
-      const label = building ? 'MAT' : 'AIM';
+      const label = editing ? 'RESET' : building ? 'MAT' : 'AIM';
       if (ads.textContent !== label) ads.textContent = label;
     }
     const buildBtn = this.el.querySelector('#t-build');
@@ -186,6 +187,16 @@ export class TouchControls {
     }
     const pickBtn = this.el.querySelector('#t-harvest');
     if (pickBtn) pickBtn.classList.toggle('on', harvesting);
+    const editBtn = this.el.querySelector('.touch-buildbar [data-touch="buildEdit"]');
+    if (editBtn) {
+      const label = editing ? 'OK' : 'EDIT';
+      if (editBtn.textContent !== label) editBtn.textContent = label;
+    }
+    const rotBtn = this.el.querySelector('.touch-buildbar [data-touch="buildRotate"]');
+    if (rotBtn) {
+      const label = editing ? 'RESET' : 'ROT';
+      if (rotBtn.textContent !== label) rotBtn.textContent = label;
+    }
     if (b) {
       for (const el of this.el.querySelectorAll('.touch-buildbar [data-piece]')) el.classList.toggle('sel', el.dataset.piece === b.pieceType);
     }

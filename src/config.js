@@ -298,8 +298,8 @@ export const DEFAULT_BINDINGS = {
   interact: 'KeyF', flashbang: 'KeyG', flashlight: 'KeyT', nightVision: 'KeyN',
   command: 'KeyX', leanLeft: 'KeyQ', leanRight: 'KeyE', melee: 'KeyV',
   medkit: 'KeyH', weapon1: 'Digit1', weapon2: 'Digit2', scoreboard: 'Tab', pause: 'Escape',
-  // Fortnite-style building controls (Q mode, Z/X/C/V pieces, LMB place, RMB material, R rotate, G edit).
-  buildMode: 'KeyQ', buildWall: 'KeyZ', buildFloor: 'KeyX', buildStairs: 'KeyC', buildRoof: 'KeyV',
+  // Fortnite-style PC building controls (F1-F4 pieces, LMB place, RMB material, R rotate, G edit, Q mode).
+  buildMode: 'KeyQ', buildWall: 'F1', buildFloor: 'F2', buildStairs: 'F3', buildRoof: 'F4',
   buildRotate: 'KeyR', buildEdit: 'KeyG', harvest: 'KeyB',
 };
 
@@ -310,24 +310,31 @@ export const BINDING_LABELS = {
   nightVision: 'Night vision', command: 'Squad order', leanLeft: 'Lean left', leanRight: 'Lean right',
   melee: 'Melee strike', medkit: 'Use medkit', weapon1: 'Primary weapon', weapon2: 'Sidearm',
   scoreboard: 'Scoreboard', pause: 'Pause',
-  buildMode: 'Toggle build mode (Q)', buildWall: 'Build wall (Z)', buildFloor: 'Build floor (X)',
-  buildStairs: 'Build stairs (C)', buildRoof: 'Build roof (V)', buildRotate: 'Rotate piece (R)',
-  buildEdit: 'Edit wall (G)', harvest: 'Toggle harvesting tool (B)',
+  buildMode: 'Toggle build mode', buildWall: 'Build wall', buildFloor: 'Build floor',
+  buildStairs: 'Build stairs', buildRoof: 'Build roof', buildRotate: 'Rotate piece / reset edit',
+  buildEdit: 'Edit wall / confirm edit', harvest: 'Toggle harvesting tool',
 };
 
 // Controller bindings use standard Gamepad API button indexes.
+// Fortnite Builder Pro-style building: B/Circle build mode, RT wall, RB floor, LT stairs, LB roof,
+// R3 rotate/reset, D-pad Left material, hold B/Circle to edit.
 export const DEFAULT_PAD_BINDINGS = {
-  jump: 0, crouch: 1, reload: 2, interact: 3, flashbang: 4, command: 5,
-  ads: 6, fire: 7, scoreboard: 8, pause: 9, sprint: 10, melee: 11,
+  jump: 0, buildMode: 1, reload: 2, interact: 3, flashbang: 4, melee: 5,
+  ads: 6, fire: 7, scoreboard: 8, pause: 9, sprint: 10, crouch: 11,
   flashlight: 12, nightVision: 13, swapWeapon: 14, medkit: 15,
+  buildWall: 7, buildFloor: 5, buildStairs: 6, buildRoof: 4, buildRotate: 11, buildMaterial: 14,
+  command: -1,
 };
 
 export const PAD_BINDING_LABELS = {
-  fire: 'Fire', ads: 'Aim down sights', jump: 'Jump / stand', crouch: 'Crouch / slide',
-  reload: 'Reload', interact: 'Interact / hold', sprint: 'Sprint', melee: 'Melee strike',
+  fire: 'Fire / place piece', ads: 'Aim down sights', jump: 'Jump / stand', crouch: 'Crouch / slide',
+  reload: 'Reload', interact: 'Interact / pickaxe in build', sprint: 'Sprint', melee: 'Melee strike',
   flashbang: 'Throw flashbang', command: 'Squad order', flashlight: 'Weapon light',
   nightVision: 'Night vision', swapWeapon: 'Swap weapon', medkit: 'Use medkit',
   scoreboard: 'Scoreboard', pause: 'Pause / back',
+  buildMode: 'Build mode / hold to edit', buildWall: 'Build wall (build mode)', buildFloor: 'Build floor (build mode)',
+  buildStairs: 'Build stairs (build mode)', buildRoof: 'Build roof (build mode)',
+  buildRotate: 'Rotate piece / reset edit', buildMaterial: 'Change material (build mode)',
 };
 
 export const PAD_BUTTON_NAMES = {
@@ -341,6 +348,12 @@ export const PAD_BUTTON_NAMES = {
 export function padButtonName(index) {
   if (index === null || index === undefined || index < 0) return 'UNBOUND';
   return PAD_BUTTON_NAMES[index] || `BUTTON ${Number(index) + 1}`;
+}
+
+export function padButtonShortName(index) {
+  if (index === null || index === undefined || index < 0) return '—';
+  const names = { 0: 'A', 1: 'B', 2: 'X', 3: 'Y', 4: 'LB', 5: 'RB', 6: 'LT', 7: 'RT', 8: 'BACK', 9: 'START', 10: 'L3', 11: 'R3', 12: 'D-UP', 13: 'D-DOWN', 14: 'D-LEFT', 15: 'D-RIGHT', 16: 'GUIDE' };
+  return names[index] || `BTN ${Number(index) + 1}`;
 }
 
 export const DEFAULT_SETTINGS = {

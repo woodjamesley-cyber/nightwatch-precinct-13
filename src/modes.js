@@ -296,7 +296,8 @@ export class CampaignMode {
       const pos = step.pos;
       const d = Math.hypot(p.x - pos.x, p.z - pos.z);
       this.holdNear = d <= 2.9;
-      const holding = this.holdNear && game.input.isDown('interact') && this.holdT < step.hold;
+      const padBuild = game.input.device === 'controller' && game.building?.blocksWeapon;
+      const holding = this.holdNear && game.input.isDown('interact') && !padBuild && this.holdT < step.hold;
       if (holding) {
         this.holdT = Math.min(step.hold, this.holdT + dt);
         if (this.holdT >= step.hold) this.completeStep(game);
@@ -796,7 +797,8 @@ export class TutorialMode {
       case 'interact': {
         const d = Math.hypot(p.x - this.beacon.x, p.z - this.beacon.z);
         this.holdNear = d <= 2.9;
-        if (this.holdNear && input.isDown('interact')) {
+        const padBuild = input.device === 'controller' && game.building?.blocksWeapon;
+        if (this.holdNear && input.isDown('interact') && !padBuild) {
           this.holdT = Math.min(0.8, this.holdT + dt);
           if (this.holdT >= 0.8) done = true;
         } else this.holdT = Math.max(0, this.holdT - dt * 1.5);

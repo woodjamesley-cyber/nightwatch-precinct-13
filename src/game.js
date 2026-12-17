@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {
   GAME, DEFAULT_SETTINGS, defaultSettingsForDevice, defaultProfile, mergeSettings, clampSettingValue,
-  QUALITY_PROFILES, WEAPONS, GEAR, PRIMARY_IDS, RANKS, CAMPAIGN, DIFFICULTY, DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS, padButtonName, TICKER_LINES,
+  QUALITY_PROFILES, WEAPONS, GEAR, PRIMARY_IDS, RANKS, CAMPAIGN, DIFFICULTY, DEFAULT_BINDINGS, DEFAULT_PAD_BINDINGS, padButtonName, padButtonShortName, TICKER_LINES,
 } from './config.js';
 import { formatKeyName } from './utils.js';
 import { createWorldTextures } from './world/textures.js';
@@ -129,11 +129,25 @@ export class Game {
   loadSettings() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(GAME.storageSettings) || 'null'); } catch { raw = null; }
+    let migrated = false;
+    // Move old default bindings to the new Fortnite PC / Builder Pro defaults without touching custom binds.
+    const rawKeys = raw?.controls?.bindings;
+    if (rawKeys && typeof rawKeys === 'object') {
+      const moves = [['buildWall', 'KeyZ', 'F1'], ['buildFloor', 'KeyX', 'F2'], ['buildStairs', 'KeyC', 'F3'], ['buildRoof', 'KeyV', 'F4']];
+      for (const [a, oldK, newK] of moves) if (rawKeys[a] === oldK) { rawKeys[a] = newK; migrated = true; }
+    }
+    const rawPad = raw?.controls?.padBindings;
+    if (rawPad && typeof rawPad === 'object') {
+      if (rawPad.crouch === 1) { rawPad.crouch = 11; migrated = true; }
+      if (rawPad.melee === 11 && rawPad.crouch !== 5) { rawPad.melee = 5; migrated = true; }
+      if (rawPad.command === 5) { rawPad.command = -1; migrated = true; }
+    }
     const base = defaultSettingsForDevice();
     this.settings = mergeSettings(base, raw || {});
     this.settings.controls.bindings = { ...DEFAULT_BINDINGS, ...(this.settings.controls.bindings || {}) };
     this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(this.settings.controls.padBindings || {}) };
     if (!['minimal', 'low', 'balanced', 'high', 'custom'].includes(this.settings.video.preset)) this.settings.video.preset = 'custom';
+    if (migrated) this.saveSettings();
   }
   saveSettings() {
     try { localStorage.setItem(GAME.storageSettings, JSON.stringify(this.settings)); } catch { /* storage full */ }
@@ -1020,15 +1034,30 @@ export class Game {
     if (this._onlineDeadInfo) dead = this._onlineDeadInfo;
 
     // hints
+    const isPad = input.device === 'controller';
+    const padK = (a) => {
+      if (a === 'forward' || a === 'back' || a === 'left' || a === 'right') return 'L-STICK';
+      return padButtonShortName(s.controls.padBindings?.[a]);
+    };
     let hints = '';
     const driving = !!drivingVeh;
     if (s.gameplay.hints !== false && input.device !== 'touch' && this.state === 'playing' && hud.mode !== 'tutorial' && ((this.time - this.modeStartTime) < 16 || driving)) {
-      const b = s.controls.bindings; const k = (a) => formatKeyName(b[a] || '');
-      const buildHint = `<span><kbd>${k('buildMode')}</kbd> BUILD (Z/X/C/V) · <kbd>${k('harvest')}</kbd> PICKAXE</span>`;
-      if (driving) hints = `<span><kbd>${k('forward')}</kbd><kbd>${k('back')}</kbd> DRIVE · <kbd>${k('left')}</kbd><kbd>${k('right')}</kbd> STEER</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`;
-      else if (hud.mode === 'campaign') hints = `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}`;
-      else if (hud.mode === 'assault') hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
-      else hints = `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
+      const b = s.controls.bindings; const k = isPad ? padK : (a) => formatKeyName(b[a] || '');
+      const buildHint = isPad
+        ? `<span><kbd>${k('buildMode')}</kbd> BUILD / HOLD EDIT · <kbd>${k('buildWall')}</kbd> WALL · <kbd>${k('buildFloor')}</kbd> FLOOR · <kbd>${k('buildStairs')}</kbd> STAIRS · <kbd>${k('buildRoof')}</kbd> ROOF</span>`
+        : `<span><kbd>${k('buildMode')}</kbd> BUILD (${k('buildWall')}/${k('buildFloor')}/${k('buildStairs')}/${k('buildRoof')}) · <kbd>${k('harvest')}</kbd> PICKAXE</span>`;
+      if (driving) hints = isPad
+        ? `<span><kbd>L-STICK</kbd> DRIVE · <kbd>${k('fire')}</kbd> FIRE · <kbd>${k('ads')}</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`
+        : `<span><kbd>${k('forward')}</kbd><kbd>${k('back')}</kbd> DRIVE · <kbd>${k('left')}</kbd><kbd>${k('right')}</kbd> STEER</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> ZOOM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> EXIT VEHICLE</span>`;
+      else if (hud.mode === 'campaign') hints = isPad
+        ? `<span><kbd>L-STICK</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>${k('fire')}</kbd> FIRE · <kbd>${k('ads')}</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}`
+        : `<span><kbd>${k('forward')}${k('left')}${k('back')}${k('right')}</kbd> MOVE</span><span><kbd>${k('sprint')}</kbd> SPRINT</span><span><kbd>${k('crouch')}</kbd> CROUCH / SLIDE</span><span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('interact')}</kbd> INTERACT</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}`;
+      else if (hud.mode === 'assault') hints = isPad
+        ? `<span><kbd>${k('fire')}</kbd> FIRE · <kbd>${k('ads')}</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`
+        : `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('interact')}</kbd> ENTER / EXIT VEHICLE</span><span><kbd>${k('reload')}</kbd> RELOAD</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
+      else hints = isPad
+        ? `<span><kbd>${k('fire')}</kbd> FIRE · <kbd>${k('ads')}</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`
+        : `<span><kbd>LMB</kbd> FIRE · <kbd>RMB</kbd> AIM</span><span><kbd>${k('reload')}</kbd> RELOAD</span><span><kbd>${k('flashbang')}</kbd> FLASHBANG</span>${buildHint}<span><kbd>${k('scoreboard')}</kbd> SCOREBOARD</span>`;
     }
 
     // scoreboard
@@ -1043,10 +1072,24 @@ export class Game {
 
     const b = this.building.getHudState();
     const bk = s.controls.bindings, fk = (a, d) => formatKeyName(bk[a] || d);
-    b.keys = { mode: fk('buildMode', 'KeyQ'), wall: fk('buildWall', 'KeyZ'), floor: fk('buildFloor', 'KeyX'), stairs: fk('buildStairs', 'KeyC'), roof: fk('buildRoof', 'KeyV'), rotate: fk('buildRotate', 'KeyR'), edit: fk('buildEdit', 'KeyG'), harvest: fk('harvest', 'KeyB') };
+    const pbk = s.controls.padBindings || {}, pk = (a) => padButtonShortName(pbk[a]);
+    const isTouch = input.device === 'touch';
+    b.keys = isPad ? {
+      mode: pk('buildMode'), wall: pk('buildWall'), floor: pk('buildFloor'), stairs: pk('buildStairs'), roof: pk('buildRoof'),
+      rotate: pk('buildRotate'), edit: pk('buildMode'), harvest: pk('interact'), material: pk('buildMaterial'),
+      reset: pk('buildRotate'), fire: pk('fire'), confirm: pk('buildMode'),
+    } : isTouch ? {
+      mode: 'BUILD', wall: 'WALL', floor: 'FLOOR', stairs: 'STAIRS', roof: 'ROOF',
+      rotate: 'ROT', edit: 'EDIT', harvest: 'PICK', material: 'MAT', reset: 'RESET', fire: 'FIRE', confirm: 'EDIT',
+    } : {
+      mode: fk('buildMode', 'KeyQ'), wall: fk('buildWall', 'F1'), floor: fk('buildFloor', 'F2'), stairs: fk('buildStairs', 'F3'), roof: fk('buildRoof', 'F4'),
+      rotate: fk('buildRotate', 'KeyR'), edit: fk('buildEdit', 'KeyG'), harvest: fk('harvest', 'KeyB'),
+      material: 'RMB', reset: 'RMB', fire: 'LMB', confirm: fk('buildEdit', 'KeyG'),
+    };
+    b.device = input.device;
     const state = {
       radar, markers, interact, build: b,
-      interactKey: formatKeyName(s.controls.bindings.interact || 'KeyF'), touchMode: dev === 'touch',
+      interactKey: isPad ? padButtonShortName(s.controls.padBindings?.interact) : formatKeyName(s.controls.bindings.interact || 'KeyF'), touchMode: dev === 'touch',
       crosshairGap: gap, crosshairHide, crosshairStyle: style, scope,
       hints, fpsText: s.video.showFps ? `FPS ${Math.round(this._fpsAvg)}` : '',
       lockHint: dev === 'kbm' && !input.pointerLocked && !input.lockFailed && (performance.now() - (this._playStartMs || 0)) > 900,

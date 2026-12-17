@@ -478,7 +478,7 @@ export class VehicleManager {
     p.vx = 0; p.vz = 0; p.sprinting = false; p.crouching = false; p.crouchBlend = 0;
     p.cancelReload?.(); p.reloading = false; p.adsBlend = 0; p.setLight(false); p.nvOn = false; p.nvBlend = 0;
     if (g.vm) { g.vm.setVisible(false); g.vm.setFlashlight?.(false); }
-    if (g.building) { g.building.active = false; g.building.harvesting = false; g.building._hideGhost?.(); if (g.building.pickGroup) g.building.pickGroup.visible = false; }
+    g.building?.cancelBuildState?.();
     this.aimBlend = 0; this.enterT = 0.2;
     this.nearVeh = null;
     if (typeof document !== 'undefined') document.body.classList.add('driving');
@@ -548,6 +548,7 @@ export class VehicleManager {
     const p = this.game.player;
     if (p.dead) return null;
     if (this.current) return { near: true, press: true, label: `EXIT ${this.current.spec.short}`, vehicle: true };
+    if (this.game.building?.blocksWeapon) return null;
     const v = this.nearVeh;
     if (v && v.alive) return { near: true, press: true, label: `ENTER ${v.spec.short}`, vehicle: true };
     return null;
@@ -920,7 +921,7 @@ export class VehicleManager {
     if (!p.dead) {
       if (input.wasPressed('interact')) {
         if (this.current) { this.exitVehicle(); }
-        else if (this.nearVeh && this.nearVeh.entering <= 0) { this.enterVehicle(this.nearVeh); }
+        else if (!g.building?.blocksWeapon && this.nearVeh && this.nearVeh.entering <= 0) { this.enterVehicle(this.nearVeh); }
       }
     }
     // nearest vehicle prompt (on foot)

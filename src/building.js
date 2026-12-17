@@ -15,6 +15,21 @@ export const BUILD_MATERIALS = [
 ];
 export const BUILD_PIECES = ['wall', 'floor', 'stairs', 'roof'];
 const PIECE_NAMES = { wall: 'WALL', floor: 'FLOOR', stairs: 'STAIRS', roof: 'ROOF' };
+const PIECE_ACTIONS = [['buildWall', 'wall'], ['buildFloor', 'floor'], ['buildStairs', 'stairs'], ['buildRoof', 'roof']];
+export const WALL_COLS = 3;
+export const WALL_ROWS = 3;
+export const WALL_FULL_MASK = (1 << (WALL_COLS * WALL_ROWS)) - 1;
+export const WALL_WINDOW_MASK = WALL_FULL_MASK & ~(1 << 4);
+export const WALL_DOOR_MASK = WALL_FULL_MASK & ~(1 << 1) & ~(1 << 4);
+const WALL_PRESET_MASKS = { full: WALL_FULL_MASK, window: WALL_WINDOW_MASK, door: WALL_DOOR_MASK };
+function wallMaskForState(state) { return WALL_PRESET_MASKS[state] !== undefined ? WALL_PRESET_MASKS[state] : WALL_FULL_MASK; }
+function wallStateForMask(mask) {
+  if (mask === WALL_FULL_MASK) return 'full';
+  if (mask === WALL_WINDOW_MASK) return 'window';
+  if (mask === WALL_DOOR_MASK) return 'door';
+  return 'edited';
+}
+function countRemovedTiles(mask) { let n = 0; for (let i = 0; i < WALL_COLS * WALL_ROWS; i++) if (!(mask & (1 << i))) n++; return n; }
 
 function tileBoxGeo(w, h, d, tile = 0, x = 0, y = 0, z = 0) {
   const g = new THREE.BoxGeometry(w, h, d);
@@ -50,6 +65,8 @@ export class BuildSystem {
     this.map = game.map;
     this.active = false;
     this.harvesting = false;
+    this.editing = null;
+    this._editHoldArmed = false; this._editHoldT = 0; this._editHoldWall = null; this._editHoldFromActive = false;
     this.pieceType = 'wall';
     this.material = 0;
     this.rotation = 0;
@@ -73,10 +90,36 @@ export class BuildSystem {
     this.swingCd = 0;
     this.swingT = 0;
     this.aimInfo = null;
-    this.aimedPiece = null;
     this._lastVm = null;
     this._pickTarget = null;
     this._makePickaxe();
+    this._makeEditOverlay();
+  }
+
+  _makeEditOverlay() {
+    const g = new THREE.Group(); g.name = 'build-edit-overlay'; g.visible = false;
+    this.game.scene.add(g);
+    const pts = [];
+    for (let c = 0; c <= WALL_COLS; c++) { const x = -1.95 + c * 1.3; pts.push(x, 0, 0, x, 3, 0); }
+    for (let r = 0; r <= WALL_ROWS; r++) { const y = r * 1.0; pts.push(-1.95, y, 0, 1.95, y, 0); }
+    const gridGeo = new THREE.BufferGeometry();
+    gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x8affdf, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    const lines = new THREE.LineSegments(gridGeo, gridMat); lines.renderOrder = 30; lines.frustumCulled = false; g.add(lines);
+    this.editTiles = [];
+    for (let i = 0; i < WALL_COLS * WALL_ROWS; i++) {
+      const row = Math.floor(i / WALL_COLS), col = i % WALL_COLS;
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.46, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), mat);
+      m.position.set((col - 1) * 1.3, row * 1.0 + 0.5, 0.004);
+      m.visible = false; m.renderOrder = 29; g.add(m);
+      this.editTiles.push(m);
+    }
+    const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7fffe0, transparent: true, opacity: 0.3, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const hover = new THREE.Mesh(new THREE.PlaneGeometry(1.24, 0.94), hoverMat);
+    hover.visible = false; hover.renderOrder = 31; g.add(hover);
+    this.editHoverMesh = hover; this.editHoverMat = hoverMat;
+    this.editGroup = g;
   }
 
   _makePickaxe() {
@@ -104,38 +147,29 @@ export class BuildSystem {
   }
 
   // ---------------------------------------------------------------- geometry cache
-  _pieceGeo(type, axis = 'x', state = 'full') {
-    const key = `${type}|${axis}|${state}`;
+  _pieceGeo(type, axis = 'x', state = 'full', mask = null) {
+    const customWall = type === 'wall' && mask !== null && mask !== undefined && mask !== WALL_FULL_MASK;
+    const key = customWall ? `wall|${axis}|m${mask}` : `${type}|${axis}|${state}`;
     let geo = this.geoCache.get(key);
     if (geo) return geo;
     let parts = [];
     if (type === 'wall') {
       const T = 0.15, S = 2.2;
-      if (state === 'full') {
-        parts.push(tileBoxGeo(3.88, 2.92, T, S, 0, 1.5, 0));
-        parts.push(tileBoxGeo(3.94, 0.1, 0.22, S, 0, 0.05, 0));
-        parts.push(tileBoxGeo(3.94, 0.12, 0.22, S, 0, 2.94, 0));
-        for (const x of [-1.9, 0, 1.9]) parts.push(tileBoxGeo(0.1, 2.88, 0.22, S, x, 1.5, 0));
-      } else if (state === 'window') {
-        // Sill, header, side piers and a mullion leave a 2.3 x 1.45 m opening.
-        parts.push(tileBoxGeo(3.94, 0.95, T, S, 0, 0.475, 0));
-        parts.push(tileBoxGeo(3.94, 0.6, T, S, 0, 2.7, 0));
-        parts.push(tileBoxGeo(0.8, 1.5, T, S, -1.55, 1.675, 0));
-        parts.push(tileBoxGeo(0.8, 1.5, T, S, 1.55, 1.675, 0));
-        parts.push(tileBoxGeo(3.96, 0.11, 0.26, S, 0, 0.95, 0));
-        parts.push(tileBoxGeo(3.96, 0.11, 0.26, S, 0, 2.42, 0));
-        parts.push(tileBoxGeo(0.09, 1.44, 0.2, S, 0, 1.68, 0));
-      } else {
-        // Door: 1.3 m wide, 2.35 m tall walk-through opening.
-        parts.push(tileBoxGeo(1.32, 3.0, T, S, -1.31, 1.5, 0));
-        parts.push(tileBoxGeo(1.32, 3.0, T, S, 1.31, 1.5, 0));
-        parts.push(tileBoxGeo(1.3, 0.62, T, S, 0, 2.68, 0));
-        parts.push(tileBoxGeo(0.1, 2.38, 0.22, S, -0.64, 1.19, 0));
-        parts.push(tileBoxGeo(0.1, 2.38, 0.22, S, 0.64, 1.19, 0));
-        parts.push(tileBoxGeo(1.42, 0.12, 0.22, S, 0, 2.37, 0));
+      if (customWall) {
+        for (let r = 0; r < WALL_ROWS; r++) for (let c = 0; c < WALL_COLS; c++) {
+          if (mask & (1 << (r * WALL_COLS + c))) parts.push(tileBoxGeo(1.3, 1.0, T, S, (c - 1) * 1.3, r * 1.0 + 0.5, 0));
+        }
+        geo = mergeAll(parts) || new THREE.BoxGeometry(0.02, 0.02, 0.02);
+        if (axis === 'z') { geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
+        this.geoCache.set(key, geo);
+        return geo;
       }
+      parts.push(tileBoxGeo(3.88, 2.92, T, S, 0, 1.5, 0));
+      parts.push(tileBoxGeo(3.94, 0.1, 0.22, S, 0, 0.05, 0));
+      parts.push(tileBoxGeo(3.94, 0.12, 0.22, S, 0, 2.94, 0));
+      for (const x of [-1.9, 0, 1.9]) parts.push(tileBoxGeo(0.1, 2.88, 0.22, S, x, 1.5, 0));
       geo = mergeAll(parts);
-      if (axis === 'z') { geo.rotateY(Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
+      if (axis === 'z') { geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
     } else if (type === 'floor') {
       const S = 2.2;
       parts.push(tileBoxGeo(3.9, 0.14, 3.9, S, 0, 0.05, 0));
@@ -201,6 +235,7 @@ export class BuildSystem {
   }
 
   clearPieces() {
+    if (this.editing) { this.editing = null; this._hideEditOverlay(); }
     if (this.pieces.size) {
       const cols = new Set();
       const all = [];
@@ -218,16 +253,17 @@ export class BuildSystem {
 
   reset() {
     this.clearPieces();
-    this.active = false; this.harvesting = false;
+    this.active = false; this.harvesting = false; this.editing = null;
+    this._editHoldArmed = false; this._editHoldWall = null; this._hideEditOverlay();
     this.pieceType = 'wall'; this.material = 0; this.rotation = 0;
     this.counts = { wood: 150, brick: 100, metal: 60 };
     this.cooldown = 0; this.editCd = 0; this.swingCd = 0; this.swingT = 0;
-    this.aimInfo = null; this.aimedPiece = null; this._pickTarget = null;
+    this.aimInfo = null; this._pickTarget = null;
     this.pickGroup.visible = false;
     this.setVisible(true);
   }
 
-  get blocksWeapon() { return this.active || this.harvesting; }
+  get blocksWeapon() { return this.active || this.harvesting || !!this.editing; }
 
   // ---------------------------------------------------------------- spec + validation
   _cellOf(v) { return Math.floor(v / BUILD_CELL); }
@@ -296,18 +332,34 @@ export class BuildSystem {
     if (minX <= maxX && minZ <= maxZ) this.map.updateNavRegion(minX, maxX, minZ, maxZ);
   }
 
+  _collidersForWallMask(s, mask) {
+    const y = s.y, T = 0.1, x = s.cx, z = s.cz;
+    const base = { active: true, solid: true, blocksNav: true, tag: 'build', pieceType: 'wall' };
+    const rect = (a0, a1, y0, y1) => {
+      if (s.axis === 'x') return { ...base, minX: x + a0, maxX: x + a1, minZ: z - T, maxZ: z + T, minY: y + y0, maxY: y + y1 };
+      return { ...base, minX: x - T, maxX: x + T, minZ: z + a0, maxZ: z + a1, minY: y + y0, maxY: y + y1 };
+    };
+    if (mask === WALL_FULL_MASK) return [rect(-1.95, 1.95, 0, 3.0)];
+    const out = [];
+    for (let r = 0; r < WALL_ROWS; r++) {
+      let c = 0;
+      while (c < WALL_COLS) {
+        if (!(mask & (1 << (r * WALL_COLS + c)))) { c++; continue; }
+        let c1 = c;
+        while (c1 + 1 < WALL_COLS && (mask & (1 << (r * WALL_COLS + c1 + 1)))) c1++;
+        out.push(rect(c * 1.3 - 1.95, (c1 + 1) * 1.3 - 1.95, r * 1.0, (r + 1) * 1.0));
+        c = c1 + 1;
+      }
+    }
+    return out;
+  }
+
   _collidersForSpec(s) {
     const y = s.y, T = 0.1;
     const base = { active: true, solid: true, blocksNav: true, tag: 'build' };
     if (s.type === 'wall') {
-      const x = s.cx, z = s.cz;
-      const rect = (a0, a1, b0, b1, y0, y1) => {
-        if (s.axis === 'x') return { ...base, minX: x + a0, maxX: x + a1, minZ: z - T, maxZ: z + T, minY: y + y0, maxY: y + y1, pieceType: 'wall' };
-        return { ...base, minX: x - T, maxX: x + T, minZ: z + a0, maxZ: z + a1, minY: y + y0, maxY: y + y1, pieceType: 'wall' };
-      };
-      if (s.state === 'full') return [rect(-1.95, 1.95, 0, 0, 0, 3.0)];
-      if (s.state === 'window') return [rect(-1.95, 1.95, 0, 0, 0, 0.95), rect(-1.95, 1.95, 0, 0, 2.4, 3.0), rect(-1.95, -1.15, 0, 0, 0.95, 2.4), rect(1.15, 1.95, 0, 0, 0.95, 2.4)];
-      return [rect(-1.95, -0.65, 0, 0, 0, 3.0), rect(0.65, 1.95, 0, 0, 0, 3.0), rect(-0.65, 0.65, 0, 0, 2.35, 3.0)];
+      const mask = s.mask !== undefined && s.mask !== null ? s.mask : wallMaskForState(s.state || 'full');
+      return this._collidersForWallMask(s, mask);
     }
     if (s.type === 'floor') {
       return [{ ...base, blocksNav: false, minX: s.cx - 1.95, maxX: s.cx + 1.95, minZ: s.cz - 1.95, maxZ: s.cz + 1.95, minY: y - 0.02, maxY: y + 0.12, pieceType: 'floor', walkable: true }];
@@ -390,17 +442,19 @@ export class BuildSystem {
   _place(s) {
     const matDef = BUILD_MATERIALS[this.material];
     if (this.counts[matDef.id] < BUILD_COST) return false;
-    const geo = this._pieceGeo(s.type, s.axis || 'x', s.state || 'full');
+    const mask = s.type === 'wall' ? (s.mask !== undefined && s.mask !== null ? s.mask : wallMaskForState(s.state || 'full')) : null;
+    const state = s.type === 'wall' ? wallStateForMask(mask) : (s.state || 'full');
+    const geo = this._pieceGeo(s.type, s.axis || 'x', state, mask);
     const mesh = new THREE.Mesh(geo, this.pieceMaterial(this.material));
     mesh.position.set(s.cx, s.y, s.cz);
     mesh.rotation.y = s.type === 'stairs' ? s.rotY : 0;
     this.root.add(mesh);
     const piece = {
-      key: s.key, type: s.type, axis: s.axis || 'x', state: s.state || 'full', cellX: s.cellX, cellZ: s.cellZ,
+      key: s.key, type: s.type, axis: s.axis || 'x', state, mask, cellX: s.cellX, cellZ: s.cellZ,
       line: s.line, story: s.story, cx: s.cx, cz: s.cz, y: s.y, rotY: s.rotY || 0,
       material: this.material, hp: matDef.hp, maxHp: matDef.hp, mesh, colliders: [], collider: null, dead: false, hitT: 0,
     };
-    for (const c of this._collidersForSpec(s)) {
+    for (const c of this._collidersForSpec({ ...s, mask, state })) {
       const col = { ...c, active: true, solid: c.solid !== false, blocksNav: c.blocksNav !== false, piece, __owner: 'build' };
       piece.colliders.push(col);
       this.map.colliders.push(col);
@@ -424,64 +478,187 @@ export class BuildSystem {
     return hit;
   }
 
-  _setWallState(piece, state) {
+  _applyWallMask(piece, mask) {
     if (!piece || piece.dead || piece.type !== 'wall') return;
+    mask = (mask & WALL_FULL_MASK) >>> 0;
+    if (!mask) return;
     const oldCols = piece.colliders.slice();
     const old = new Set(oldCols);
     this.map.colliders = this.map.colliders.filter((c) => !old.has(c));
-    piece.state = state;
-    piece.mesh.geometry = this._pieceGeo('wall', piece.axis, state);
-    const defs = this._collidersForSpec({ type: 'wall', state, axis: piece.axis, cx: piece.cx, cz: piece.cz, y: piece.y });
-    piece.colliders = defs.map((c) => ({ ...c, active: true, solid: true, blocksNav: c.blocksNav !== false, piece }));
+    piece.mask = mask;
+    piece.state = wallStateForMask(mask);
+    piece.mesh.geometry = this._pieceGeo('wall', piece.axis, piece.state, mask);
+    const defs = this._collidersForSpec(piece);
+    piece.colliders = defs.map((c) => ({ ...c, active: true, solid: c.solid !== false, blocksNav: c.blocksNav !== false, piece, __owner: 'build' }));
     for (const c of piece.colliders) this.map.colliders.push(c);
-    piece.collider = piece.colliders[0];
+    piece.collider = piece.colliders[0] || null;
     this.map.markCollidersDirty?.();
     this._navUpdate(oldCols.concat(piece.colliders));
   }
 
-  _editAimed(cycle, resetOnly = false) {
-    const hit = this._aimHit(9.5);
-    let piece = hit.hit && hit.collider ? hit.collider.piece : null;
-    if (!piece || piece.dead || piece.type !== 'wall') {
-      // Edited walls have openings: keep editing the wall plane even when the crosshair passes through the hole.
-      const p = this.game.player;
-      p.eyePos(_cam); p.forwardVec(_fwd);
-      let bestT = Infinity, best = null;
-      for (const cand of this.pieces.values()) {
-        if (cand.dead || cand.type !== 'wall') continue;
-        const alongX = cand.axis === 'x';
-        const denom = alongX ? _fwd.z : _fwd.x;
-        if (Math.abs(denom) < 1e-4) continue;
-        const t = ((alongX ? cand.cz : cand.cx) - (alongX ? _cam.z : _cam.x)) / denom;
-        if (t < 0.3 || t > 9.5 || t >= bestT) continue;
+  _setWallState(piece, state) {
+    if (!piece || piece.dead || piece.type !== 'wall') return;
+    this._applyWallMask(piece, wallMaskForState(state));
+  }
+
+  _findAimedWall(maxDist = 9.5) {
+    const p = this.game.player;
+    p.eyePos(_cam); p.forwardVec(_fwd);
+    const hit = this.map.raycast(_cam, _fwd, maxDist);
+    if (hit.hit && hit.collider) {
+      const hp = hit.collider.piece;
+      if (hp && !hp.dead && hp.type === 'wall') return hp;
+      if (hit.collider.tag !== 'ground') return null;
+    }
+    // Plane fallback for edited walls whose opening the ray passes through.
+    let bestT = Infinity, best = null;
+    for (const cand of this.pieces.values()) {
+      if (cand.dead || cand.type !== 'wall') continue;
+      const alongX = cand.axis === 'x';
+      const denom = alongX ? _fwd.z : _fwd.x;
+      if (Math.abs(denom) < 1e-4) continue;
+      const t = ((alongX ? cand.cz : cand.cx) - (alongX ? _cam.z : _cam.x)) / denom;
+      if (t < 0.3 || t > maxDist || t >= bestT) continue;
+      const hx = _cam.x + _fwd.x * t, hy = _cam.y + _fwd.y * t, hz = _cam.z + _fwd.z * t;
+      if (Math.abs((alongX ? hx : hz) - (alongX ? cand.cx : cand.cz)) > 1.95) continue;
+      if (hy < cand.y - 0.05 || hy > cand.y + 3.05) continue;
+      bestT = t; best = cand;
+    }
+    return best;
+  }
+
+  canEditAimed() { return this.editCd <= 0 && !!this._findAimedWall(9.5); }
+
+  _showEditOverlay() { this._updateEditOverlay(); }
+
+  _hideEditOverlay() { if (this.editGroup) this.editGroup.visible = false; }
+
+  _updateEditOverlay() {
+    const ed = this.editing;
+    if (!ed) { this._hideEditOverlay(); return; }
+    const piece = ed.piece;
+    this.editGroup.position.set(piece.cx, piece.y, piece.cz);
+    this.editGroup.rotation.y = piece.axis === 'z' ? -Math.PI / 2 : 0;
+    this.editGroup.visible = true;
+    for (let i = 0; i < this.editTiles.length; i++) this.editTiles[i].visible = !(ed.mask & (1 << i));
+    const h = ed.hover;
+    if (h >= 0 && h < WALL_COLS * WALL_ROWS) {
+      const row = Math.floor(h / WALL_COLS), col = h % WALL_COLS;
+      this.editHoverMesh.position.set((col - 1) * 1.3, row * 1.0 + 0.5, 0.008);
+      this.editHoverMesh.visible = true;
+      this.editHoverMat.color.setHex(ed.mask & (1 << h) ? 0x7fffe0 : 0xa8ff8f);
+    } else {
+      this.editHoverMesh.visible = false;
+    }
+  }
+
+  _updateEditHover() {
+    const ed = this.editing; if (!ed) return;
+    const piece = ed.piece, p = this.game.player;
+    p.eyePos(_cam); p.forwardVec(_fwd);
+    const alongX = piece.axis === 'x';
+    const denom = alongX ? _fwd.z : _fwd.x;
+    let hover = -1;
+    if (Math.abs(denom) > 1e-4) {
+      const t = ((alongX ? piece.cz : piece.cx) - (alongX ? _cam.z : _cam.x)) / denom;
+      if (t > 0.15 && t < 12) {
         const hx = _cam.x + _fwd.x * t, hy = _cam.y + _fwd.y * t, hz = _cam.z + _fwd.z * t;
-        if (Math.abs((alongX ? hx : hz) - (alongX ? cand.cx : cand.cz)) > 1.95) continue;
-        if (hy < cand.y - 0.05 || hy > cand.y + 3.05) continue;
-        bestT = t; best = cand;
+        const u = alongX ? hx - piece.cx : hz - piece.cz;
+        const v = hy - piece.y;
+        if (u >= -1.95 && u <= 1.95 && v >= 0 && v <= 3.0) {
+          const col = Math.min(WALL_COLS - 1, Math.max(0, Math.floor((u + 1.95) / 1.3)));
+          const row = Math.min(WALL_ROWS - 1, Math.max(0, Math.floor(v / 1.0)));
+          hover = row * WALL_COLS + col;
+        }
       }
-      piece = best;
     }
-    if (!piece || piece.dead || piece.type !== 'wall') {
-      if (cycle) this.game.notify?.('AIM AT A WALL TO EDIT', '');
-      return resetOnly ? false : undefined;
-    }
-    if (!cycle) {
-      if (piece.state === 'full') return false;
-      this._setWallState(piece, 'full');
-      this.game.notify?.('WALL EDIT RESET', '');
-      this.game.audio?.playUi?.('toggle');
-      return true;
-    }
-    const next = piece.state === 'full' ? 'window' : piece.state === 'window' ? 'door' : 'full';
-    this._setWallState(piece, next);
-    this.aimedPiece = piece;
-    this.game.notify?.(`WALL EDIT: ${next === 'full' ? 'SOLID' : next.toUpperCase()}`, '');
-    this.game.audio?.playUi?.('toggle');
+    ed.hover = hover;
+    this._updateEditOverlay();
+  }
+
+  _enterEdit(piece) {
+    if (!piece || piece.dead || piece.type !== 'wall') return false;
+    const g = this.game, p = g.player;
+    const prevActive = this.active;
+    const mask = piece.mask !== undefined && piece.mask !== null ? piece.mask : wallMaskForState(piece.state || 'full');
+    piece.mask = mask;
+    this.active = true; this.harvesting = false;
+    this._editHoldArmed = false; this._editHoldWall = null;
+    this.pickGroup.visible = false; this.setVisible(false); this._hideGhost(); this.ghostSpecKey = '';
+    this.aimInfo = null;
+    this.editing = { piece, mask, originalMask: mask, hover: -1, drag: false, dragValue: false, prevActive };
+    p.cancelReload?.(); p.cancelMelee?.(); p.adsToggle = false;
+    this._showEditOverlay(piece);
+    this._updateEditHover();
+    this.editCd = 0.22; this.cooldown = 0.15;
+    g.audio?.playUi?.('toggle');
     return true;
+  }
+
+  _exitEdit(applyMask = null) {
+    const ed = this.editing; if (!ed) return;
+    if (applyMask !== null && applyMask !== undefined) this._applyWallMask(ed.piece, applyMask);
+    this.editing = null; this._hideEditOverlay();
+    this.active = !!ed.prevActive;
+    this.ghostSpecKey = ''; this.cooldown = 0.14; this.editCd = 0.22;
+    if (this.active) { this.setVisible(false); this._updateGhost(); }
+    else { this._hideGhost(); this.pickGroup.visible = false; this.setVisible(true); }
+  }
+
+  _updateEdit(dt) {
+    const g = this.game, input = g.input, ed = this.editing;
+    if (!ed) return;
+    if (!ed.piece || ed.piece.dead) { this._exitEdit(null); return; }
+    this.pickGroup.visible = false; this.setVisible(false); this._hideGhost(); this.aimInfo = null;
+    this._updateEditHover();
+    const isPad = input.device === 'controller';
+    const confirm = isPad ? input.wasPressed('buildMode') : input.wasPressed('buildEdit');
+    const cancel = !isPad && input.wasPressed('buildMode');
+    const reset = input.wasPressed('buildRotate') || (!isPad && input.wasPressed('ads'));
+    if (cancel) { this._exitBuild(); return; }
+    if (reset) {
+      ed.mask = WALL_FULL_MASK; ed.drag = false;
+      this._updateEditOverlay();
+      g.audio?.playUi?.('toggle');
+      g.notify?.('EDIT RESET — CONFIRM TO APPLY', '');
+    }
+    if (input.wasPressed('fire')) {
+      if (ed.hover >= 0) {
+        const bit = 1 << ed.hover;
+        ed.dragValue = !(ed.mask & bit);
+        ed.drag = true;
+        if (ed.dragValue) ed.mask |= bit; else ed.mask &= ~bit;
+        g.audio?.playUi?.('click');
+        this._updateEditOverlay();
+      }
+    }
+    if (ed.drag) {
+      if (!input.isDown('fire')) ed.drag = false;
+      else if (ed.hover >= 0) {
+        const bit = 1 << ed.hover;
+        const has = !!(ed.mask & bit);
+        if (has !== ed.dragValue) {
+          if (ed.dragValue) ed.mask |= bit; else ed.mask &= ~bit;
+          this._updateEditOverlay();
+        }
+      }
+    }
+    if (confirm) {
+      if (ed.mask === 0) {
+        g.notify?.('CANNOT REMOVE ALL TILES', 'warn');
+        g.audio?.playDryFire?.();
+        return;
+      }
+      const mask = ed.mask, changed = mask !== ed.originalMask;
+      this._exitEdit(changed ? mask : null);
+      g.notify?.(changed ? 'WALL EDITED' : 'EDIT CLOSED', '');
+      g.audio?.playUi?.('confirm');
+    }
   }
 
   destroyPiece(piece, info = {}) {
     if (!piece || piece.dead) return;
+    if (this.editing && this.editing.piece === piece) this._exitEdit(null);
     piece.dead = true;
     const oldCols = piece.colliders;
     const old = new Set(oldCols);
@@ -578,19 +755,42 @@ export class BuildSystem {
   }
 
   // ---------------------------------------------------------------- per-frame update
-  _enterBuild() {
+  cancelBuildState() {
+    this.active = false; this.harvesting = false; this.editing = null;
+    this._editHoldArmed = false; this._editHoldWall = null;
+    this._hideGhost(); this._hideEditOverlay();
+    if (this.pickGroup) this.pickGroup.visible = false;
+  }
+  _enterBuild(pieceType = null) {
     const p = this.game.player;
-    this.active = true; this.harvesting = false;
+    this.active = true; this.harvesting = false; this.editing = null; this._hideEditOverlay();
+    this.pickGroup.visible = false;
+    if (pieceType && PIECE_NAMES[pieceType]) this.pieceType = pieceType;
     p.cancelReload?.(); p.cancelMelee?.(); p.adsToggle = false;
     if (this.pieceType === 'stairs') this.rotation = this._dirFromYaw(p.yaw);
     this.cooldown = 0.22; this.editCd = 0.18;
-    this.aimInfo = null;
+    this.aimInfo = null; this.ghostSpecKey = '';
     this.game.audio?.playUi?.('toggle');
     this._updateGhost();
   }
   _exitBuild() {
+    if (this.editing) { this.editing = null; this._hideEditOverlay(); }
     this.active = false; this._hideGhost(); this.ghostSpecKey = '';
+    this._editHoldArmed = false; this._editHoldWall = null;
     this.game.audio?.playUi?.('toggle');
+  }
+  _enterHarvest() {
+    const p = this.game.player;
+    this.active = false; this.harvesting = true; this.editing = null; this._hideEditOverlay();
+    this._hideGhost(); this.ghostSpecKey = '';
+    p.cancelReload?.(); p.cancelMelee?.(); p.adsToggle = false;
+    this.swingCd = 0.05; this.aimInfo = null;
+    this.game.audio?.playUi?.('toggle');
+    this.setVisible(false); this.pickGroup.visible = true;
+  }
+  _pressedPieceType(input) {
+    for (const [act, type] of PIECE_ACTIONS) if (input.wasPressed(act)) return type;
+    return null;
   }
   _dirFromYaw(yaw) {
     const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
@@ -629,77 +829,137 @@ export class BuildSystem {
     const inVeh = !!g.vehicles?.current;
     const alive = !p.dead;
     if (!alive || inVeh) {
-      if (this.active || this.harvesting) { this.active = false; this.harvesting = false; this._hideGhost(); this.aimInfo = null; }
+      if (this.active || this.harvesting || this.editing) { this.cancelBuildState(); this.aimInfo = null; }
       this.pickGroup.visible = false;
       this.setVisible(alive && !inVeh);
       return;
     }
-    if (!this.active && !this.harvesting) {
-      if (input.wasPressed('buildMode')) this._enterBuild();
-      else if (input.wasPressed('harvest')) {
-        this.harvesting = true; p.cancelReload?.(); p.adsToggle = false; this.swingCd = 0.05; this.aimInfo = null;
-        this.game.audio?.playUi?.('toggle');
-        // Return now so the same key press is not read again as "holster" lower in this frame.
-        this.setVisible(false); this.pickGroup.visible = true;
+    const isPad = input.device === 'controller';
+    // Controller: hold B / Circle to edit an aimed wall; tap to toggle build mode.
+    if (this._editHoldArmed) {
+      const wall = this._editHoldWall;
+      if (isPad && input.isDown('buildMode') && wall && !wall.dead) {
+        this._editHoldT += dt;
+        if (this._editHoldT >= 0.28) {
+          this._editHoldArmed = false; this._editHoldWall = null;
+          this._enterEdit(wall);
+          return;
+        }
+        if (this.active) this._updateGhost(); else { this.setVisible(true); this.pickGroup.visible = false; }
         return;
       }
-      const on = !!(this.active || this.harvesting);
-      this.setVisible(!on);
-      this.pickGroup.visible = this.harvesting;
-      if (!this.harvesting) { this.aimInfo = null; return; }
-    } else {
-      this.setVisible(false);
+      const fromActive = this._editHoldFromActive;
+      this._editHoldArmed = false; this._editHoldWall = null;
+      if (fromActive) this._exitBuild(); else this._enterBuild();
+      return;
+    }
+    if (this.editing) {
+      this._updateEdit(dt);
+      return;
+    }
+    if (!this.active && !this.harvesting) {
+      // Keyboard F1-F4 enter build mode with that piece selected.
+      if (!isPad) {
+        const pType = this._pressedPieceType(input);
+        if (pType) { this._enterBuild(pType); return; }
+      }
+      if (isPad && input.wasPressed('buildMode')) {
+        const wall = this._findAimedWall();
+        if (wall) {
+          this._editHoldArmed = true; this._editHoldT = 0; this._editHoldWall = wall; this._editHoldFromActive = false;
+          return;
+        }
+        this._enterBuild(); return;
+      }
+      if (input.wasPressed('buildMode')) { this._enterBuild(); return; }
+      if (input.wasPressed('buildEdit') && this.editCd <= 0) {
+        const wall = this._findAimedWall();
+        if (wall) { this._enterEdit(wall); return; }
+      }
+      if (input.wasPressed('harvest')) { this._enterHarvest(); return; }
+      this.setVisible(true); this.pickGroup.visible = false; this.aimInfo = null;
+      return;
     }
 
     if (this.active) {
       this.pickGroup.visible = false;
       this.aimInfo = null;
-      if (input.wasPressed('buildMode')) { this._exitBuild(); return; }
-      if (input.wasPressed('buildWall')) this._setPieceType('wall');
-      else if (input.wasPressed('buildFloor')) this._setPieceType('floor');
-      else if (input.wasPressed('buildStairs')) this._setPieceType('stairs');
-      else if (input.wasPressed('buildRoof')) this._setPieceType('roof');
+      // Controller Y / Triangle in build mode switches to the pickaxe.
+      if (isPad && input.wasPressed('interact')) { this._enterHarvest(); return; }
+      // Controller B: tap exits build mode, hold edits an aimed wall.
+      if (isPad && input.wasPressed('buildMode')) {
+        const wall = this._findAimedWall();
+        if (wall) {
+          this._editHoldArmed = true; this._editHoldT = 0; this._editHoldWall = wall; this._editHoldFromActive = true;
+          return;
+        }
+        this._exitBuild(); return;
+      }
+      if (!isPad && input.wasPressed('buildMode')) { this._exitBuild(); return; }
+      // Keyboard G / touch EDIT enters full edit mode on an aimed wall.
+      if (!isPad && input.wasPressed('buildEdit') && this.editCd <= 0) {
+        const wall = this._findAimedWall();
+        if (wall) { this._enterEdit(wall); return; }
+        g.notify?.('AIM AT YOUR WALL TO EDIT', '');
+      }
+      if (input.wasPressed('harvest')) { this._enterHarvest(); return; }
+      if (!isPad) {
+        if (input.wasPressed('weapon1')) { this._exitBuild(); p.switchTo('primary'); return; }
+        if (input.wasPressed('weapon2')) { this._exitBuild(); p.switchTo('sidearm'); return; }
+        if (input.wasPressed('swapWeapon')) { this._exitBuild(); p.switchTo(p.current === 'primary' ? 'sidearm' : 'primary'); return; }
+      }
+      let piecePressed = null;
+      for (const [act, type] of PIECE_ACTIONS) if (input.wasPressed(act)) { piecePressed = type; break; }
+      let skipPlace = false, piecePlacePressed = false;
+      if (piecePressed) {
+        if (this.pieceType !== piecePressed) {
+          this._setPieceType(piecePressed);
+          skipPlace = true;
+          this.cooldown = Math.max(this.cooldown, 0.1);
+        } else {
+          piecePlacePressed = true;
+        }
+      }
       if (input.wasPressed('buildRotate')) {
         this.rotation = (this.rotation + 1) & 3;
         this.ghostSpecKey = '';
-        this.game.audio?.playUi?.('toggle');
+        g.audio?.playUi?.('toggle');
       }
-      if (input.wasPressed('ads')) {
-        // Fortnite: RMB changes material; on an edited wall it resets the edit instead.
-        const reset = this._editAimed(false, true);
-        if (!reset) {
-          this.material = (this.material + 1) % BUILD_MATERIALS.length;
-          this.ghostSpecKey = '';
-          this.game.audio?.playUi?.('toggle');
-          this.game.notify?.(`MATERIAL: ${BUILD_MATERIALS[this.material].name}`, '');
-        }
-      }
-      if (input.wasPressed('buildEdit') && this.editCd <= 0) {
-        this.editCd = 0.22;
-        this._editAimed(true);
+      const matPressed = isPad ? input.wasPressed('buildMaterial') : input.wasPressed('ads');
+      if (matPressed) {
+        this.material = (this.material + 1) % BUILD_MATERIALS.length;
         this.ghostSpecKey = '';
+        g.audio?.playUi?.('toggle');
+        g.notify?.(`MATERIAL: ${BUILD_MATERIALS[this.material].name}`, '');
       }
       this._updateGhost();
       const matDef = BUILD_MATERIALS[this.material];
-      const pressed = input.wasPressed('fire');
-      const held = input.isDown('fire');
+      const firePressed = input.wasPressed('fire') && !skipPlace;
+      const fireHeld = input.isDown('fire') && !skipPlace;
+      let pieceHeld = false;
+      if (isPad) {
+        const curAct = PIECE_ACTIONS.find(([, t]) => t === this.pieceType);
+        if (curAct && input.isDown(curAct[0])) pieceHeld = true;
+      }
+      const pressed = piecePlacePressed || firePressed;
+      const held = fireHeld || pieceHeld;
       const wantPlace = pressed || (held && this.cooldown <= 0);
       if (wantPlace && this.cooldown <= 0) {
         const s = this.ghostSpec;
         const v = s ? this._validateSpec(s) : { valid: false, reason: 'INVALID' };
         if (v.valid) {
           if (this._place(s)) {
-            // Holding fire keeps placing on the next free cell (turbo build).
+            // Holding fire or the selected piece button keeps placing (turbo build).
             this.cooldown = pressed ? 0.13 : 0.095;
             this.ghostSpecKey = '';
             this._updateGhost();
           }
         } else {
           this.cooldown = pressed ? 0.26 : 0.2;
-          this.game.audio?.playDryFire?.();
+          g.audio?.playDryFire?.();
           if (pressed) {
             const msg = v.reason === 'NO MATERIALS' ? `NOT ENOUGH ${matDef.name}` : 'CANNOT BUILD THERE';
-            this.game.notify?.(msg, 'warn');
+            g.notify?.(msg, 'warn');
           }
         }
       }
@@ -713,11 +973,15 @@ export class BuildSystem {
       const bobT = g.time * 2.2 + Math.sin(g.time * 1.3) * 0.5;
       this.pickGroup.position.y += Math.sin(bobT) * 0.008 + Math.min(0.03, p.speed * 0.006) * Math.sin(g.time * 9);
       this.pickGroup.rotation.set(-0.38 - sw * 1.32, 0.34 + sw * 0.32, 0.52 - sw * 0.72);
-      if (input.wasPressed('harvest') || input.wasPressed('buildMode')) {
+      if (input.wasPressed('harvest') || input.wasPressed('buildMode') || (isPad && input.wasPressed('interact'))) {
         this.harvesting = false; this.aimInfo = null; this._pickTarget = null;
         if (input.wasPressed('buildMode')) this._enterBuild();
-        else this.game.audio?.playUi?.('toggle');
+        else { this.pickGroup.visible = false; this.setVisible(true); this.game.audio?.playUi?.('toggle'); }
         return;
+      }
+      if (!isPad) {
+        const pType = this._pressedPieceType(input);
+        if (pType) { this.harvesting = false; this.pickGroup.visible = false; this._enterBuild(pType); return; }
       }
       if (input.wasPressed('weapon1')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; p.switchTo('primary'); return; }
       if (input.wasPressed('weapon2')) { this.harvesting = false; this.aimInfo = null; this.pickGroup.visible = false; p.switchTo('sidearm'); return; }
@@ -741,10 +1005,13 @@ export class BuildSystem {
 
   getHudState() {
     return {
-      active: this.active, harvesting: this.harvesting, pieceType: this.pieceType, pieceName: PIECE_NAMES[this.pieceType] || 'WALL',
+      active: this.active, harvesting: this.harvesting, editing: !!this.editing, pieceType: this.pieceType, pieceName: PIECE_NAMES[this.pieceType] || 'WALL',
       material: this.material, materialName: BUILD_MATERIALS[this.material].name, counts: { ...this.counts },
       materials: BUILD_MATERIALS.map((m) => ({ ...m, count: this.counts[m.id] })), cost: BUILD_COST,
       valid: this.ghostValid, reason: this.ghostReason, rotation: this.rotation, aim: this.aimInfo,
+      editRemoved: this.editing ? countRemovedTiles(this.editing.mask) : 0, editTotal: WALL_COLS * WALL_ROWS,
+      editMask: this.editing ? this.editing.mask : null, editHover: this.editing ? this.editing.hover : -1,
+      editCanConfirm: this.editing ? this.editing.mask !== 0 : false,
       pieces: this.countPieceTypes(), totalPieces: this.pieces.size, swing: this.swingT > 0,
     };
   }
