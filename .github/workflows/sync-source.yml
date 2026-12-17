@@ -1,0 +1,30 @@
+name: Sync redesign source
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download and unpack redesign source
+        run: |
+          set -eux
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+          PAGE=$(curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "https://tmpfiles.org/wTAe29EYzoBT/nw-redesign.tar.gz")
+          DL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[^"]+' | head -n 1)
+          test -n "$DL"
+          curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "$DL" -o /tmp/nw-redesign.tar.gz
+          echo "aa83bdb90c828baf0b60815ac4b519372a28e91ac4326c89734c8f49077f472a  /tmp/nw-redesign.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/nw-redesign.tar.gz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Redesign NIGHTWATCH: third-person, Fortnite-style lighting, new models, optional bodycam [skip ci]" || true
+          git push origin HEAD:main
