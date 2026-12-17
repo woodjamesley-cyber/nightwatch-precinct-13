@@ -1,0 +1,28 @@
+name: Sync FB payload
+
+on: push
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Fetch and extract payload
+        run: |
+          set -eux
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
+          PAGE=$(curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "https://tmpfiles.org/wlAKGzf7VBDZ/nw-fb.tar.xz")
+          DL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[^"]+' | head -n 1)
+          test -n "$DL"
+          curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "$DL" -o /tmp/nw-fb.tar.xz
+          echo "32ee819b8cb5a32a86182d34831d06b7c7edde3cf8b17970d67f7b3fa2dac55a  /tmp/nw-fb.tar.xz" | sha256sum -c -
+          tar -xJf /tmp/nw-fb.tar.xz -C .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Closer camera, realistic PBR textures, Fortnite-scale building and movement [skip ci]" || true
+          git push origin HEAD:main
