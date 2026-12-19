@@ -111,7 +111,8 @@ export class UI {
       return;
     }
     if (e.key === 'Escape' && this.screen === 'settings') {
-      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      // Escape always leaves Settings; blur a focused field first so the pause handler never resumes behind the menu.
+      if (e.target && ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target.tagName)) e.target.blur();
       e.preventDefault(); e.stopPropagation();
       this._settingsBack();
     } else if (e.key === 'Escape' && this.screen === 'online') {
@@ -119,15 +120,23 @@ export class UI {
       e.preventDefault(); e.stopPropagation();
       if (this.game.online?.state?.room) this.game.online.leave();
       else this.showScreen('home');
+    } else if (e.key === 'Escape' && ['campaign', 'freeplay', 'loadout', 'manual'].includes(this.screen)) {
+      e.preventDefault(); e.stopPropagation();
+      this.game.audio?.playUi?.('back'); this.showScreen('home');
+    } else if (e.key === 'Escape' && this.screen === 'after') {
+      e.preventDefault(); e.stopPropagation();
+      this._handleAction('after-menu', { dataset: {} });
     }
   }
 
   _syncSettingsMeta() {
+    const s = this.game.settings;
+    const cur = String((this.settingsTab === 'bodycam' ? s.bodycam.preset : s.video.preset) || 'custom');
     const meta = this.root.querySelector('.settings-screen .head-meta span');
-    if (meta) meta.textContent = `PROFILE: ${String(this.game.settings.video.preset || 'custom').toUpperCase()}`;
+    if (meta) meta.textContent = `PROFILE: ${cur.toUpperCase()}`;
     const active = this.root.querySelector('.set-presets-head b');
-    if (active) active.textContent = `ACTIVE: ${String(this.game.settings.video.preset || 'custom').toUpperCase()}`;
-    for (const b of this.root.querySelectorAll('.preset-btn')) b.classList.toggle('on', b.dataset.preset === this.game.settings.video.preset);
+    if (active) active.textContent = `ACTIVE: ${cur.toUpperCase()}`;
+    for (const b of this.root.querySelectorAll('.preset-btn')) b.classList.toggle('on', b.dataset.group === (this.settingsTab === 'bodycam' ? 'bodycam' : 'video') && b.dataset.preset === cur);
   }
 
   _rerenderSettings() {
@@ -262,7 +271,7 @@ export class UI {
         else { this.bindingCapture = d.action; sound('click'); }
         this._rerenderSettings(); break;
       }
-      case 'reset-bindings': this.padCapture = null; sound('confirm'); g.resetBindings(); this._rerenderSettings(); break;
+      case 'reset-bindings': this.padCapture = null; this.bindingCapture = null; sound('confirm'); g.resetBindings(); this._rerenderSettings(); break;
       case 'rebind-pad': {
         this.bindingCapture = null;
         if (this.padCapture === d.action) { this.padCapture = null; }
@@ -293,6 +302,7 @@ export class UI {
         g.setCallsign(name);
         const mode = this.root.querySelector('#online-mode')?.value || 'pvp';
         const max = Number(this.root.querySelector('#online-max')?.value || 8);
+        document.activeElement?.blur?.();
         sound('confirm'); g.online?.create(mode, max); break;
       }
       case 'online-join': {
@@ -300,9 +310,15 @@ export class UI {
         g.setCallsign(name);
         const code = (this.root.querySelector('#online-code')?.value || '').trim().toUpperCase();
         if (code.length < 4) { sound('error'); this._onlineError('ENTER A 4-CHARACTER ROOM CODE'); break; }
+        document.activeElement?.blur?.();
         sound('confirm'); g.online?.join(code); break;
       }
-      case 'online-join-room': sound('confirm'); g.online?.join(d.code); break;
+      case 'online-join-room': {
+        const name = this.root.querySelector('#online-name')?.value || '';
+        g.setCallsign(name);
+        document.activeElement?.blur?.();
+        sound('confirm'); g.online?.join(d.code); break;
+      }
       case 'online-leave': sound('back'); g.online?.leave(); break;
       case 'online-ready': {
         const st = g.online?.state; const me = st?.room?.players?.find((p) => p.id === st.you);
@@ -370,7 +386,7 @@ export class UI {
             </button>
             <button class="tile tile-tutorial ${trained ? 'done' : ''}" data-act="start-tutorial" type="button">
               <span class="tile-top"><span class="tile-idx">02 // TRAINING</span><span class="tile-status">${trained ? '✓ DONE' : 'NEW'}</span></span>
-              <span class="tile-body"><b>FIELD TRAINING</b><i>${trained ? 'REPLAY THE BASICS' : 'LEARN THE BASICS'}</i><small>Guided tutorial · move, aim, fire, reload, build and interact</small></span>
+              <span class="tile-body"><b>FIELD TRAINING</b><i>${trained ? 'REPLAY THE BASICS' : 'LEARN THE BASICS'}</i><small>Guided tutorial · move, aim, fire, reload, sprint, crouch and interact</small></span>
               <span class="tile-go">${trained ? 'REPLAY ▶' : 'START ▶'}</span>
             </button>
           </div>
@@ -430,7 +446,8 @@ export class UI {
     for (let i = 0; i < CAMPAIGN.length; i++) {
       if (!missions[CAMPAIGN[i].id]?.completed && this._missionUnlocked(i)) { pick = i; break; }
     }
-    if (this._missionUnlocked(this.selectedMission) === false) this.selectedMission = pick;
+    // After a win, return to the newly unlocked next mission instead of the just-completed one.
+    if (this._missionUnlocked(this.selectedMission) === false || missions[CAMPAIGN[this.selectedMission]?.id]?.completed) this.selectedMission = pick;
     this._firstCampaignOpen = false;
   }
 
@@ -550,10 +567,12 @@ export class UI {
   _renderLoadout() {
     const g = this.game, p = g.profile, rank = g.rank, lo = p.loadout;
     const rankNum = rank.rank;
+    // Highlight the weapon that will really be equipped (a stale locked pick falls back to the carbine).
+    const activeId = (WEAPONS[lo.primary] && rankNum >= WEAPONS[lo.primary].unlockRank) ? lo.primary : 'carbine';
     const weaponCards = PRIMARY_IDS.map((id) => {
       const w = WEAPONS[id];
       const locked = rankNum < w.unlockRank;
-      const equipped = lo.primary === id;
+      const equipped = !locked && activeId === id;
       const stat = (label, val) => `<div class="wstat"><span>${label}</span><i><b style="width:${val}%"></b></i></div>`;
       return `<div class="weapon-card fortnite-panel ${equipped ? 'equipped' : ''} ${locked ? 'locked' : ''}">
         <div class="wc-head"><span class="wc-cls">${esc(w.cls)}</span><span class="wc-rank">${locked ? `🔒 RANK ${w.unlockRank} — ${RANKS[w.unlockRank - 1].name}` : equipped ? '✓ EQUIPPED' : 'UNLOCKED'}</span></div>
@@ -566,11 +585,11 @@ export class UI {
     }).join('');
     const sidearm = WEAPONS.pistol;
     const vestCards = GEAR.vest.options.map((o) => {
-      const locked = rankNum < o.unlockRank, eq = lo.vest === o.id;
+      const locked = rankNum < o.unlockRank, eq = !locked && lo.vest === o.id;
       return `<button class="gear-card ${eq ? 'equipped' : ''} ${locked ? 'locked' : ''}" data-act="equip-vest" data-id="${o.id}" type="button" ${locked ? 'disabled' : ''}><span class="gc-title">${esc(o.name)}</span><span class="gc-desc">${esc(o.desc)}</span><span class="gc-state">${locked ? `LOCKED · RANK ${o.unlockRank}` : eq ? '✓ EQUIPPED' : 'EQUIP'}</span></button>`;
     }).join('');
     const gearToggle = (key) => {
-      const it = GEAR[key], locked = rankNum < it.unlockRank, on = !!lo[key];
+      const it = GEAR[key], locked = rankNum < it.unlockRank, on = !locked && !!lo[key];
       return `<button class="gear-card ${on ? 'equipped' : ''} ${locked ? 'locked' : ''}" data-act="toggle-gear" data-key="${key}" type="button" ${locked ? 'disabled' : ''}><span class="gc-title">${esc(it.name)}</span><span class="gc-desc">${esc(it.desc)}</span><span class="gc-state">${locked ? `LOCKED · RANK ${it.unlockRank}` : on ? '✓ EQUIPPED' : 'EQUIP'}</span></button>`;
     };
     const nextRanks = RANKS.filter((r) => r.rank > rankNum).slice(0, 3).map((r) => {
@@ -613,7 +632,7 @@ export class UI {
       ['Crouch (slide while sprinting; jump to slide-jump)', k('crouch')], ['Lean left / right (rebindable; Z/E defaults)', `${k('leanLeft')} / ${k('leanRight')}`], ['Fire', 'LEFT MOUSE'], ['Aim down sights', 'RIGHT MOUSE'],
       ['Reload', k('reload')], ['Interact / hold objective', k('interact')], ['Throw flashbang', k('flashbang')], ['Melee strike', k('melee')],
       ['Use self-aid medkit', k('medkit')], ['Weapon light', k('flashlight')], ['Night vision', k('nightVision')],
-      ['Squad order (cycle)', k('command')], ['Primary / sidearm', `${k('weapon1')} / ${k('weapon2')}`], ['Scoreboard', k('scoreboard')], ['Pause / settings', k('pause')],
+      ['Squad order (cycle)', k('command')], ['Primary / sidearm', `${k('weapon1')} / ${k('weapon2')}`], ['Swap weapon', k('swapWeapon')], ['Scoreboard', k('scoreboard')], ['Pause / settings', k('pause')],
       ['Build mode on / off (F1–F4 also enter build mode)', k('buildMode')], ['Wall / floor / stairs / roof (press again to place)', `${k('buildWall')} / ${k('buildFloor')} / ${k('buildStairs')} / ${k('buildRoof')}`],
       ['Rotate piece / reset edit', k('buildRotate')], ['Edit aimed wall / confirm edit', k('buildEdit')], ['Pickaxe on / off', k('harvest')],
     ];
@@ -626,10 +645,10 @@ export class UI {
         </header>
         <div class="manual-grid">
           <section class="man-card man-wide"><h3>THE JOB</h3><p>At 14:13 the 13th Precinct stopped answering. Armed suspects wearing <b>red chem-lights</b> hold the building. You lead SRT Team 7 in <b>third-person over-the-shoulder combat</b>: ${CAMPAIGN.length} short missions in <b>Blackout Protocol</b>, then free-play <b>Full Assault</b> across Calder City, <b>Team Deathmatch</b>, <b>Night Siege</b> survival and online rooms with your squad.</p><p>Every mission teaches one of the precinct's rooms, then the final mission puts you against <b>The Warden</b> in the armory. The city outside is now a full 1 km × 1 km battlefield: ten capture flags, streamed outer districts, enterable buildings, streets, armed vehicles, harvesting and player-built structures. You always keep XP, rank unlocks and loadout across modes.</p></section>
-          <section class="man-card"><h3>FULL ASSAULT &amp; VEHICLES</h3><ul class="man-list"><li><b>Full Assault:</b> 6v6 (or 4v4 / 8v8) capture-and-hold across Calder City. Ten flags: <b>A</b> Crash Site, <b>B</b> Container Yard, <b>C</b> Construction, <b>D</b> Old Town, <b>E</b> Train Depot, <b>F</b> North Square in the core, plus <b>G</b> Harbor Point, <b>H</b> Grand Central, <b>I</b> Ironworks and <b>J</b> Tech Park in the outer city. Alpha starts with A, Bravo starts with F. The city is 1 km × 1 km and streams 64 m chunks around you: nearby chunks load, far chunks unload, and they rebuild when you return.</li><li><b>Scoring:</b> capturing a flag pays <b>+15</b>. Each held flag pays <b>+1 every second</b>. An elimination pays <b>+2</b>. First team to 450 wins (300 / 650 optional); otherwise the leader at 15:00 takes it.</li><li><b>Capturing:</b> stand inside a flag zone. One operator takes 5 seconds; more teammates speed it up. Both teams inside = contested, and the capture freezes. Downed operators redeploy at the safest owned flag or HQ after 4 seconds.</li><li><b>Vehicles:</b> Humvee (fast .50 cal), Technical (fastest, light gun), APC (autocannon with splash), Tank (120mm cannon, pivots in place, heavy armor). Walk close and press <kbd>${k('interact')}</kbd> / <b>USE</b> to board; press again to exit.</li><li><b>Driving:</b> WASD / left stick throttle and steer (tanks pivot when stopped). Mouse / right stick aims the turret, LMB / <b>FIRE</b> shoots, RMB / <b>AIM</b> zooms, <kbd>${k('reload')}</kbd> reloads (empty magazines reload automatically). On touch, <b>USE</b> becomes <b>EXIT</b> while driving.</li><li><b>Armor:</b> the hull absorbs most incoming fire. Low armor smokes; at zero the vehicle explodes, ejects you, hurts anyone close and returns to the motor pool after about 40 seconds. Vehicles also run over hostiles.</li><li><b>Bravo armor &amp; RPGs:</b> in Full Assault, Bravo fields its own motor pool on the outer north road behind its HQ (one humvee, technical, APC and tank), while Alpha keeps its south lot and three vehicles sit contested in the middle. Bravo also has RPG gunners (1 in 4v4, 2 in 6v6 / 8v8) that hunt your vehicle: their rockets hit armor hard but travel slowly and can be dodged or blocked by walls. Watch for the launcher and smoke trail; keep moving, or dismount and take the gunners out first.</li></ul></section>
-          <section class="man-card"><h3>BUILDING &amp; HARVESTING</h3><ul class="man-list"><li><b>Build mode (<kbd>${k('buildMode')}</kbd> / <b>BUILD</b>):</b> press <kbd>${k('buildWall')}</kbd>, <kbd>${k('buildFloor')}</kbd>, <kbd>${k('buildStairs')}</kbd> or <kbd>${k('buildRoof')}</kbd> to enter build mode with <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b> or <b>ROOF</b> selected. Press the selected piece key again to place it. A ghost preview shows where it will go: cyan is valid, red is blocked. <b>LMB</b> / <b>PLACE</b> builds; hold to turbo-build. <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> rotates. <b>RMB</b> / <b>MAT</b> cycles wood, brick and metal.</li><li><b>Materials:</b> wood is cheap and light (150 HP), brick is tougher (260 HP), metal is strongest (420 HP). Every piece costs 10 materials. You start each match with 150 wood, 100 brick and 60 metal (max 999 each).</li><li><b>Edit walls (<kbd>${k('buildEdit')}</kbd> / <b>EDIT</b>):</b> aim at one of your walls and press edit (or hold <b>B / Circle</b> on controller) to open the 3×3 tile editor. <b>LMB</b> / <b>RT</b> selects tiles to remove; click or drag to remove or restore tiles. Press edit again (or <b>B / Circle</b>) to confirm. <b>RMB</b>, <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> or <b>R3</b> resets all 9 tiles. <kbd>${k('buildMode')}</kbd> / <b>BUILD</b> exits without applying. You cannot remove all 9 tiles. Remove the centre tile for a window, or the centre and bottom-centre tiles for a door; any other pattern makes a custom hole. Collision, bullets, bots and radar update when you confirm.</li><li><b>Fortnite scale &amp; upper floors:</b> every piece is Fortnite size: walls are 5.12 m wide and 3.84 m tall, floors and roofs are 5.12 m squares, stairs fit a 5.12 m cell and rise 3.84 m, and walls are 0.24 m thick. Look <b>up</b> while building to place a floor, wall or roof on the next storey; look level or down to build on your own storey. Floors and stairs are walkable, and stairs have a solid back so you cannot clip through the tall end. You can build up to four storeys.</li><li><b>Mantle &amp; hurdle:</b> run or jump into a low wall, edited half-wall, car, crate or ledge up to about 2.1 m above your feet and your officer climbs over it automatically. You can stand on cars, crates and wall tops.</li><li><b>Harvesting (<kbd>${k('harvest')}</kbd> / <b>PICK</b>):</b> equip the pickaxe and swing with <b>LMB</b> / <b>SWING</b> at oak trees, supply crates, brick pallets and scrap cars to gather wood, brick and metal. On controller, press <b>Y / Triangle</b> in build mode to switch to the pickaxe. Every outer chunk has resources, and the core precinct has nodes near spawn and the flags. You can also break your own pieces with the pickaxe to recover a little material.</li><li><b>Damage:</b> bullets, rockets, vehicle cannons, explosions and vehicle rams damage build pieces. Destroyed pieces and harvested nodes disappear from the world, collision and radar.</li><li><b>Bots &amp; vehicles:</b> bots cannot see, shoot or move through solid builds; they path around walls and shoot or break a piece that blocks them. Vehicles cannot drive through ground-level walls, floors or stairs and ram them at speed. Outer-city buildings and props block movement, shots and sight in every chunk, loaded or not.</li></ul></section>
+          <section class="man-card"><h3>FULL ASSAULT &amp; VEHICLES</h3><ul class="man-list"><li><b>Full Assault:</b> 6v6 (or 4v4 / 8v8) capture-and-hold across Calder City. Ten flags: <b>A</b> Crash Site, <b>B</b> Container Yard, <b>C</b> Construction, <b>D</b> Old Town, <b>E</b> Train Depot, <b>F</b> North Square in the core, plus <b>G</b> Harbor Point, <b>H</b> Grand Central, <b>I</b> Ironworks and <b>J</b> Tech Park in the outer city. Alpha starts with A, Bravo starts with F. The city is 1 km × 1 km and streams 64 m chunks around you: nearby chunks load, far chunks unload, and they rebuild when you return.</li><li><b>Scoring:</b> capturing a flag pays <b>+15</b>. Each held flag pays <b>+1 every second</b>. An elimination pays <b>+2</b>. First team to 450 wins (300 / 650 optional); otherwise the leader at 15:00 takes it.</li><li><b>Capturing:</b> stand inside a flag zone. One operator takes 5 seconds; more teammates speed it up. Both teams inside = contested, and the capture freezes. Downed operators redeploy at the safest owned flag or HQ after 4 seconds.</li><li><b>Vehicles:</b> Humvee (fast .50 cal), Technical (fastest, light gun), APC (autocannon with splash), Tank (120mm cannon, pivots in place, heavy armor). Walk close and press <kbd>${k('interact')}</kbd> / <b>USE</b> to board; press again to exit.</li><li><b>Driving:</b> WASD / left stick throttle and steer (tanks pivot when stopped). Mouse / right stick aims the turret, LMB / <b>FIRE</b> shoots, RMB / <b>AIM</b> zooms, <kbd>${k('reload')}</kbd> reloads (empty magazines reload automatically). On touch, <b>USE</b> becomes <b>EXIT</b> while driving.</li><li><b>Armor:</b> the hull absorbs most incoming fire. Low armor smokes; at zero the vehicle explodes, ejects you, hurts anyone close and returns to the motor pool after about 40 seconds. Vehicles also run over hostiles.</li><li><b>Bravo armor &amp; RPGs:</b> in Full Assault, Bravo fields its own motor pool on the outer north road behind its HQ (one humvee, technical, APC and tank), while Alpha keeps its south lot and ten vehicles sit contested (three inner-ring, seven outer-district). Bravo also has RPG gunners (1 in 4v4, 2 in 6v6 / 8v8) that hunt your vehicle: their rockets hit armor hard but travel slowly and can be dodged or blocked by walls. Watch for the launcher and smoke trail; keep moving, or dismount and take the gunners out first.</li></ul></section>
+          <section class="man-card"><h3>BUILDING &amp; HARVESTING</h3><ul class="man-list"><li><b>Build mode (<kbd>${k('buildMode')}</kbd> / <b>BUILD</b>):</b> press <kbd>${k('buildWall')}</kbd>, <kbd>${k('buildFloor')}</kbd>, <kbd>${k('buildStairs')}</kbd> or <kbd>${k('buildRoof')}</kbd> to enter build mode with <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b> or <b>ROOF</b> selected. Press the selected piece key again to place it. A ghost preview shows where it will go: cyan is valid, red is blocked. <b>LMB</b> / <b>PLACE</b> builds; hold to turbo-build. <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> rotates. <b>RMB</b> / <b>MAT</b> cycles wood, brick and metal.</li><li><b>Materials:</b> wood is cheap and light (150 HP), brick is tougher (260 HP), metal is strongest (420 HP). Every piece costs 10 materials. You start each match with 150 wood, 100 brick and 60 metal (max 999 each).</li><li><b>Edit walls (<kbd>${k('buildEdit')}</kbd> / <b>EDIT</b>):</b> aim at one of your walls and press edit (or hold <b>B / Circle</b> on controller) to open the 3×3 tile editor. <b>LMB</b> / <b>RT</b> selects tiles to remove; click or drag to remove or restore tiles. Press edit again (or <b>B / Circle</b>) to confirm. <b>RMB</b>, <kbd>${k('buildRotate')}</kbd> / <b>ROT</b> or <b>R3</b> resets all 9 tiles. <kbd>${k('buildMode')}</kbd> / <b>BUILD</b> exits without applying. You cannot remove all 9 tiles. Remove the centre tile for a window, or the centre and bottom-centre tiles for a door; any other pattern makes a custom hole. Collision, bullets and bots update when you confirm.</li><li><b>Fortnite scale &amp; upper floors:</b> every piece is Fortnite size: walls are 5.12 m wide and 3.84 m tall, floors and roofs are 5.12 m squares, stairs fit a 5.12 m cell and rise 3.84 m, and walls are 0.24 m thick. Look <b>up</b> while building to place a floor, wall or roof on the next storey; look level or down to build on your own storey. Floors and stairs are walkable, and stairs have a solid back so you cannot clip through the tall end. You can build up to four storeys.</li><li><b>Mantle &amp; hurdle:</b> run or jump into a low wall, edited half-wall, car, crate or ledge up to about 2.1 m above your feet and your officer climbs over it automatically. You can stand on cars, crates and wall tops.</li><li><b>Harvesting (<kbd>${k('harvest')}</kbd> / <b>PICK</b>):</b> equip the pickaxe and swing with <b>LMB</b> / <b>SWING</b> at oak trees, supply crates, brick pallets and scrap cars to gather wood, brick and metal. On controller, press <b>Y / Triangle</b> in build mode to switch to the pickaxe. Every outer chunk has resources, and the core precinct has nodes near spawn and the flags. You can also break your own pieces with the pickaxe.</li><li><b>Damage:</b> bullets, rockets, vehicle cannons, explosions and vehicle rams damage build pieces. Destroyed pieces and harvested nodes disappear from the world, collision and radar.</li><li><b>Bots &amp; vehicles:</b> bots cannot see, shoot or move through solid builds; they path around walls and shoot or break a piece that blocks them. Vehicles cannot drive through ground-level walls, floors or stairs and ram them at speed. Outer-city buildings and props block movement, shots and sight in every chunk, loaded or not.</li></ul></section>
           <section class="man-card"><h3>KEYBOARD & MOUSE</h3><table class="key-table">${keyRows.map(([a, c]) => `<tr><td>${esc(a)}</td><td><kbd>${c}</kbd></td></tr>`).join('')}</table><p class="man-note">All keys except fire and aim can be rebound in Settings → Controls. The camera sits over your shoulder; the reticle in the centre of the screen is where your shots land. Click the game view to lock the mouse; the first click only captures the mouse and does not fire or aim. If the browser cannot lock the mouse, mouse look still works without holding aim. <kbd>${k('pause')}</kbd> releases the mouse.</p></section>
-          <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint; double-tap <b>RUN</b> for tactical sprint. Drag right to look, or anywhere on the empty screen. <b>JUMP</b> at a low ledge to mantle.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li><b>BUILD</b> and <b>PICK</b> sit above the right-hand buttons. In build mode the piece bar shows <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b>, <b>ROOF</b>, <b>ROT</b> and <b>EDIT</b>; <b>FIRE</b> becomes <b>PLACE</b> and <b>AIM</b> becomes <b>MAT</b>. In wall edit mode <b>FIRE</b> becomes <b>SELECT</b>, <b>AIM</b> and <b>ROT</b> become <b>RESET</b> and <b>EDIT</b> becomes <b>OK</b>. With the pickaxe, <b>FIRE</b> becomes <b>SWING</b>.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
+          <section class="man-card"><h3>TOUCH CONTROLS</h3><ul class="man-list"><li><b>Left stick</b> moves. Push full forward to auto-sprint; double-tap <b>RUN</b> for tactical sprint. Drag right to look, or anywhere on the empty screen. <b>JUMP</b> at a low ledge to mantle.</li><li><b>FIRE</b> (large button) shoots. <b>AIM</b> aims down sights. <b>RELOAD</b>, <b>JUMP</b>, <b>CROUCH</b> and <b>USE</b> sit beside it. <b>USE</b> also holds objectives.</li><li><b>L / R</b> lean around corners. <b>SWAP</b> changes weapon. <b>LIGHT</b>, <b>NVG</b>, <b>FLASH</b>, <b>ORDER</b>, <b>MED</b> and <b>RUN</b> are the left-side utility buttons.</li><li><b>BUILD</b> and <b>PICK</b> sit above the right-hand buttons. In build mode the piece bar shows <b>WALL</b>, <b>FLOOR</b>, <b>STAIRS</b>, <b>ROOF</b>, <b>ROT</b> and <b>EDIT</b>; <b>FIRE</b> becomes <b>PLACE</b> and <b>AIM</b> becomes <b>MAT</b>. In wall edit mode <b>FIRE</b> becomes <b>SELECT</b>, <b>ROT</b> becomes <b>RESET</b> and <b>EDIT</b> becomes <b>OK</b>. With the pickaxe, <b>FIRE</b> becomes <b>SWING</b>.</li><li>Aim assist is ON for touch and controller: sticky slowdown near suspects, gentle magnetism and bullet pull. Strength and slowdown are adjustable in Settings → Controls.</li><li>Mirror the layout with <b>Left-handed layout</b>, enlarge buttons with <b>Touch control size</b>. Force touch controls on any device via <b>Input Method → Touch Controls</b>.</li></ul></section>
           <section class="man-card"><h3>CONTROLLER</h3><ul class="man-list"><li><b>Menus:</b> <b>D-pad</b> or <b>left stick</b> moves the highlight · <b>A</b> selects · <b>B</b> goes back. On sliders and dropdowns, left and right change the value.</li><li><b>Left stick</b> move · <b>Right stick</b> look. <b>L3</b> sprint (double-tap for tactical sprint), <b>R3</b> crouch / slide, <b>RB</b> melee, <b>A</b> jump / mantle.</li>
 <li>Default combat layout: <b>RT</b> fire · <b>LT</b> aim · <b>A</b> jump · <b>B / Circle</b> build mode · <b>X</b> reload · <b>Y</b> interact · <b>LB</b> flashbang · <b>RB</b> melee · <b>R3</b> crouch / slide · <b>D-pad</b> up light, down night vision, left weapon swap, right medkit · <b>Back</b> scoreboard · <b>Start</b> pause.</li>
 <li><b>Building (Builder Pro style):</b> press <b>B / Circle</b> to toggle build mode. In build mode: <b>RT</b> wall, <b>RB</b> floor, <b>LT</b> stairs, <b>LB</b> roof — tap to select, tap again or hold to place and turbo-build. <b>R3</b> rotates, <b>D-pad Left</b> changes material, <b>Y / Triangle</b> switches to the pickaxe and <b>B / Circle</b> exits build mode. Hold <b>B / Circle</b> while aiming at your wall to enter edit mode: <b>RT</b> selects or drags tiles, <b>B / Circle</b> confirms and <b>R3</b> resets all tiles.</li><li>Change any combat button in <b>Settings → Controls → Controller Bindings</b>. Press REBIND, then press the button you want. <b>Start</b> or <b>ESC</b> cancels. The two sticks stay fixed to move and look.</li><li>Aim assist for controller and touch: slower look near suspects, a gentle pull toward them and bullet magnetism. Adjust Aim Assist Strength and Slowdown in Settings → Controls.</li></ul></section>
@@ -660,7 +679,7 @@ export class UI {
           <button class="btn" data-act="pause-restart" type="button">RESTART ${hud.mode === 'campaign' ? 'MISSION' : 'MATCH'}</button>
           <button class="btn danger" data-act="pause-abort" type="button">ABORT TO MAIN MENU</button>
         </div>
-        <div class="pause-keys"><span><kbd>${k('pause')}</kbd> resume</span><span><kbd>${k('reload')}</kbd> reload</span><span><kbd>${k('interact')}</kbd> interact</span><span><kbd>${k('flashlight')}</kbd> light</span><span><kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('flashbang')}</kbd> flashbang</span></div>
+        ${g.input.device === 'touch' ? '<div class="pause-note">Tap RESUME to keep playing.</div>' : `<div class="pause-keys"><span><kbd>${k('pause')}</kbd> resume</span><span><kbd>${k('reload')}</kbd> reload</span><span><kbd>${k('interact')}</kbd> interact</span><span><kbd>${k('flashlight')}</kbd> light</span><span><kbd>${k('nightVision')}</kbd> NVG</span><span><kbd>${k('flashbang')}</kbd> flashbang</span></div>`}
         <div class="pause-note">Your match keeps running while paused in online rooms. In offline modes the simulation is frozen.</div>
       </div>
     </div>`;
@@ -721,7 +740,7 @@ export class UI {
       </div>`;
     } else {
       const room = st.room; const host = room.hostId === st.you;
-      const players = room.players.map((p) => `<div class="room-player ${p.id === st.you ? 'me' : ''}"><span class="rp-dot ${p.ready ? 'ready' : ''}"></span><b>${esc(p.name)}</b>${p.id === room.hostId ? '<i class="rp-host">HOST</i>' : ''}${p.id === st.you ? '<i class="rp-you">YOU</i>' : ''}<span class="rp-ready">${p.id === room.hostId ? (p.ready ? 'READY' : 'NOT READY') : p.ready ? 'READY' : 'NOT READY'}</span></div>`).join('');
+      const players = room.players.map((p) => `<div class="room-player ${p.id === st.you ? 'me' : ''}"><span class="rp-dot ${p.id === room.hostId || p.ready ? 'ready' : ''}"></span><b>${esc(p.name)}</b>${p.id === room.hostId ? '<i class="rp-host">HOST</i>' : ''}${p.id === st.you ? '<i class="rp-you">YOU</i>' : ''}${p.id === room.hostId ? '' : `<span class="rp-ready">${p.ready ? 'READY' : 'NOT READY'}</span>`}</div>`).join('');
       const me = room.players.find((p) => p.id === st.you);
       const allReady = room.players.every((p) => p.id === room.hostId || p.ready);
       body = `<div class="room-view">
@@ -748,10 +767,22 @@ export class UI {
     let sig = '';
     try { sig = JSON.stringify({ status: st.status, you: st.you, room: st.room, rooms: st.rooms, error: st.error, le: this._onlineLocalError || '' }); } catch { sig = String(Math.random()); }
     if (sig === this._onlineSig) return;
-    this._onlineSig = sig;
     const active = document.activeElement;
-    // keep typing focus inside callsign/code inputs when a room list refresh lands
-    if (active && ['online-name', 'online-code', 'online-relay'].includes(active.id)) return;
+    // Keep typing focus inside callsign/code inputs; render as soon as focus leaves so room changes are never skipped.
+    if (active && ['online-name', 'online-code', 'online-relay'].includes(active.id)) {
+      if (this._onlineBlurEl !== active) {
+        this._onlineBlurEl = active;
+        active.addEventListener('blur', (e) => {
+          if (this._onlineBlurEl === active) this._onlineBlurEl = null;
+          // If focus moves to a button or field on this screen, let that click finish; it handles its own refresh.
+          const rt = e.relatedTarget;
+          if (rt && rt.closest && rt.closest('#screen-root') && rt.closest('button, a, input, select, textarea')) return;
+          this.refreshOnline();
+        }, { once: true });
+      }
+      return;
+    }
+    this._onlineSig = sig;
     this.screenRoot.innerHTML = this._renderOnline();
   }
 
@@ -759,10 +790,11 @@ export class UI {
   isCapturingInput() { return !!(this.bindingCapture || this.padCapture); }
 
   _padCandidates() {
-    const nodes = this.screenRoot.querySelectorAll('button:not([disabled]), select:not([disabled]), input[type=range]:not([disabled])');
+    const root = this.screen === 'benchmark' ? this.modalRoot : this.screenRoot;
+    const nodes = root.querySelectorAll('button:not([disabled]), select:not([disabled]), input[type=range]:not([disabled])');
     const out = [];
     for (const el of nodes) {
-      if (el.closest('[hidden]') || el.closest('.bench-overlay')) continue;
+      if (el.closest('[hidden]') || (!el.closest('.bench-overlay') && el.closest('.modal-back'))) continue;
       const r = el.getBoundingClientRect();
       if (r.width < 2 || r.height < 2) continue;
       out.push(el);
@@ -771,6 +803,12 @@ export class UI {
   }
 
   _padDefaultFocus() {
+    if (this.screen === 'benchmark') {
+      // While the benchmark runs the overlay has no buttons; never focus controls behind the modal.
+      const b = this.modalRoot.querySelector('.bench-overlay button:not([disabled])');
+      if (b) { const r = b.getBoundingClientRect(); if (r.width > 2 && r.height > 2) return b; }
+      return null;
+    }
     const prefs = ['.tile-campaign', '.btn.amber.big:not([disabled])', '.set-tab.on', '.btn.amber:not([disabled])', 'button:not([disabled])', 'select:not([disabled])', 'input[type=range]:not([disabled])'];
     for (const sel of prefs) {
       const el = this.screenRoot.querySelector(sel);
@@ -792,6 +830,14 @@ export class UI {
   }
 
   _padEnsureFocus() {
+    if (this.screen === 'benchmark') {
+      if (!this._padFocusEl || !document.contains(this._padFocusEl) || !this._padFocusEl.closest('.bench-overlay')) {
+        if (this._padFocusEl) this._padFocusEl.classList.remove('pad-focus');
+        this._padFocusEl = null;
+        this._padSetFocus(this._padDefaultFocus());
+      }
+      return this._padFocusEl;
+    }
     if (!this._padFocusEl || !document.contains(this._padFocusEl) || !this._padFocusEl.closest('#screen-root')) {
       this._padSetFocus(this._padDefaultFocus());
     }
@@ -896,7 +942,7 @@ export class UI {
       return;
     }
     this._padPrev = nextPrev;
-    if (this.screen === 'game' || this.screen === 'benchmark') return;
+    if (this.screen === 'game') return;
 
     if (downNow(12)) this._padHandleDir('up');
     if (downNow(13)) this._padHandleDir('down');
@@ -923,7 +969,7 @@ export class UI {
         else this._padSetFocus(el);
       }
     }
-    if (downNow(1)) this._padBack();
+    if (downNow(1) && this.screen !== 'benchmark') this._padBack();
   }
 
   // ------------------------------------------------------------------ misc
@@ -944,7 +990,7 @@ export class UI {
   }
 
   updateDevice(device, inGame) {
-    const show = !!inGame && device === 'touch';
+    const show = !!inGame && device === 'touch' && this.game.state === 'playing';
     this.touch.setVisible(show);
     if (show) { this.touch.setLeftHanded(!!this.game.settings.controls.leftHanded); this.touch.setScale(this.game.settings.controls.touchSize || 1); }
   }
@@ -976,7 +1022,8 @@ export class UI {
     const unlocks = (info.unlocks || []).length ? `<div class="aar-unlocks"><b>NEW UNLOCKS</b>${info.unlocks.map((u) => `<span>★ ${esc(u)}</span>`).join('')}</div>` : '';
     const footage = info.footage || { frames: [], events: [] };
     const hasFrames = footage.frames && footage.frames.length > 0;
-    const eventList = (footage.events || []).slice(0, 14).map((ev, i) => {
+    // Keep the most recent events so late kills and MISSION COMPLETE are visible and clickable.
+    const eventList = (footage.events || []).slice(-14).map((ev, i) => {
       const idx = hasFrames ? Math.min(footage.frames.length - 1, Math.max(0, Math.floor(ev.t / Math.max(0.1, info.duration || footage.duration || 1) * (footage.frames.length - 1)))) : 0;
       return `<button class="aar-ev ${esc(ev.kind || '')}" data-act="aar-goto" data-idx="${idx}" type="button"><span>${fmtTime(ev.t)}</span>${esc(ev.label)}</button>`;
     }).join('');
@@ -1005,7 +1052,7 @@ export class UI {
               <div class="aar-overlay"><span class="rec-dot"></span> REPLAY <span id="aar-tc">T+00:00</span><span id="aar-label"></span></div>
             </div>
             <div class="aar-ctrls">
-              <button class="mini-btn" id="aar-play-btn" data-act="aar-play" type="button" ${hasFrames ? '' : 'disabled'}>❚❚ PAUSE</button>
+              <button class="mini-btn" id="aar-play-btn" data-act="aar-play" type="button" ${footage.frames && footage.frames.length > 1 ? '' : 'disabled'}>${footage.frames && footage.frames.length > 1 ? '❚❚ PAUSE' : '▶ PLAY'}</button>
               <input id="aar-scrub" type="range" min="0" max="${Math.max(0, (footage.frames?.length || 1) - 1)}" value="0" step="1" ${footage.frames && footage.frames.length > 1 ? '' : 'disabled'}>
               <span id="aar-count">1/${Math.max(1, footage.frames?.length || 1)}</span>
             </div>
@@ -1038,7 +1085,8 @@ export class UI {
     if (this.aar.playing) { this._stopAar(); }
     else {
       if (this.aar.idx >= this.aar.frames.length - 1) this.aar.idx = 0;
-      this.aar.playing = true;
+      // A single frame cannot play; keep the button/status consistent instead of showing PAUSE forever.
+      this.aar.playing = this.aar.frames.length > 1;
       if (this.aar.frames.length > 1) this._aarTimer = setInterval(() => {
         if (!this.aar) return;
         if (this.aar.idx < this.aar.frames.length - 1) this.aar.idx++;
@@ -1083,6 +1131,8 @@ export class UI {
 
   // ------------------------------------------------------------------ benchmark overlay
   showBenchmark(view) {
+    // Keep the screen behind the overlay out of the tab order while the benchmark dialog is open.
+    this.screenRoot.inert = !!view;
     if (!view) { this.modalRoot.innerHTML = ''; return; }
     this.screen = 'benchmark';
     document.body.dataset.screen = 'benchmark';
@@ -1110,10 +1160,10 @@ export class UI {
           <div class="bp-kicker"><span class="rec-dot"></span> SRT-7 // BENCHMARK COMPLETE</div>
           <h2>DEVICE REPORT</h2>
           <div class="bp-result-top ${r.passed ? 'ok' : 'warn'}"><div><span>BEFORE</span><b>${Math.round(r.avgBefore)} FPS</b><i>1% LOW ${Math.round(r.lowBefore)}</i></div><div class="bp-arrow">▶</div><div><span>AFTER TUNING</span><b>${Math.round(r.avgAfter)} FPS</b><i>1% LOW ${Math.round(r.lowAfter)}</i></div><div class="bp-verdict"><span>TARGET ${r.target} FPS</span><b>${r.passed ? 'TARGET MET' : 'BEST EFFORT'}</b><i>${r.passed ? 'QUALITY ADJUSTED TO HOLD PLAYABLE SPEED' : 'DEVICE BELOW TARGET EVEN AT LOWEST SAFE SETTINGS'}</i></div></div>
-          <table class="bp-table"><thead><tr><th>SETTING</th><th>BEFORE</th><th>AFTER (CUSTOM)</th></tr></thead><tbody>${rows}</tbody></table>
+          <table class="bp-table"><thead><tr><th>SETTING</th><th>BEFORE</th><th>AFTER ${r.changed > 0 ? '(CUSTOM)' : '(UNCHANGED)'}</th></tr></thead><tbody>${rows}</tbody></table>
           ${(r.notes && r.notes.length) ? `<div class="bp-notes">${r.notes.map((n) => `<span>◆ ${esc(n)}</span>`).join('')}</div>` : ''}
           <div class="bp-btns"><button class="btn amber big" data-act="bench-apply" type="button">✓ KEEP TUNED SETTINGS</button><button class="btn" data-act="bench-revert" type="button">REVERT TO BEFORE</button></div>
-          <div class="bp-note">Tuned values are granular and marked CUSTOM — open Settings to change any of them. Nothing is locked to a preset.</div>
+          <div class="bp-note">${r.changed > 0 ? 'Tuned values are granular and marked CUSTOM — open Settings to change any of them. Nothing is locked to a preset.' : 'Every value remains editable in Settings.'}</div>
         </div>
       </div>`;
     } else {

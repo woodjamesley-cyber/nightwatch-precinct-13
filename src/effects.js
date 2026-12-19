@@ -113,7 +113,7 @@ export class Effects {
   setQuality(q = {}) {
     this.particlesScale = q.particles ?? this.particlesScale ?? 1;
     if (this.rain) {
-      this.rain.geometry.setDrawRange(0, Math.max(60, Math.floor(this.rainN * Math.min(1.2, this.particlesScale))));
+      this.rain.geometry.setDrawRange(0, Math.min(this.rainN, Math.max(60, Math.floor(this.rainN * Math.min(1.2, this.particlesScale)))));
     }
   }
   setRainVisible(v) {
@@ -188,6 +188,7 @@ export class Effects {
   }
 
   sparks(point, nx, ny, nz, color = 0xffc27a, count = 5, speed = 3.2, life = 0.32) {
+    if (this.particlesScale <= 0) return;
     count = Math.max(2, Math.round(count * Math.min(1.4, this.particlesScale)));
     for (let i = 0; i < count; i++) {
       const vx = nx * speed * (0.4 + Math.random()) + (Math.random() - 0.5) * speed * 1.2;
@@ -201,6 +202,7 @@ export class Effects {
   }
 
   dust(point, nx, ny, nz, color = 0xd8d2c4, count = 3) {
+    if (this.particlesScale <= 0) return;
     count = Math.max(1, Math.round(count * Math.min(1.4, this.particlesScale)));
     for (let i = 0; i < count; i++) {
       this._spawnSprite(point.x + nx * 0.06, point.y + ny * 0.06, point.z + nz * 0.06, {
@@ -250,7 +252,8 @@ export class Effects {
   }
 
   cannonBlast(pos, scale = 1) {
-    const n = Math.min(1.4, this.particlesScale || 1);
+    if (this.particlesScale <= 0) return;
+    const n = Math.min(1.4, this.particlesScale ?? 1);
     // fireball
     this._spawnSprite(pos.x, pos.y, pos.z, { map: this.tex.U.flash, color: 0xfff0c0, life: 0.16, s0: 1.1 * scale, s1: 3.2 * scale, opacity: 1, grav: 0, drag: 0 });
     this._spawnSprite(pos.x, pos.y + 0.15, pos.z, { map: this.tex.U.glow, color: 0xffa24a, life: 0.24, s0: 1.3 * scale, s1: 3.8 * scale, opacity: 0.95, grav: -0.4, drag: 0.4 });
@@ -351,7 +354,8 @@ export class Effects {
     if (this.rain && this.rain.visible && camera) {
       const p = this.rainPos, cx = camera.position.x, cz = camera.position.z;
       this.rain.position.set(cx, 0, cz);
-      const n = Math.floor(this.rainN * Math.min(1.2, Math.max(0.05, this.particlesScale)));
+      // Same visible count as setDrawRange, so every drawn streak is animated even at zero particles.
+      const n = Math.min(this.rainN, Math.max(60, Math.floor(this.rainN * Math.min(1.2, Math.max(0.05, this.particlesScale)))));
       for (let i = 0; i < n; i++) {
         let y = p[i * 3 + 1] - this.rainSpeed[i] * dt;
         if (y < 0) {

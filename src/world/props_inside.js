@@ -611,24 +611,25 @@ function buildBriefing(m) {
   }
 
   // Credenza with coffee station, ceiling projector, clock, vent, bin and baseboards.
-  m.box(2.2, 0.78, 0.45, A.wood, 10.3, 0.42, 1.43, { cast: true, lod: 1 });
-  m.box(2.24, 0.05, 0.5, A.woodDark, 10.3, 0.83, 1.43, { lod: 1 });
-  for (const dx of [9.6, 10.3, 11.0]) {
+  // Placed east of the briefing-room door (gap x 10.4-11.7) so the doorway is not blocked.
+  m.box(2.2, 0.78, 0.45, A.wood, 14.6, 0.42, 1.43, { cast: true, lod: 1 });
+  m.box(2.24, 0.05, 0.5, A.woodDark, 14.6, 0.83, 1.43, { lod: 1 });
+  for (const dx of [13.9, 14.6, 15.3]) {
     m.box(0.62, 0.3, 0.03, A.blue, dx, 0.28, 1.665, { lod: 2 });
     m.box(0.16, 0.025, 0.035, A.steel, dx, 0.34, 1.69, { lod: 2 });
     m.box(0.62, 0.3, 0.03, A.orange, dx, 0.61, 1.665, { lod: 2 });
     m.box(0.16, 0.025, 0.035, A.steel, dx, 0.67, 1.69, { lod: 2 });
   }
-  m.box(0.36, 0.48, 0.34, A.dark, 9.55, 1.09, 1.4, { cast: true, lod: 1 });
-  m.box(0.28, 0.22, 0.02, A.steel, 9.55, 1.12, 1.58, { lod: 2 });
-  m.box(0.24, 0.04, 0.22, A.steel, 9.55, 0.89, 1.6, { lod: 2 });
-  m.cyl(0.1, 0.08, 0.16, 10, A.steel, 9.55, 0.99, 1.6, { lod: 2 });
-  m.cyl(0.05, 0.045, 0.11, 10, A.white, 10.1, 0.91, 1.46, { lod: 2 });
-  m.cyl(0.05, 0.045, 0.11, 10, A.white, 10.23, 0.91, 1.5, { lod: 2 });
-  m.cyl(0.07, 0.07, 0.3, 10, A.steel, 11.25, 1.0, 1.45, { lod: 2, cast: true });
-  m.box(0.28, 0.18, 0.2, A.teal, 10.95, 0.95, 1.46, { lod: 2 });
-  m.cyl(0.05, 0.05, 0.02, 10, A.orange, 10.48, 0.87, 1.55, { lod: 2 });
-  m.addCollider(10.3, 1.43, 1.12, 0.26, 0.9, { tag: 'furniture' });
+  m.box(0.36, 0.48, 0.34, A.dark, 13.85, 1.09, 1.4, { cast: true, lod: 1 });
+  m.box(0.28, 0.22, 0.02, A.steel, 13.85, 1.12, 1.58, { lod: 2 });
+  m.box(0.24, 0.04, 0.22, A.steel, 13.85, 0.89, 1.6, { lod: 2 });
+  m.cyl(0.1, 0.08, 0.16, 10, A.steel, 13.85, 0.99, 1.6, { lod: 2 });
+  m.cyl(0.05, 0.045, 0.11, 10, A.white, 14.4, 0.91, 1.46, { lod: 2 });
+  m.cyl(0.05, 0.045, 0.11, 10, A.white, 14.53, 0.91, 1.5, { lod: 2 });
+  m.cyl(0.07, 0.07, 0.3, 10, A.steel, 15.55, 1.0, 1.45, { lod: 2, cast: true });
+  m.box(0.28, 0.18, 0.2, A.teal, 15.25, 0.95, 1.46, { lod: 2 });
+  m.cyl(0.05, 0.05, 0.02, 10, A.orange, 14.78, 0.87, 1.55, { lod: 2 });
+  m.addCollider(14.6, 1.43, 1.12, 0.26, 0.9, { tag: 'furniture' });
   m.cyl(0.035, 0.035, 0.42, 8, A.steel, 13.2, 3.8, 3.25, { lod: 1 });
   m.box(0.42, 0.16, 0.34, A.dark, 13.2, 3.56, 3.25, { lod: 1, cast: true });
   m.cyl(0.06, 0.07, 0.08, 12, A.steel, 13.44, 3.56, 3.25, { rz: Math.PI / 2, lod: 2 });
@@ -697,16 +698,17 @@ function buildEvidence(m) {
     m.box(0.24, 0.28, 0.02, M.paper, bx, by, 5.71, { lod: 2, rz: br });
     m.box(0.06, 0.035, 0.03, A.coral, bx, by + 0.22, 5.69, { lod: 2 });
   }
-  for (let i = 0; i < 2; i++) m.box(0.72, 0.05, 0.5, A.steel, 12.2, i ? 0.22 : 0.62, 6.25, { lod: 1, cast: true });
-  for (const sx of [-0.32, 0.32]) for (const sz of [-0.21, 0.21]) m.box(0.04, 0.6, 0.04, A.dark, 12.2 + sx, 0.42, 6.25 + sz, { lod: 2 });
+  // Rolled south of the evidence-link doorway (gap x 11.8-13.1 at z=5.5) so the doorway stays passable.
+  for (let i = 0; i < 2; i++) m.box(0.72, 0.05, 0.5, A.steel, 12.2, i ? 0.22 : 0.62, 7.6, { lod: 1, cast: true });
+  for (const sx of [-0.32, 0.32]) for (const sz of [-0.21, 0.21]) m.box(0.04, 0.6, 0.04, A.dark, 12.2 + sx, 0.42, 7.6 + sz, { lod: 2 });
   for (const sx of [-0.33, 0.33]) {
-    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 6.09, { rx: Math.PI / 2, lod: 2 });
-    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 6.41, { rx: Math.PI / 2, lod: 2 });
+    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 7.44, { rx: Math.PI / 2, lod: 2 });
+    m.cyl(0.07, 0.07, 0.04, 10, A.dark, 12.2 + sx, 0.08, 7.76, { rx: Math.PI / 2, lod: 2 });
   }
-  m.box(0.42, 0.28, 0.32, M.cardboard, 12.12, 0.8, 6.25, { ry: 0.15, lod: 1, cast: true });
-  m.box(0.36, 0.22, 0.28, M.cardboard, 12.28, 0.8, 6.28, { ry: -0.2, lod: 2 });
-  m.box(0.44, 0.18, 0.3, M.paperYellow, 12.1, 0.36, 6.25, { ry: 0.1, lod: 2 });
-  m.addCollider(12.2, 6.25, 0.4, 0.3, 0.95, { tag: 'prop' });
+  m.box(0.42, 0.28, 0.32, M.cardboard, 12.12, 0.8, 7.6, { ry: 0.15, lod: 1, cast: true });
+  m.box(0.36, 0.22, 0.28, M.cardboard, 12.28, 0.8, 7.63, { ry: -0.2, lod: 2 });
+  m.box(0.44, 0.18, 0.3, M.paperYellow, 12.1, 0.36, 7.6, { ry: 0.1, lod: 2 });
+  m.addCollider(12.2, 7.6, 0.4, 0.3, 0.95, { tag: 'prop' });
   // Tripod evidence camera near the shelves.
   m.cyl(0.025, 0.03, 0.9, 8, A.dark, 14.7, 0.55, 8.55, { lod: 1 });
   for (let i = 0; i < 3; i++) {

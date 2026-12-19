@@ -111,8 +111,17 @@ export class ChunkManager {
     const t0 = performance.now();
     this._buildPlans();
     this.stats.plansMs = performance.now() - t0;
-    // Permanent base slab under the whole 1 km city; covers the outer districts.
-    const base = new THREE.Mesh(new THREE.BoxGeometry(1040, 0.08, 1040), this.mat('asphalt'));
+    // Permanent base slab under the whole 1 km city. Clone the asphalt material with a
+    // 130x tiled map so the 1040 m slab shows crisp 8 m tiles instead of one stretched texture.
+    const roadMat = this.mat('asphalt');
+    const baseMat = roadMat.clone();
+    if (roadMat.map) {
+      baseMat.map = roadMat.map.clone();
+      baseMat.map.wrapS = baseMat.map.wrapT = THREE.RepeatWrapping;
+      baseMat.map.repeat.set(130, 130);
+      baseMat.map.needsUpdate = true;
+    }
+    const base = new THREE.Mesh(new THREE.BoxGeometry(1040, 0.08, 1040), baseMat);
     base.position.set(0, -0.06, 0);
     base.receiveShadow = true;
     base.matrixAutoUpdate = false; base.updateMatrix();
@@ -459,8 +468,14 @@ export class ChunkManager {
 
   stream(px, pz, dt = 0.016, force = false) {
     const t0 = performance.now();
-    const { pc, list } = this._viewCells(px, pz);
+    const pc = this.cellOf(px, pz);
     const same = this.initialized && this.lastCell && this.lastCell.ix === pc.ix && this.lastCell.iz === pc.iz;
+    // Same cell, nothing pending: skip the 49-cell allocation and sort every frame.
+    if (same && !force && !this.pending.length) {
+      this.stats.active = this.loaded.size; this.stats.pending = 0; this.stats.lastUpdateMs = performance.now() - t0;
+      return;
+    }
+    const { list } = this._viewCells(px, pz);
     // Core visibility follows the loaded region (core cells 6..9 in both axes).
     const coreVisible = pc.ix + CHUNK_VIEW_RADIUS >= CORE_MIN && pc.ix - CHUNK_VIEW_RADIUS <= CORE_MAX &&
       pc.iz + CHUNK_VIEW_RADIUS >= CORE_MIN && pc.iz - CHUNK_VIEW_RADIUS <= CORE_MAX;
@@ -499,7 +514,7 @@ export class ChunkManager {
       while (this.pending.length && this.loadAcc >= 0.055 && budget-- > 0) {
         const c = this.pending.shift();
         if (this._want?.has(this.cellId(c.ix, c.iz))) this._load(c.ix, c.iz);
-        this.loadAcc = 0;
+        this.loadAcc -= 0.055;
       }
       if (this.loadAcc > 0.25) this.loadAcc = 0.25;
     } else this.loadAcc = 0;
@@ -708,7 +723,10 @@ export class ChunkManager {
     this._box(plan, 'wood', 1.9, 0.46, 0.1, x - Math.sin(ry) * 0.24, 0.72, z - Math.cos(ry) * 0.24, ry);
     this._box(plan, 'trimBlue', 0.12, 0.46, 0.42, x + Math.cos(ry) * 0.75, 0.25, z - Math.sin(ry) * 0.75, ry);
     this._box(plan, 'trimBlue', 0.12, 0.46, 0.42, x - Math.cos(ry) * 0.75, 0.25, z + Math.sin(ry) * 0.75, ry);
-    this._col(plan, x - 1.0, x + 1.0, z - 0.5, z + 0.5, 0.95, { tag: 'bench' });
+    // Bounding half-extents of the rotated 2.0 x 1.0 m footprint for any yaw.
+    const hx = Math.abs(Math.cos(ry)) * 1.0 + Math.abs(Math.sin(ry)) * 0.5;
+    const hz = Math.abs(Math.sin(ry)) * 1.0 + Math.abs(Math.cos(ry)) * 0.5;
+    this._col(plan, x - hx, x + hx, z - hz, z + hz, 0.95, { tag: 'bench' });
   }
   _addCar(plan, x, z, ry = 0, color = 'metalPainted', collide = true) {
     const c = Math.abs(Math.cos(ry)) > 0.7;
@@ -767,12 +785,10 @@ export class ChunkManager {
       ix, iz, x0, z0, cx, cz, theme, landmark: flag ? `${flag.name}` : lm ? lm.name : null, flag,
       boxes: [], cyls: [], trees: [], buildings: [], signs: [], glows: [], colliders: [], harvestables: [],
     };
-    // ---- ground: 5 m roads on all four chunk boundaries (each cell contributes half) ----
+    // ---- ground: each cell draws only its low-side roads, so shared boundaries are never doubled ----
     const rt = 0.03, rh = 0.05;
     this._box(plan, 'asphalt', 5, rh, 64, x0, rt - rh / 2, cz, 0, 4.2);
-    this._box(plan, 'asphalt', 5, rh, 64, x0 + 64, rt - rh / 2, cz, 0, 4.2);
     this._box(plan, 'asphalt', 59, rh, 5, cx, rt - rh / 2, z0, 0, 4.2);
-    this._box(plan, 'asphalt', 59, rh, 5, cx, rt - rh / 2, z0 + 64, 0, 4.2);
     // Dashes are emitted once per boundary by the cell on its positive side.
     for (let k = 10; k <= 54; k += 8) {
       this._box(plan, 'lane', 0.16, 0.014, 2.6, x0 + k, rt + 0.035, z0, 0, 0);
@@ -803,11 +819,13 @@ export class ChunkManager {
     else if (theme === 'arena') this._planArena(plan, rng, lm);
     else this._planCommercial(plan, rng, lm);
 
-    // Street lamps on the sidewalk corners (all non-plaza themes).
-    this._addLamp(plan, x0 + 6.6, z0 + 11.5);
-    this._addLamp(plan, x0 + 57.4, z0 + 52.5);
-    if (rng() < 0.65) this._addLamp(plan, x0 + 52.5, z0 + 6.6);
-    if (rng() < 0.65) this._addLamp(plan, x0 + 11.5, z0 + 57.4);
+    // Street lamps on the sidewalk corners (all non-plaza themes; plazas place their own lamps).
+    if (theme !== 'plaza') {
+      this._addLamp(plan, x0 + 6.6, z0 + 11.5);
+      this._addLamp(plan, x0 + 57.4, z0 + 52.5);
+      if (rng() < 0.65) this._addLamp(plan, x0 + 52.5, z0 + 6.6);
+      if (rng() < 0.65) this._addLamp(plan, x0 + 11.5, z0 + 57.4);
+    }
     // Bright street trees in planters along the sidewalks (cheap, merged with the chunk).
     const streetTrees = [
       [x0 + 6.6, z0 + 21.5], [x0 + 57.4, z0 + 42.5], [x0 + 21.5, z0 + 6.6], [x0 + 42.5, z0 + 57.4],

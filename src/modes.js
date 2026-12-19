@@ -1,5 +1,5 @@
 // Game modes: Team Deathmatch vs bots, 4-mission campaign, Night Siege survival.
-import { CAMPAIGN } from './config.js';
+import { CAMPAIGN, DIFFICULTY, padButtonShortName } from './config.js';
 import { formatKeyName } from './utils.js';
 import { CAPTURE_POINTS, ASSAULT_BASES } from './world/citydata.js';
 
@@ -7,6 +7,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const angDiff = (a, b) => { let d = a - b; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; };
 const keyOf = (game, action, fallback) => {
   if (game.input?.device === 'touch') return fallback;
+  if (game.input?.device === 'controller') {
+    const pad = game.settings?.controls?.padBindings?.[action];
+    if (pad !== undefined && pad !== null) return padButtonShortName(pad);
+  }
   const code = game.settings?.controls?.bindings?.[action];
   return code ? formatKeyName(code) : fallback;
 };
@@ -54,7 +58,7 @@ export class TdmMode {
     this.startTime = game.time;
     this.score = { alpha: 0, bravo: 0 };
     this.timeLeft = this.duration;
-    this.over = false; this.playerRespawnT = 0; this.botGoals.clear();
+    this.over = false; this.playerRespawnT = 0; this.botGoals.clear(); this.killsByPlayer = 0;
     const spawn = this.pickSpawn(game, 'alpha');
     game.player.team = 'alpha';
     game.player.resetForMode(spawn);
@@ -104,9 +108,10 @@ export class TdmMode {
     let best = null, bestScore = -1e9;
     for (const p of pois) {
       const d = Math.hypot(p.x - bot.x, p.z - bot.z);
-      let s = Math.random() * 5 + Math.min(d, 26) * 0.16 + (bot.team === 'alpha' ? -p.z : p.z) * 0.22;
+      // Push gently toward the enemy half, keep fights near the city centre, and avoid stale far corners.
+      const adv = clamp(bot.team === 'alpha' ? -p.z : p.z, -75, 75) * 0.06;
+      let s = Math.random() * 5 + Math.min(d, 28) * 0.16 + adv - Math.max(0, Math.hypot(p.x, p.z) - 140) * 0.09;
       if (d < 3.5) s -= 9;
-      if (bot.team === 'alpha') s += p.x < 5 ? 1.5 : 0; else s += p.x > -5 ? 1.5 : 0;
       if (s > bestScore) { bestScore = s; best = p; }
     }
     if (!best) return null;
@@ -129,17 +134,23 @@ export class TdmMode {
 
   onBotKilled(bot, info, game) {
     if (this.over) return;
+    // Friendly fire, neutral blasts and self-inflicted deaths must not award a point to either team.
+    if (info.team === 'neutral' || (info.team && info.team === bot.team) || (info.from && info.from.team === bot.team)) return;
     const killerTeam = (info.team && info.team !== bot.team) ? info.team : (bot.team === 'alpha' ? 'bravo' : 'alpha');
     this.score[killerTeam] += bot.scoreValue || 1;
-    if (killerTeam !== bot.team && (info.from === game.player || info.attacker === 'player')) {
-      // player kill credit handled in Game stats; nothing extra here
-    }
+    if (killerTeam !== bot.team && (info.from === game.player || info.attacker === 'player')) this.killsByPlayer += 1;
     if (this.score.alpha >= this.scoreTarget || this.score.bravo >= this.scoreTarget) {
       this.finish(game, this.score.alpha >= this.scoreTarget ? 'victory' : 'defeat');
     }
   }
 
-  onPlayerKilled(info, game) { this.playerRespawnT = 3.0; }
+  onPlayerKilled(info, game) {
+    if (this.over) return;
+    // Player deaths award Bravo a point just like a squad bot's death.
+    this.score.bravo += 1;
+    if (this.score.bravo >= this.scoreTarget) { this.finish(game, 'defeat'); return; }
+    this.playerRespawnT = 3.0;
+  }
 
   finish(game, result) {
     if (this.over) return;
@@ -248,6 +259,14 @@ export class CampaignMode {
   }
 
   aliveEnemies(game) { return game.bots.filter((b) => b.team === 'bravo' && !b.dead); }
+  // Enemies belonging to the current step when it spawned its own group; otherwise all hostiles.
+  // This stops leftover enemies from earlier steps blocking a clear objective on the far side of the map.
+  stepEnemies(game) {
+    const own = this.spawnedForStep.filter((b) => b && b.team === 'bravo');
+    return own.length ? own : game.bots.filter((b) => b.team === 'bravo');
+  }
+  aliveStepEnemies(game) { return this.stepEnemies(game).filter((b) => !b.dead); }
+  inDefendZone(step, x, z) { return !step.zones?.length || step.zones.some((zn) => inZone(zn, x, z)); }
 
   completeStep(game) {
     if (this.completing || this.over) return;
@@ -271,6 +290,8 @@ export class CampaignMode {
       return;
     }
     if (this.completing) {
+      // Dying during the short completion transition must not award the mission.
+      if (game.player.dead) { this.completing = false; return; }
       this.transitionT -= dt;
       if (this.transitionT <= 0) {
         if (this.stepIndex >= this.mission.steps.length - 1) { this.finish(game, 'victory'); return; }
@@ -285,17 +306,20 @@ export class CampaignMode {
     }
     const step = this.step, p = game.player;
     if (!step || p.dead) return;
+    const nearGround = Math.abs(p.y || 0) <= 1.8;
     if (step.type === 'clear') {
-      if (this.aliveEnemies(game).length === 0) {
+      // M4 completes when the Warden and his spawned guard are down, not when every enemy on the map is dead.
+      if (this.aliveStepEnemies(game).length === 0) {
         this.clearT += dt;
         if (this.clearT > 0.7) this.completeStep(game);
       } else this.clearT = 0;
     } else if (step.type === 'reach') {
-      if (inZone(step.zone, p.x, p.z)) this.completeStep(game);
+      if (nearGround && inZone(step.zone, p.x, p.z)) this.completeStep(game);
     } else if (step.type === 'interact') {
       const pos = step.pos;
       const d = Math.hypot(p.x - pos.x, p.z - pos.z);
-      this.holdNear = d <= 2.9;
+      // A solid wall blocks the hold prompt; a player in the corridor cannot use the breaker through the wall.
+      this.holdNear = nearGround && d <= 2.9 && !game.map.rayBlocked(p.x, (p.y || 0) + 1.2, p.z, pos.x, pos.y ?? 1.25, pos.z);
       const padBuild = game.input.device === 'controller' && game.building?.blocksWeapon;
       const holding = this.holdNear && game.input.isDown('interact') && !padBuild && this.holdT < step.hold;
       if (holding) {
@@ -305,44 +329,58 @@ export class CampaignMode {
         this.holdT = Math.max(0, this.holdT - dt * 1.8);
       }
     } else if (step.type === 'survive') {
-      this.surviveT -= dt;
-      this.waveT -= dt;
-      const zoneCenter = step.zones?.[0] ? { x: (step.zones[0].x1 + step.zones[0].x2) / 2, z: (step.zones[0].z1 + step.zones[0].z2) / 2 } : { x: p.x, z: p.z };
-      if (this.waveT <= 0 && this.surviveT > 0) {
-        const interval = step.interval || 12;
-        this.waveT = interval;
-        this.wavesSpawned++;
-        const pool = (step.spawnPool || []).filter((s) => Math.hypot(s.x - zoneCenter.x, s.z - zoneCenter.z) < 21);
-        const usable = pool.length ? pool : (step.spawnPool || []);
-        const maxAlive = 5;
-        const alive = this.aliveEnemies(game).length;
-        const n = Math.min(step.waveSize || 2, Math.max(0, maxAlive - alive));
-        for (let i = 0; i < n; i++) {
-          // choose spawn point: prefer ones not too close to player
-          let chosen = usable[Math.floor(Math.random() * usable.length)];
-          let bestD = -1;
-          for (let k = 0; k < 5; k++) {
-            const c = usable[Math.floor(Math.random() * usable.length)];
-            const dd = Math.min(Math.hypot(c.x - p.x, c.z - p.z), 99) + Math.random() * 3;
-            if (dd > bestD) { bestD = dd; chosen = c; }
-          }
-          if (chosen) {
-            const bot = this.spawnEnemy(game, { x: chosen.x, z: chosen.z, yaw: chosen.yaw || 0 });
-            // only count against waves if alive (keep bot in game; cap handled above)
-            bot.post = null; bot.postRadius = 0;
-          }
+      // The relay only boots while the player is inside the archive defend zone on the ground floor.
+      const inDefend = nearGround && this.inDefendZone(step, p.x, p.z);
+      this._zoneWarnT = Math.max(0, (this._zoneWarnT || 0) - dt);
+      if (!inDefend) {
+        // Pause the boot and wave clock outside the zone so leaving gives no free time.
+        this.waveT = Math.max(this.waveT, 0.4);
+        if (this._zoneWarnT <= 0) {
+          this._zoneWarnT = 5;
+          game.notify?.('RETURN TO THE ARCHIVE', 'warn');
+          game.banner?.('OUTSIDE THE ARCHIVE', 'Relay boot paused. Get back inside.', 1.8);
         }
-        if (this.wavesSpawned === 1) game.audio?.playStinger('warning');
+      } else {
+        this.surviveT -= dt;
+        this.waveT -= dt;
+        const zoneCenter = step.zones?.[0] ? { x: (step.zones[0].x1 + step.zones[0].x2) / 2, z: (step.zones[0].z1 + step.zones[0].z2) / 2 } : { x: p.x, z: p.z };
+        if (this.waveT <= 0 && this.surviveT > 0) {
+          const interval = step.interval || 12;
+          this.waveT = interval;
+          this.wavesSpawned++;
+          const pool = (step.spawnPool || []).filter((s) => Math.hypot(s.x - zoneCenter.x, s.z - zoneCenter.z) < 21);
+          const usable = pool.length ? pool : (step.spawnPool || []);
+          const maxAlive = 5;
+          // Count only this step's wave enemies so leftovers from earlier steps never suppress a wave.
+          const aliveWave = this.spawnedForStep.filter((b) => b && b.team === 'bravo' && !b.dead).length;
+          const n = Math.min(step.waveSize || 2, Math.max(0, maxAlive - aliveWave));
+          for (let i = 0; i < n; i++) {
+            // choose spawn point: prefer ones not too close to player
+            let chosen = usable[Math.floor(Math.random() * usable.length)];
+            let bestD = -1;
+            for (let k = 0; k < 5; k++) {
+              const c = usable[Math.floor(Math.random() * usable.length)];
+              const dd = Math.min(Math.hypot(c.x - p.x, c.z - p.z), 99) + Math.random() * 3;
+              if (dd > bestD) { bestD = dd; chosen = c; }
+            }
+            if (chosen) {
+              const bot = this.spawnEnemy(game, { x: chosen.x, z: chosen.z, yaw: chosen.yaw || 0 });
+              // only count against waves if alive (keep bot in game; cap handled above)
+              bot.post = null; bot.postRadius = 0;
+            }
+          }
+          if (this.wavesSpawned === 1) game.audio?.playStinger('warning');
+        }
+        if (this.surviveT <= 0) { this.surviveT = 0; this.completeStep(game); }
       }
-      if (this.surviveT <= 0) { this.surviveT = 0; this.completeStep(game); }
     }
   }
 
   onBotKilled(bot, info, game) {
-    if (bot.boss) {
-      game.audio?.playStinger('powerdown');
-      game.banner?.('THE WARDEN IS DOWN', 'Move. Get out of here.');
-    }
+    if (!bot.boss) return;
+    game.audio?.playStinger('powerdown');
+    // Do not announce extraction here: the clear step only completes once the Warden AND
+    // his guard are down, and the next step's alert banner then calls for extraction.
   }
 
   onPlayerKilled(info, game) {
@@ -378,7 +416,7 @@ export class CampaignMode {
       return { x, y: 1.8, z: zz, kind: 'defend', label: 'HOLD THE ARCHIVE', distance: Math.hypot(p.x - x, p.z - zz) };
     }
     if (step.type === 'clear') {
-      const alive = this.aliveEnemies(game);
+      const alive = this.aliveStepEnemies(game);
       if (alive.length > 0) {
         let cx = 0, cz = 0; for (const b of alive) { cx += b.x; cz += b.z; }
         cx /= alive.length; cz /= alive.length;
@@ -392,7 +430,7 @@ export class CampaignMode {
   getHud(game) {
     const step = this.step, p = game.player;
     if (!step) return {};
-    const alive = this.aliveEnemies(game);
+    const alive = this.aliveStepEnemies(game);
     let sub = '', next = '', guide = '';
     const useKey = keyOf(game, 'interact', 'USE');
     if (step.type === 'clear') {
@@ -410,13 +448,22 @@ export class CampaignMode {
       sub = `${z.label || 'OBJECTIVE'} — ${dist}m`;
       next = `Follow the yellow arrow to ${z.label || 'the objective'} (${dist}m)`;
     } else if (step.type === 'survive') {
-      sub = `RELAY BOOT ${Math.round((1 - this.surviveT / step.duration) * 100)}%  //  HOSTILES ${alive.length}`;
-      next = `Stay in the archive — relay online in ${Math.ceil(this.surviveT)}s`;
+      // Must match the update rule: a built floor above the archive does not count as inside.
+      const inDefend = Math.abs(p.y || 0) <= 1.8 && this.inDefendZone(step, p.x, p.z);
+      if (inDefend) {
+        sub = `RELAY BOOT ${Math.round((1 - this.surviveT / step.duration) * 100)}%  //  HOSTILES ${alive.length}`;
+        next = `Stay in the archive — relay online in ${Math.ceil(this.surviveT)}s`;
+      } else {
+        sub = `OUTSIDE THE ARCHIVE — RELAY BOOT PAUSED  //  HOSTILES ${alive.length}`;
+        next = 'Get back inside the archive to resume the relay boot';
+      }
     }
+    const bossBot = game.bots.find((b) => b && b.boss && !b.dead);
     return {
       mode: 'campaign', modeName: this.mission.name, missionCode: this.mission.code,
       objective: step.label, sub, next, guide,
       stepIndex: this.stepIndex, stepTotal: this.mission.steps.length,
+      boss: bossBot ? { hp: Math.max(0, bossBot.hp) + Math.max(0, bossBot.armor || 0), max: Math.max(1, (bossBot.maxHp || 1) + (bossBot.maxArmor || 0)) } : null,
       enemiesLeft: alive.length,
       interact: step.type === 'interact' ? { near: this.holdNear, progress: this.holdT / step.hold, label: step.label } : null,
       surviveT: step.type === 'survive' ? this.surviveT : null, surviveTotal: step.type === 'survive' ? step.duration : null,
@@ -486,7 +533,7 @@ export class SiegeMode {
       queue.push({ kind, weapon, variant: weapon === 'melee' ? 3 : weapon === 'shotgun' ? 2 : weapon === 'smg' ? 1 : 0, hpMult: weapon === 'melee' ? scale * 0.8 : scale, dmgMult: 1 + Math.min(0.35, (w - 1) * 0.025), scoreValue: 1 });
     }
     this.queue = queue; this.waveTotal = queue.length; this.waveSpawned = 0; this.spawnT = 0.5;
-    this.bossAlive = boss;
+    this.bossAlive = false; // becomes true once the Warden actually spawns from the queue
     game.audio?.playStinger(boss ? 'boss' : 'waveStart');
     game.banner?.(boss ? `WAVE ${w} — THE WARDEN` : `WAVE ${w}`, boss ? 'Heavy armor. Aim for the head.' : `${this.waveTotal} hostiles inbound.`);
   }
@@ -513,10 +560,16 @@ export class SiegeMode {
       if (alive >= cap) { this.queue.unshift(spec); this.spawnT = 0.6; return; }
       const boss = spec.kind === 'boss';
       const sp = boss ? snap(game, { x: 10.5, z: 17.6, yaw: Math.PI }, 0.5, 5) : this.pickWaveSpawn(game);
+      // Explicit opts override spawnBot defaults, so fold the selected difficulty in here too.
+      const diff = DIFFICULTY[game.settings?.gameplay?.difficulty] || DIFFICULTY.veteran;
+      const isAlly = spec.kind === 'ally';
+      const waveAcc = clamp(0.5 + this.wave * 0.014, 0.46, 0.78);
       const bot = game.spawnBot({
         team: 'bravo', kind: spec.kind, variant: spec.variant ?? 0, weapon: spec.weapon, name: spec.name,
         boss, spawn: sp, order: 'auto', autoRespawn: false, modeTag: 'siege',
-        hpMult: spec.hpMult, dmgMult: spec.dmgMult, accuracy: spec.kind === 'ally' ? 0.56 : clamp(0.5 + this.wave * 0.014, 0.46, 0.78),
+        hpMult: (spec.hpMult ?? 1) * (isAlly ? 1 : diff.enemyHpMult),
+        dmgMult: (spec.dmgMult ?? 1) * diff.botDamage,
+        accuracy: isAlly ? 0.56 : clamp(waveAcc * (diff.botAccuracy / 0.40), 0.2, 0.92),
       });
       bot.scoreValue = spec.scoreValue || 1;
       this.waveSpawned++;
@@ -529,6 +582,9 @@ export class SiegeMode {
     if (bot.team === 'alpha') {
       const p = game.player, s = snap(game, { x: p.x + rand(-2.2, 2.2), z: p.z + rand(1.5, 3.0), yaw: p.yaw }, 0.4, 6);
       bot.respawn(s);
+      // Keep the respawned ally on the same storey as the player instead of dropping to y=0.
+      bot.y = game.map.floorHeightAt ? game.map.floorHeightAt(bot.x, bot.z, p.y || 0, 0.6) : (p.y || 0);
+      bot.model.group.position.y = bot.y;
     }
   }
 
@@ -570,8 +626,11 @@ export class SiegeMode {
       }
     } else if (this.state === 'active') {
       this.spawnT -= dt;
+      for (const b of game.bots) if (b && b.modeTag === 'siege' && b.team === 'bravo' && b.dead && b.deadT > 2.4) b.removeMe = true;
       const alive = game.bots.filter((b) => b.team === 'bravo' && !b.dead).length;
       if ((this.queue.length > 0 || this.waveSpawned < this.waveTotal) && this.spawnT <= 0) this.spawnQueued(game);
+      // Derived every frame so the HUD never claims a boss is alive before it spawns or after it dies.
+      this.bossAlive = this.queue.some((q) => q.kind === 'boss') || game.bots.some((b) => b.boss && !b.dead);
       if (this.waveSpawned >= this.waveTotal && this.queue.length === 0 && alive === 0) {
         this.wavesCleared = this.wave;
         this.state = 'intermission'; this.interT = 7.0; this.bossAlive = false;
@@ -580,14 +639,11 @@ export class SiegeMode {
         if (p && !p.dead) {
           p.heal(30); p.slots.primary.reserve = Math.min(p.slots.primary.def.reserve + 90, p.slots.primary.reserve + 60);
           p.slots.sidearm.reserve = Math.min(p.slots.sidearm.def.reserve + 45, p.slots.sidearm.reserve + 30);
-          if (p.flashbangs < 3) p.flashbangs++;
+          if (p.flashbangs < (p.hasExtraFlash ? 3 : 2)) p.flashbangs++;
         }
         game.audio?.playStinger('waveClear');
         game.banner?.(`WAVE ${this.wave} CLEARED`, `Resupplied. Next wave in ${Math.ceil(this.interT)}s.`);
         if (game.onWaveCleared) game.onWaveCleared(this.wave);
-      } else {
-        // track boss alive
-        if (this.bossAlive) this.bossAlive = game.bots.some((b) => b.boss && !b.dead);
       }
     }
   }
@@ -615,20 +671,23 @@ export class SiegeMode {
 
   getHud(game) {
     const alive = game.bots.filter((b) => b.team === 'bravo' && !b.dead).length;
-    const remaining = alive + this.queue.length + Math.max(0, this.waveTotal - this.waveSpawned);
+    // Queued bots are already counted by waveTotal - waveSpawned; adding queue.length counted them twice.
+    const remaining = alive + Math.max(0, this.waveTotal - this.waveSpawned);
     if (this.state === 'intermission') {
       return {
         mode: 'siege', modeName: 'NIGHT SIEGE', objective: this.wave === 0 ? 'HOLD THE PRECINCT' : `WAVE ${this.wave} CLEARED`,
         sub: `NEXT WAVE IN ${Math.max(0, Math.ceil(this.interT))}s  //  KILLS ${this.kills}`,
-        wave: this.wave, interT: this.interT, enemiesLeft: 0, kills: this.kills, bossAlive: false,
+        wave: this.wave, interT: this.interT, enemiesLeft: 0, kills: this.kills, bossAlive: false, boss: null,
         respawnT: game.player.dead ? this.playerRespawnT : 0,
         next: this.wave === 0 ? `Prepare — first wave in ${Math.max(0, Math.ceil(this.interT))}s` : `Reload and resupply — next wave in ${Math.max(0, Math.ceil(this.interT))}s`,
       };
     }
+    const bossBot = game.bots.find((b) => b && b.boss && !b.dead);
     return {
       mode: 'siege', modeName: 'NIGHT SIEGE', objective: this.bossAlive ? `WAVE ${this.wave} — THE WARDEN` : `WAVE ${this.wave}`,
       sub: `HOSTILES REMAINING: ${remaining}  //  KILLS ${this.kills}`,
-      wave: this.wave, enemiesLeft: remaining, kills: this.kills, bossAlive: this.bossAlive, interT: 0,
+      wave: this.wave, enemiesLeft: remaining, kills: this.kills, bossAlive: this.bossAlive,
+      boss: bossBot ? { hp: Math.max(0, bossBot.hp) + Math.max(0, bossBot.armor || 0), max: Math.max(1, (bossBot.maxHp || 1) + (bossBot.maxArmor || 0)) } : null, interT: 0,
       respawnT: game.player.dead ? this.playerRespawnT : 0,
       next: this.bossAlive ? 'Aim for The Warden\'s head — follow the red marker' : `Eliminate the hostiles — follow the red marker (${remaining} left)`,
     };
@@ -680,7 +739,7 @@ const TUT_STEPS = [
   { id: 'reload', title: 'BASICS 5/8 — RELOAD', label: 'Reload your weapon', alert: 'Keep your magazine topped up.', guide: 'reload' },
   { id: 'sprint', title: 'BASICS 6/8 — SPRINT', label: 'Sprint forward', alert: 'Sprinting drains stamina.', guide: 'sprint' },
   { id: 'crouch', title: 'BASICS 7/8 — CROUCH', label: 'Crouch down', alert: 'Crouching steadies your aim and shrinks your profile.', guide: 'crouch' },
-  { id: 'interact', title: 'BASICS 8/8 — INTERACT', label: 'Hold USE at the training beacon', alert: 'Walk to the yellow beacon and hold USE.', guide: 'interact' },
+  { id: 'interact', title: 'BASICS 8/8 — INTERACT', label: 'Hold USE at the training beacon', alert: 'Walk to the yellow beacon and hold the interact button.', guide: 'interact' },
   { id: 'finish', title: 'FIELD TRAINING COMPLETE', label: 'Training complete', alert: 'You are ready for Blackout Protocol.', guide: '' },
 ];
 
@@ -715,6 +774,8 @@ export class TutorialMode {
   }
 
   beginStep(game) {
+    // Training steps need the weapon out; never leave build or pickaxe mode active between steps.
+    if (game.building?.blocksWeapon) game.building.cancelBuildState?.();
     this.step = this.steps[this.stepIndex];
     this.stepStart = game.time;
     this.progress = 0; this.progressT = 0; this.holdT = 0; this.holdNear = false;
@@ -736,6 +797,8 @@ export class TutorialMode {
 
   update(dt, game) {
     if (this.over) return;
+    // Build/pickaxe mode blocks aim, fire and reload, which stalls the weapon steps. Drop back to the weapon.
+    if (game.building?.blocksWeapon) game.building.cancelBuildState?.();
     if (this.radioQueue) {
       for (let i = this.radioQueue.length - 1; i >= 0; i--) {
         const r = this.radioQueue[i]; r.delay -= dt;
@@ -850,42 +913,61 @@ export class TutorialMode {
   getHud(game) {
     const s = this.step, p = game.player;
     if (!s) return {};
-    const touch = game.input?.device === 'touch';
+    const dev = game.input?.device || 'kbm';
+    const touch = dev === 'touch', pad = dev === 'controller';
     const K = (a, f) => keyOf(game, a, f);
+    const P = (a, f) => padButtonShortName(game.settings?.controls?.padBindings?.[a] ?? f);
+    const useKey = touch ? 'USE' : pad ? P('interact', 3) : K('interact', 'F');
+    const autoSprint = game.settings?.controls?.autoSprint !== false;
     let sub = '', next = '';
     switch (s.id) {
       case 'move':
-        sub = touch ? 'PUSH THE LEFT STICK TO WALK' : 'USE W A S D TO WALK';
+        sub = touch ? 'PUSH THE LEFT STICK TO WALK' : pad ? 'MOVE WITH THE LEFT STICK'
+          : `USE ${K('forward', 'W')} ${K('left', 'A')} ${K('back', 'S')} ${K('right', 'D')} TO WALK`;
         next = 'Follow the yellow arrow to the training point';
         break;
       case 'look':
-        sub = touch ? 'DRAG THE SCREEN TO ORBIT THE CAMERA' : 'MOVE THE MOUSE TO ORBIT THE CAMERA';
+        sub = touch ? 'DRAG THE SCREEN TO ORBIT THE CAMERA' : pad ? 'MOVE THE RIGHT STICK TO ORBIT THE CAMERA' : 'MOVE THE MOUSE TO ORBIT THE CAMERA';
         next = 'Sweep left or right to scan the plaza';
         break;
       case 'aim':
-        sub = touch ? 'HOLD THE AIM BUTTON' : 'HOLD THE RIGHT MOUSE BUTTON';
-        next = touch ? 'Hold AIM to raise your weapon over your shoulder' : 'Hold RMB to aim over your shoulder';
+        sub = touch ? 'HOLD THE AIM BUTTON' : pad ? `HOLD ${P('ads', 6)} TO AIM DOWN SIGHTS` : 'HOLD THE RIGHT MOUSE BUTTON';
+        next = touch ? 'Hold AIM to raise your weapon over your shoulder' : pad ? `Hold ${P('ads', 6)} to aim over your shoulder` : 'Hold RMB to aim over your shoulder';
         break;
       case 'fire':
         sub = `${Math.max(0, p.shotsFired - this.startShots)} / 3 SHOTS FIRED`;
-        next = touch ? 'Press FIRE three times' : 'Press LMB to fire three times';
+        next = touch ? 'Press FIRE three times' : pad ? `Pull ${P('fire', 7)} to fire three times` : 'Press LMB to fire three times';
         break;
       case 'reload':
-        sub = 'RELOAD YOUR WEAPON';
-        next = touch ? 'Press RELOAD' : `Press ${K('reload', 'R')} to reload`;
+        sub = touch ? 'RELOAD YOUR WEAPON' : `RELOAD — ${pad ? P('reload', 2) : K('reload', 'R')}`;
+        next = touch ? 'Press RELOAD' : pad ? `Press ${P('reload', 2)} to reload` : `Press ${K('reload', 'R')} to reload`;
         break;
       case 'sprint':
-        sub = touch ? 'PUSH THE STICK FORWARD TO RUN' : `HOLD ${K('sprint', 'SHIFT')} AND MOVE FORWARD`;
-        next = touch ? 'Push the left stick fully forward to sprint' : `Hold ${K('sprint', 'SHIFT')} while moving forward`;
+        if (touch) {
+          sub = autoSprint ? 'PUSH THE STICK FORWARD TO RUN' : 'HOLD RUN AND PUSH THE STICK FORWARD';
+          next = autoSprint ? 'Push the left stick fully forward to sprint' : 'Hold the RUN button and push the left stick forward';
+        } else if (pad) {
+          sub = `HOLD ${P('sprint', 10)} AND MOVE FORWARD`;
+          next = `Hold ${P('sprint', 10)} (stick click) while moving forward`;
+        } else if (autoSprint) {
+          sub = `PUSH FORWARD TO AUTO-SPRINT — OR HOLD ${K('sprint', 'SHIFT').toUpperCase()}`;
+          next = `Push forward to sprint, or hold ${K('sprint', 'SHIFT')} while moving`;
+        } else {
+          sub = `HOLD ${K('sprint', 'SHIFT').toUpperCase()} AND MOVE FORWARD`;
+          next = `Hold ${K('sprint', 'SHIFT')} while moving forward`;
+        }
         break;
-      case 'crouch':
-        sub = touch ? 'PRESS CROUCH' : `PRESS ${K('crouch', 'C')}`;
-        next = touch ? 'Press CROUCH to lower your profile' : `Press ${K('crouch', 'C')} to crouch`;
+      case 'crouch': {
+        const holdCrouch = !touch && !pad && game.settings?.controls?.crouchMode === 'hold';
+        const ck = pad ? P('crouch', 11) : K('crouch', 'C');
+        sub = touch ? 'PRESS CROUCH' : `${holdCrouch ? 'HOLD' : 'PRESS'} ${ck.toUpperCase()}`;
+        next = touch ? 'Press CROUCH to lower your profile' : pad ? `Press ${ck} to crouch` : holdCrouch ? `Hold ${ck} to crouch` : `Press ${ck} to crouch`;
         break;
+      }
       case 'interact': {
         const dist = Math.round(Math.hypot(p.x - this.beacon.x, p.z - this.beacon.z));
-        if (this.holdT > 0) { sub = 'HOLDING…'; next = `Keep holding ${K('interact', 'F')}…`; }
-        else if (this.holdNear) { sub = `HOLD ${K('interact', 'F').toUpperCase()} TO CHECK IN`; next = `Hold ${K('interact', 'F')} to check in at the beacon`; }
+        if (this.holdT > 0) { sub = 'HOLDING…'; next = `Keep holding ${useKey}…`; }
+        else if (this.holdNear) { sub = `HOLD ${useKey.toUpperCase()} TO CHECK IN`; next = `Hold ${useKey} to check in at the beacon`; }
         else { sub = `TRAINING BEACON — ${dist}m`; next = `Follow the yellow arrow to the beacon (${dist}m)`; }
         break;
       }
@@ -894,10 +976,14 @@ export class TutorialMode {
         break;
       default: break;
     }
+    // The finish card is not a ninth basics step: report the 8 training steps only.
+    const basicsTotal = this.steps.filter((st) => st.id !== 'finish').length || this.steps.length;
+    const isFinish = s.id === 'finish';
     return {
       mode: 'tutorial', modeName: 'FIELD TRAINING', missionCode: 'TUT',
       objective: s.label, sub, next, guide: s.guide || '',
-      stepIndex: this.stepIndex, stepTotal: this.steps.length, enemiesLeft: 0, tutorial: true,
+      stepIndex: isFinish ? basicsTotal : Math.min(this.stepIndex, basicsTotal - 1), stepTotal: basicsTotal,
+      tutorialComplete: isFinish, enemiesLeft: 0, tutorial: true,
       tutorialProgress: clamp(this.progress || 0, 0, 1),
       interact: s.id === 'interact' ? { near: this.holdNear, progress: this.holdT / 0.8, label: 'CHECK IN' } : null,
     };
@@ -943,7 +1029,7 @@ export class FullAssaultMode {
       }
       if (!posts.length) { const s = map.findSpawnNear(cp.x, cp.z, 0.4, 4); posts.push({ x: s.x, z: s.z, yaw: 0 }); }
       return {
-        id: cp.id, name: cp.name, short: cp.short, x: cp.x, z: cp.z, r: cp.r, posts,
+        id: cp.id, name: cp.name, short: cp.short, x: cp.x, z: cp.z, y: cp.y || 0, r: cp.r, posts,
         owner: null, progress: 0, capturingTeam: null, contested: false, playerInside: false,
         presence: { alpha: 0, bravo: 0 },
       };
@@ -1162,11 +1248,14 @@ export class FullAssaultMode {
     for (const b of game.bots) {
       if (!b || b.dead) continue;
       for (const f of this.flags) {
+        if (Math.abs((b.y || 0) - f.y) > 2.0) continue;
         if (Math.abs(b.x - f.x) <= f.r && Math.abs(b.z - f.z) <= f.r && Math.hypot(b.x - f.x, b.z - f.z) <= f.r) f.presence[b.team === 'bravo' ? 'bravo' : 'alpha']++;
       }
     }
     if (!p.dead) {
       for (const f of this.flags) {
+        // A player on a roof or upper floor does not capture the ground-level flag below.
+        if (Math.abs((p.y || 0) - f.y) > 1.8) continue;
         if (Math.hypot(p.x - f.x, p.z - f.z) <= f.r) { f.playerInside = true; f.presence[p.team === 'bravo' ? 'bravo' : 'alpha']++; }
       }
     }
@@ -1186,7 +1275,8 @@ export class FullAssaultMode {
           if (this.over) return;
         }
       } else if (f.progress > 0) {
-        const rate = present === f.owner ? 0.9 : 0.4;
+        // Only decay faster when the owner is actually standing there; on a neutral flag present is null.
+        const rate = (present && present === f.owner) ? 0.9 : 0.4;
         f.progress = Math.max(0, f.progress - dt * rate);
         if (f.progress <= 0) { f.progress = 0; f.capturingTeam = null; }
       } else if (f.capturingTeam) f.capturingTeam = null;
@@ -1208,6 +1298,8 @@ export class FullAssaultMode {
 
   onBotKilled(bot, info, game) {
     if (this.over) return;
+    // Friendly fire and self-inflicted deaths must not score for either team.
+    if (info.team === 'neutral' || (info.team && info.team === bot.team) || (info.from && info.from.team === bot.team)) return;
     let killerTeam;
     if (info.team && info.team !== bot.team) killerTeam = info.team;
     else if (info.from && info.from.team && info.from.team !== bot.team) killerTeam = info.from.team;
@@ -1216,7 +1308,13 @@ export class FullAssaultMode {
     this._maybeFinish(game);
   }
 
-  onPlayerKilled(info, game) { this.playerRespawnT = 4.0; }
+  onPlayerKilled(info, game) {
+    // Dying to the enemy team gives that team the same +2 elimination score as any other kill.
+    const enemyTeam = (game.player.team || 'alpha') === 'alpha' ? 'bravo' : 'alpha';
+    this.score[enemyTeam] += 2;
+    this._maybeFinish(game);
+    this.playerRespawnT = 4.0;
+  }
 
   finish(game, result) {
     if (this.over) return;
@@ -1235,12 +1333,13 @@ export class FullAssaultMode {
       capturingTeam: f.capturingTeam, contested: f.contested, playerInside: f.playerInside, presence: { ...f.presence },
     }));
     const mine = flags.filter((f) => f.owner === team);
-    const threatened = mine.filter((f) => (f.presence[enemyTeam] || 0) > 0 || f.capturingTeam === enemyTeam);
+    const threatened = mine.filter((f) => (f.presence[enemyTeam] || 0) > 0 || (f.capturingTeam === enemyTeam && f.progress > 0.01));
     const capturable = flags.filter((f) => f.owner !== team);
     const inside = flags.find((f) => f.playerInside);
     let next;
     if (inside) {
-      if (inside.owner === team) next = (inside.presence[enemyTeam] || 0) > 0 ? `Contested at ${inside.id} — clear the hostiles` : `Holding ${inside.id} · ${inside.name} — defend it`;
+      if (inside.contested) next = `Contested at ${inside.id} — clear the hostiles`;
+      else if (inside.owner === team) next = `Holding ${inside.id} · ${inside.name} — defend it`;
       else next = inside.capturingTeam === team ? `Capturing ${inside.id}… stay in the zone` : `Capture ${inside.id} · ${inside.name}`;
     } else if (threatened.length) next = `Defend ${threatened.map((f) => f.id).join(' / ')} — Bravo is taking it`;
     else if (capturable.length) next = `Capture ${capturable.map((f) => f.id).join(' ')} · +1 per flag/sec`;

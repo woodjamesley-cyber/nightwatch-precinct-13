@@ -1,0 +1,20 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--mute-audio'] });
+const context = await browser.newContext({ viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1' });
+const page = await context.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+await page.goto('http://127.0.0.1:3001/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+await page.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
+await page.evaluate(() => {
+  const g = window.__game;
+  g.settings.controls.inputMode = 'touch';
+  g.settings.video.resolutionScale = 0.4; g.settings.video.preset = 'minimal';
+  g.settings.bodycam.motionBlur = 0; g.settings.bodycam.bloom = 0; g.settings.bodycam.lensDirt = 0;
+  g.applyVisualSettings(); g.debug.startTdm();
+});
+await page.waitForFunction(() => window.__game.state === 'playing', null, { timeout: 30000 });
+await page.waitForTimeout(3500);
+await page.screenshot({ path: 'shots/mobile_landscape.png' });
+console.log(JSON.stringify({ errors, touch: await page.evaluate(() => window.__game.ui.touch.visible) }));
+await browser.close();

@@ -216,8 +216,9 @@ export class Benchmark {
       this.notes.push('Bodycam filter is OFF (clean look). Bodycam lens values were not tuned.');
     }
     const changes = rows.filter((r) => r.before !== r.after).length;
-    if (passed) this.notes.push('Profile marked CUSTOM. Every tuned value remains editable in Settings.');
-    else this.notes.push('This device is still below target at the lowest safe automatic tuning. You can lower render resolution manually or close other GPU-heavy tabs.');
+    if (passed) {
+      if (changes > 0) this.notes.push('Profile marked CUSTOM. Every tuned value remains editable in Settings.');
+    } else this.notes.push('This device is still below target at the lowest safe automatic tuning. You can lower render resolution manually or close other GPU-heavy tabs.');
     if (changes === 0) this.notes.push('Nothing needed changing.');
     // if failed, the most aggressive tuned settings stay applied for the user to keep or revert
     this.result = {
@@ -235,7 +236,10 @@ export class Benchmark {
     const g = this.g, prev = this.prev;
     if (keep) {
       g.settings = this.tuned;
-      g.settings.video.preset = 'custom';
+      const b0 = this.beforeSettings || {};
+      const differs = (a, b, skip) => !!a && !!b && Object.keys(a).some((k) => k !== skip && JSON.stringify(a[k]) !== JSON.stringify(b[k]));
+      if (differs(g.settings.video, b0.video, 'preset')) g.settings.video.preset = 'custom';
+      if (differs(g.settings.bodycam, b0.bodycam, 'preset')) g.settings.bodycam.preset = 'custom';
       g.saveSettings();
     } else {
       g.settings = this.beforeSettings;
@@ -246,7 +250,8 @@ export class Benchmark {
     g.ui.showBenchmark(null);
     if (prev.state === 'paused') {
       g.state = 'paused';
-      g.ui.showScreen('pause');
+      // Return to the Settings screen when the benchmark was started there instead of dropping to Pause.
+      g.ui.showScreen(prev.returnScreen === 'settings' ? 'settings' : 'pause');
       g.audio?.setMode('pause');
     } else {
       g.state = 'menu'; g.menuT = 0;

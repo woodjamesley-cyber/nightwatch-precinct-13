@@ -1,6 +1,8 @@
 // In-game HUD: bodycam stamp, compass, crosshair, vitals, weapon, radar, killfeed, radio, markers.
 import { CITY_ROADS } from './world/citydata.js';
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// Player-facing wording for build validation reason codes.
+const REASON_LABEL = { STAIRWELL: 'NEEDS OPEN SPACE', STAIRWAY: 'BLOCKED BY STAIRS', INVALID: 'INVALID SPOT', BLOCKED: 'BLOCKED', 'OUT OF BOUNDS': 'OUT OF BOUNDS', 'NO MATERIALS': 'NO MATERIALS' };
 
 export class HUD {
   constructor(game, root) {
@@ -127,7 +129,7 @@ export class HUD {
 
   setActive(v) {
     this.el.classList.toggle('active', !!v);
-    if (!v) this.radioCur = null;
+    if (!v) { this.radioCur = null; this.refs.radio?.classList.remove('show'); }
   }
 
   _txt(el, t) { if (el && el._t !== t) { el._t = t; el.textContent = t; } }
@@ -162,14 +164,15 @@ export class HUD {
     // Outer 64 m road grid (5 m wide roads on chunk boundaries).
     c.fillStyle = '#1d4f78';
     for (let g = 0; g <= 16; g++) {
-      const x = g * 64, z = g * 64;
-      c.fillRect(rx(x) - 2.5, 0, 5, h); c.fillRect(0, rz(z) - 2.5, w, 5);
+      // City bounds start at -512, so the road grid must go through rx()/rz() like every other radar layer.
+      const x = rx(g * 64), z = rz(g * 64);
+      c.fillRect(x - 2.5, 0, 5, h); c.fillRect(0, z - 2.5, w, 5);
     }
     // Core road grid + block hint.
     for (let iz = 0; iz < 16; iz++) for (let ix = 0; ix < 16; ix++) {
       if (ix >= 6 && ix <= 9 && iz >= 6 && iz <= 9) continue;
       c.fillStyle = ((ix + iz) & 1) ? '#123a5c' : '#164468';
-      c.fillRect(ix * 64 + 4, iz * 64 + 4, 56, 56);
+      c.fillRect(rx(ix * 64 + 4), rz(iz * 64 + 4), 56, 56);
     }
     c.fillStyle = '#1f5885';
     for (const r of Object.values(CITY_ROADS)) c.fillRect(rx(r.x1), rz(r.z1), (r.x2 - r.x1) * S, (r.z2 - r.z1) * S);
@@ -316,6 +319,7 @@ export class HUD {
   killfeedAdd(html) {
     this.killfeed.push({ html, t: this.game.time });
     if (this.killfeed.length > 6) this.killfeed.shift();
+    this._kfCount = this.killfeed.length;
     this.refs.killfeed.innerHTML = this.killfeed.map((k) => `<div class="kf-item">${k.html}</div>`).join('');
   }
   banner(title, sub = '', dur = 3.2) {
@@ -435,7 +439,7 @@ export class HUD {
       R.interact.classList.toggle('press', !!inter.press);
       const lbl = inter.label || 'INTERACT';
       this._txt(R['int-label'], lbl);
-      this._txt(R['int-key'], s.interactKey || 'F');
+      this._txt(R['int-key'], s.touchMode ? 'USE' : (s.interactKey || 'F'));
       if (!!inter.press) this._txt(R['int-hint'], s.touchMode ? 'TAP USE' : 'PRESS');
       else this._txt(R['int-hint'], s.touchMode ? 'HOLD USE' : 'HOLD TO ' + lbl.toUpperCase());
       R['int-fill'].style.width = inter.press ? '0%' : `${Math.round((inter.progress || 0) * 100)}%`;
@@ -463,6 +467,7 @@ export class HUD {
     this._txt(R['wpn-mode'], def.auto ? 'AUTO' : 'SEMI');
     this._txt(R['wpn-slot'], p.current === 'primary' ? 'PRIMARY' : 'SIDEARM');
     this._txt(R['wpn-alt'], p.current === 'primary' ? 'P-9 SIDEARM [2]' : `${WEAPON_LABEL(p.primaryId)} [1]`);
+    R['wpn-alt'].classList.remove('hidden');
     R['wpn-mag'].classList.toggle('low', slot.mag <= Math.max(2, Math.ceil(def.mag * 0.2)));
     R['wpn-reload'].style.opacity = p.reloading ? '1' : '0';
     if (p.reloading) R['wpn-reload-fill'].style.width = `${clamp(1 - p.reloadT / p.reloadDur, 0, 1) * 100}%`;
@@ -484,7 +489,7 @@ export class HUD {
       this._txt(R['veh-speed'], String(veh.speed));
       this._txt(R['veh-gun'], veh.gunName);
       this._txt(R['veh-mag'], String(veh.mag).padStart(2, '0'));
-      R['veh-mag'].classList.toggle('low', veh.mag <= Math.max(1, Math.ceil(veh.magSize * 0.2)));
+      R['veh-mag'].classList.toggle('low', veh.mag <= Math.floor(veh.magSize * 0.2));
       this._txt(R['veh-state'], veh.reloading ? 'RELOADING' : (veh.reversing ? 'REVERSE' : vecState(veh)));
       R['veh-reload'].style.opacity = veh.reloading ? '1' : '0';
       R['veh-reload-fill'].style.width = veh.reloading ? `${Math.round(veh.reloadPct * 100)}%` : '0%';
@@ -560,7 +565,7 @@ export class HUD {
     this._txt(R['bp-title'], title);
     const sub = mode === 'edit'
       ? `${b.editRemoved || 0} / ${b.editTotal || 9} TILES REMOVED · ${keys.confirm || keys.edit || 'G'} CONFIRM`
-      : mode === 'build' ? `${b.materialName} · ROT ${(b.rotation || 0) * 90}°${b.active && !b.valid && b.reason ? ' · ' + b.reason : ''}`
+      : mode === 'build' ? `${b.materialName} · ROT ${(b.rotation || 0) * 90}°${b.active && !b.valid && b.reason ? ' · ' + (REASON_LABEL[b.reason] || b.reason) : ''}`
       : mode === 'harvest' ? `${b.counts.wood} WOOD · ${b.counts.brick} BRICK · ${b.counts.metal} METAL`
       : (touch ? 'BUILD / PICK BUTTONS' : isPad ? `${keys.mode || 'B'} BUILD · HOLD ${keys.mode || 'B'} EDIT` : `${keys.mode || 'Q'} BUILD · ${keys.harvest || 'B'} PICKAXE`);
     this._txt(R['bp-sub'], sub);
@@ -577,7 +582,7 @@ export class HUD {
         const ps = [['wall', 'WALL', keys.wall], ['floor', 'FLOOR', keys.floor], ['stairs', 'STAIRS', keys.stairs], ['roof', 'ROOF', keys.roof]];
         R['bp-pieces'].innerHTML = ps.map(([id, name, key]) => `<span class="bp-piece ${b.pieceType === id ? 'sel' : ''}"><kbd>${key || ''}</kbd>${name}</span>`).join('');
       }
-      const aimHtml = b.valid ? `<span class="bp-ok">READY · ${b.materialName} ${b.pieceName} · ${b.cost} MATS</span>` : `<span class="bp-warn">${b.reason || 'CANNOT BUILD HERE'}</span>`;
+      const aimHtml = b.valid ? `<span class="bp-ok">READY · ${b.materialName} ${b.pieceName} · ${b.cost} MATS</span>` : `<span class="bp-warn">${REASON_LABEL[b.reason] || b.reason || 'CANNOT BUILD HERE'}</span>`;
       if (this._bpAimKey !== aimHtml) { this._bpAimKey = aimHtml; R['bp-aim'].innerHTML = aimHtml; }
       R['bp-aim'].classList.add('show');
       this._bpHintKey = '';
@@ -596,9 +601,9 @@ export class HUD {
       this._bpHintKey = '';
     } else { R['bp-aim'].classList.remove('show'); this._bpHintKey = ''; }
     const hint = mode === 'edit'
-      ? (touch ? 'FIRE SELECT · AIM / ROT RESET · EDIT CONFIRM · BUILD EXIT' : isPad ? `${keys.fire || 'RT'} SELECT / DRAG · ${keys.confirm || keys.edit || 'B'} CONFIRM · ${keys.reset || keys.rotate || 'R3'} RESET` : `LMB SELECT / DRAG · ${keys.confirm || keys.edit || 'G'} CONFIRM · ${keys.reset || 'RMB'} / ${keys.rotate || 'R'} RESET · ${keys.mode || 'Q'} EXIT`)
+      ? (touch ? 'FIRE SELECT · RESET · OK CONFIRM · BUILD EXIT' : isPad ? `${keys.fire || 'RT'} SELECT / DRAG · ${keys.confirm || keys.edit || 'B'} CONFIRM · ${keys.reset || keys.rotate || 'R3'} RESET` : `LMB SELECT / DRAG · ${keys.confirm || keys.edit || 'G'} CONFIRM · ${keys.reset || 'RMB'} / ${keys.rotate || 'R'} RESET · ${keys.mode || 'Q'} EXIT`)
       : mode === 'build'
-        ? (touch ? 'FIRE PLACE · AIM MAT · ROT / EDIT · BUILD EXIT' : isPad ? `${keys.wall || 'RT'}/${keys.floor || 'RB'}/${keys.stairs || 'LT'}/${keys.roof || 'LB'} SELECT / PLACE · ${keys.harvest || 'Y'} PICK · ${keys.material || 'D-LEFT'} MAT · ${keys.rotate || 'R3'} ROT · HOLD ${keys.edit || 'B'} EDIT · ${keys.mode || 'B'} EXIT` : `LMB PLACE · ${keys.material || 'RMB'} MAT · ${keys.rotate || 'R'} ROT · ${keys.edit || 'G'} EDIT · ${keys.mode || 'Q'} EXIT`)
+        ? (touch ? 'FIRE PLACE · MAT · ROT / EDIT · BUILD EXIT' : isPad ? `${keys.wall || 'RT'}/${keys.floor || 'RB'}/${keys.stairs || 'LT'}/${keys.roof || 'LB'} SELECT / PLACE · ${keys.harvest || 'Y'} PICK · ${keys.material || 'D-LEFT'} MAT · ${keys.rotate || 'R3'} ROT · HOLD ${keys.edit || 'B'} EDIT · ${keys.mode || 'B'} EXIT` : `LMB PLACE · ${keys.material || 'RMB'} MAT · ${keys.rotate || 'R'} ROT · ${keys.edit || 'G'} EDIT · ${keys.mode || 'Q'} EXIT`)
         : mode === 'harvest'
           ? (touch ? 'FIRE SWING · PICK HOLSTER' : isPad ? `${keys.fire || 'RT'} SWING · ${keys.harvest || 'Y'} HOLSTER · ${keys.mode || 'B'} BUILD` : `LMB SWING · ${keys.harvest || 'B'} HOLSTER`)
           : (touch ? 'PICKAXE GATHERS WOOD, BRICK AND METAL' : isPad ? `${keys.mode || 'B'} BUILD · HOLD ${keys.mode || 'B'} EDIT WALL · ${keys.harvest || 'Y'} PICKAXE` : `${keys.wall || 'F1'} / ${keys.floor || 'F2'} / ${keys.stairs || 'F3'} / ${keys.roof || 'F4'} PIECES · ${keys.edit || 'G'} EDIT · ${keys.rotate || 'R'} ROTATE`);
@@ -613,6 +618,7 @@ export class HUD {
     if (!guide) return;
     let sel = null;
     if (guide === 'move') sel = '.touch-stick';
+    else if (guide === 'look') sel = '.touch-look';
     else if (guide === 'aim') sel = '[data-touch="ads"]';
     else if (['fire', 'reload', 'crouch', 'interact', 'sprint'].includes(guide)) sel = `[data-touch="${guide}"]`;
     const el = sel ? doc.querySelector(sel) : null;
@@ -635,9 +641,13 @@ export class HUD {
     R.objective.classList.toggle('dim', false);
     const nextText = hud.next || '';
     this._txt(R['obj-next-text'], nextText || '—');
-    R['obj-next'].classList.toggle('show', !!nextText);
+    // While the interact prompt is visible it already shows the hold instruction; do not repeat it in NEXT.
+    R['obj-next'].classList.toggle('show', !!nextText && !(hud.interact && hud.interact.near));
     R['obj-next'].classList.toggle('pulse', !!nextText && !!hud.guide);
-    this._applyGuide(hud.guide || '');
+    // With auto-sprint on, step 6 is completed by pushing the move stick, so guide the stick instead of the RUN button.
+    const autoSprint = this.game?.settings?.controls?.autoSprint !== false;
+    const guide = (hud.guide === 'sprint' && autoSprint) ? 'move' : (hud.guide || '');
+    this._applyGuide(guide);
     if (isTdm) {
       this._txt(R['score-a'], String(hud.scoreAlpha)); this._txt(R['score-b'], String(hud.scoreBravo));
       this._txt(R['score-target'], `FIRST TO ${hud.scoreTarget}`);
@@ -685,14 +695,19 @@ export class HUD {
         R['obj-steps']._h = key;
         R['obj-steps'].innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('');
       }
-      R['obj-bar'].style.display = hud.surviveT !== null && hud.surviveT !== undefined ? 'block' : 'none';
-      if (hud.surviveT !== null && hud.surviveT !== undefined) R['obj-bar-fill'].style.width = `${clamp(1 - hud.surviveT / (hud.surviveTotal || 1), 0, 1) * 100}%`;
+      if (hud.boss) {
+        R['obj-bar'].style.display = 'block';
+        R['obj-bar-fill'].style.width = `${clamp(hud.boss.hp / Math.max(1, hud.boss.max), 0, 1) * 100}%`;
+      } else {
+        R['obj-bar'].style.display = hud.surviveT !== null && hud.surviveT !== undefined ? 'block' : 'none';
+        if (hud.surviveT !== null && hud.surviveT !== undefined) R['obj-bar-fill'].style.width = `${clamp(1 - hud.surviveT / (hud.surviveTotal || 1), 0, 1) * 100}%`;
+      }
     } else if (hud.mode === 'tutorial') {
-      this._txt(R['obj-code'], `TRAINING // ${hud.stepIndex + 1} OF ${hud.stepTotal}`);
+      this._txt(R['obj-code'], hud.tutorialComplete ? 'TRAINING // COMPLETE' : `TRAINING // ${hud.stepIndex + 1} OF ${hud.stepTotal}`);
       this._txt(R['obj-title'], hud.objective || '—');
       this._txt(R['obj-sub'], hud.sub || '');
-      const total = hud.stepTotal || 0, idx = hud.stepIndex || 0;
-      const key = `${idx}/${total}`;
+      const total = hud.stepTotal || 0, idx = Math.min(hud.stepIndex || 0, total);
+      const key = `${idx}/${total}|${hud.tutorialComplete ? 'c' : 'n'}`;
       if (R['obj-steps']._h !== key) {
         R['obj-steps']._h = key;
         R['obj-steps'].innerHTML = Array.from({ length: total }, (_, i) => `<i class="${i < idx ? 'done' : i === idx ? 'cur' : ''}"></i>`).join('');
@@ -704,11 +719,15 @@ export class HUD {
       this._txt(R['obj-title'], hud.objective || 'HOLD THE PRECINCT');
       this._txt(R['obj-sub'], hud.sub || '');
       const wave = hud.wave || 0;
-      if (R['obj-steps']._h !== `w${wave}`) {
-        R['obj-steps']._h = `w${wave}`;
+      const bossKey = `w${wave}|${hud.bossAlive ? 'b' : 'n'}`;
+      if (R['obj-steps']._h !== bossKey) {
+        R['obj-steps']._h = bossKey;
         R['obj-steps'].innerHTML = `<span class="wave-chip">WAVE ${Math.max(1, wave)}${hud.bossAlive ? ' // BOSS' : ''}</span>`;
       }
-      R['obj-bar'].style.display = 'none';
+      if (hud.boss) {
+        R['obj-bar'].style.display = 'block';
+        R['obj-bar-fill'].style.width = `${clamp(hud.boss.hp / Math.max(1, hud.boss.max), 0, 1) * 100}%`;
+      } else R['obj-bar'].style.display = 'none';
     }
   }
 }

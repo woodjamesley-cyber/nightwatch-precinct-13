@@ -316,9 +316,9 @@ function patchTexture(kind, big = false) {
   return (TEX[key] = toTexture(c));
 }
 
-// Mask / face textures drawn on planes just in front of the head.
-function maskTexture(style) {
-  const key = `mask|${style}`;
+// Mask / face textures drawn on planes just in front of the head. `skin` lets open-face masks match the head tint.
+function maskTexture(style, skin = '#c99a78') {
+  const key = `mask|${style}|${skin}`;
   if (TEX[key] !== undefined) return TEX[key];
   const S = 256;
   const c = makeCanvas(S, S);
@@ -371,7 +371,7 @@ function maskTexture(style) {
     ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 3;
     for (let x = 8; x < S; x += 14) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, S); ctx.stroke(); }
     // eye opening
-    ctx.fillStyle = '#c99a78';
+    ctx.fillStyle = skin;
     ctx.beginPath(); ctx.ellipse(128, 108, 82, 34, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = 'rgba(20,16,14,0.45)';
     ctx.fillRect(50, 84, 62, 42); ctx.fillRect(144, 84, 62, 42);
@@ -389,7 +389,7 @@ function maskTexture(style) {
     ctx.beginPath(); ctx.moveTo(88, 190); ctx.lineTo(168, 190); ctx.stroke();
   } else {
     // bandana face: skin, eye shadow, bright red bandana over lower half
-    ctx.fillStyle = '#c99a78';
+    ctx.fillStyle = skin;
     ctx.fillRect(0, 0, S, S);
     ctx.fillStyle = 'rgba(25,18,14,0.5)';
     ctx.fillRect(50, 78, 60, 42); ctx.fillRect(146, 78, 60, 42);
@@ -431,9 +431,9 @@ function normalizeWeapon(id, kind, variant) {
 
 // CC0 Poly Haven PBR sets for character gear (grayscale diffuse is tinted by the outfit colour).
 const CHARACTER_PBR = {
-  uniform: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.65, roughness: 1.0 } },
-  pants: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.6, ry: 2.6, opts: { normalScale: 0.7, roughness: 1.0 } },
-  vest: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 2.2, ry: 2.2, opts: { normalScale: 0.85, roughness: 1.0 } },
+  uniform: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.4, ry: 2.4, opts: { normalScale: 0.42, roughness: 1.0 } },
+  pants: { spec: { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, rx: 2.6, ry: 2.6, opts: { normalScale: 0.46, roughness: 1.0 } },
+  vest: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 2.2, ry: 2.2, opts: { normalScale: 0.62, roughness: 1.0 } },
   armor: { spec: { diff: 'metal_gray', nor: 'metal', rough: 'metal' }, rx: 2.0, ry: 2.0, opts: { normalScale: 0.55, roughness: 0.9, metalness: 0.55 } },
   boots: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.9, roughness: 1.0 } },
   gloves: { spec: { diff: 'leather_gray', nor: 'leather', rough: 'leather' }, rx: 3.0, ry: 3.0, opts: { normalScale: 0.8, roughness: 1.0 } },
@@ -509,7 +509,8 @@ export class CharacterModel {
     // CC0 Poly Haven cloth, leather and metal maps replace the flat procedural look when loaded.
     const pbr = CHARACTER_PBR[key];
     if (pbr) {
-      const tint = new THREE.Color(color).multiplyScalar(1.22).getHex();
+      // Mild tint lift keeps the outfit colour readable without washing out PBR contrast.
+      const tint = new THREE.Color(color).multiplyScalar(1.06).getHex();
       applyPBR(m, pbr.spec, pbr.rx, pbr.ry, { ...pbr.opts, color: tint });
     }
     return m;
@@ -519,33 +520,34 @@ export class CharacterModel {
     const boss = this.isBoss, player = this.isPlayer, ally = this.isAlly;
     const v = this.variant % 4;
     this.mats = {};
-    const skinTones = [0xd9a47e, 0xb97f5c, 0xe8b894, 0x8d5f45];
+    const skinTones = [0xdba57d, 0xb97e58, 0xefc3a0, 0x8a5a3c];
 
     if (player) {
-      this._mat('uniform', 0x2456b8, { roughness: 0.62, metalness: 0.06 });
-      this._mat('pants', 0x162b55, { roughness: 0.7, metalness: 0.04 });
-      this._mat('vest', 0x17233d, { roughness: 0.58, metalness: 0.12 });
-      this._mat('armor', 0x314a78, { roughness: 0.42, metalness: 0.35 });
-      this._mat('skin', skinTones[0], { roughness: 0.75, metalness: 0.0 });
-      this._mat('boots', 0x1b1f2a, { roughness: 0.8, metalness: 0.05 });
-      this._mat('gloves', 0x232b3a, { roughness: 0.7, metalness: 0.05 });
+      // Three-value royal blue / navy / charcoal blocking with sparse orange accents.
+      this._mat('uniform', 0x2b62d9, { roughness: 0.62, metalness: 0.06 });
+      this._mat('pants', 0x172b52, { roughness: 0.7, metalness: 0.04 });
+      this._mat('vest', 0x14223c, { roughness: 0.58, metalness: 0.1 });
+      this._mat('armor', 0x3b5a8c, { roughness: 0.42, metalness: 0.32 });
+      this._mat('skin', skinTones[0], { roughness: 0.72, metalness: 0.0 });
+      this._mat('boots', 0x181c26, { roughness: 0.8, metalness: 0.05 });
+      this._mat('gloves', 0x1c2432, { roughness: 0.7, metalness: 0.04 });
       this._mat('gun', 0x2b3445, { roughness: 0.38, metalness: 0.55 });
       this._mat('gunAccent', 0xff9f1c, { roughness: 0.45, metalness: 0.25 });
       this._mat('accent', 0xff9f1c, { roughness: 0.5, metalness: 0.15 });
-      this._mat('glow', 0xffd27a, { emissive: 0xff9a1f, emissiveIntensity: 2.4, roughness: 0.35, metalness: 0.0 });
+      this._mat('glow', 0xffd27a, { emissive: 0xff9a1f, emissiveIntensity: 0.95, roughness: 0.35, metalness: 0.0 });
       this.accentHex = 0xff9f1c; this.glowHex = 0xff9a1f;
     } else if (ally) {
-      this._mat('uniform', 0x2a63c4, { roughness: 0.62, metalness: 0.06 });
-      this._mat('pants', 0x1b3566, { roughness: 0.7, metalness: 0.04 });
-      this._mat('vest', 0x1a2a47, { roughness: 0.58, metalness: 0.12 });
-      this._mat('armor', 0x35507e, { roughness: 0.42, metalness: 0.35 });
-      this._mat('skin', skinTones[v % skinTones.length], { roughness: 0.75, metalness: 0.0 });
+      this._mat('uniform', 0x2b63cf, { roughness: 0.62, metalness: 0.06 });
+      this._mat('pants', 0x1a315f, { roughness: 0.7, metalness: 0.04 });
+      this._mat('vest', 0x16273f, { roughness: 0.58, metalness: 0.1 });
+      this._mat('armor', 0x36527f, { roughness: 0.42, metalness: 0.32 });
+      this._mat('skin', skinTones[v % skinTones.length], { roughness: 0.72, metalness: 0.0 });
       this._mat('boots', 0x1a1e28, { roughness: 0.8, metalness: 0.05 });
       this._mat('gloves', 0x202838, { roughness: 0.7, metalness: 0.05 });
       this._mat('gun', 0x2a3344, { roughness: 0.38, metalness: 0.55 });
       this._mat('gunAccent', 0x2fe6ff, { roughness: 0.45, metalness: 0.25 });
       this._mat('accent', 0x2fe6ff, { roughness: 0.5, metalness: 0.15 });
-      this._mat('glow', 0xaef7ff, { emissive: 0x2fe6ff, emissiveIntensity: 2.6, roughness: 0.35, metalness: 0.0 });
+      this._mat('glow', 0xaef7ff, { emissive: 0x2fe6ff, emissiveIntensity: 0.95, roughness: 0.35, metalness: 0.0 });
       this.accentHex = 0x2fe6ff; this.glowHex = 0x2fe6ff;
     } else if (boss) {
       this._mat('uniform', 0x1c2029, { roughness: 0.66, metalness: 0.1 });
@@ -558,7 +560,7 @@ export class CharacterModel {
       this._mat('gun', 0x232833, { roughness: 0.36, metalness: 0.6 });
       this._mat('gunAccent', 0x8f241e, { roughness: 0.42, metalness: 0.35 });
       this._mat('accent', 0x9a221c, { roughness: 0.48, metalness: 0.25 });
-      this._mat('glow', 0xffc0b0, { emissive: 0xff2a1a, emissiveIntensity: 3.2, roughness: 0.35, metalness: 0.0 });
+      this._mat('glow', 0xffc0b0, { emissive: 0xff2a1a, emissiveIntensity: 0.95, roughness: 0.35, metalness: 0.0 });
       this.accentHex = 0xff2a1a; this.glowHex = 0xff2a1a;
     } else {
       const outfits = [
@@ -580,14 +582,14 @@ export class CharacterModel {
       this._mat('accent', o.accent, { roughness: 0.55, metalness: 0.12 });
       this._mat('hood', o.hood, { roughness: 0.72, metalness: 0.02 });
       this._mat('mask', 0x1a1d24, { roughness: 0.8, metalness: 0.02 });
-      this._mat('glow', 0xffc2b5, { emissive: 0xff2a1c, emissiveIntensity: 3.0, roughness: 0.35, metalness: 0.0 });
+      this._mat('glow', 0xffc2b5, { emissive: 0xff2a1c, emissiveIntensity: 0.95, roughness: 0.35, metalness: 0.0 });
       this.accentHex = 0xff2a1e; this.glowHex = 0xff2a1c;
     }
   }
 
   // ---- build orchestrator ----
   _build() {
-    const boss = this.isBoss, srt = this.isSrt, player = this.isPlayer;
+    const boss = this.isBoss, srt = this.isSrt, player = this.isPlayer, ally = this.isAlly;
     const m = this.mats;
     this.group = new THREE.Group();
     this.group.name = `char-${this.kind}-${this.variant}`;
@@ -595,10 +597,13 @@ export class CharacterModel {
     this.rig.scale.setScalar(this.scale);
     this.group.add(this.rig);
 
-    const bulkArm = boss ? 1.42 : (player ? 1.04 : 1.0);
-    const bulkLeg = boss ? 1.38 : (player ? 1.02 : 1.0);
-    const torsoW = boss ? 0.60 : (srt ? 0.45 : 0.44);
-    const torsoD = boss ? 0.34 : (srt ? 0.25 : 0.24);
+    const v = this.variant % 4;
+    // Athletic heroic build for SRT; each suspect variant gets a different body silhouette.
+    const susBulk = [0.97, 1.08, 0.92, 1.03][v];
+    const bulkArm = boss ? 1.42 : player ? 1.0 : ally ? [1.0, 0.96, 1.04, 0.98][v] : susBulk;
+    const bulkLeg = boss ? 1.38 : player ? 1.0 : ally ? [1.0, 0.96, 1.04, 0.98][v] : 1 + (susBulk - 1) * 0.9;
+    const torsoW = boss ? 0.60 : srt ? 0.42 : 0.42 + (susBulk - 1) * 0.14;
+    const torsoD = boss ? 0.34 : srt ? 0.245 : 0.23 + (susBulk - 1) * 0.1;
     const chestY = 0.45;
     this._dims = { bulkArm, bulkLeg, torsoW, torsoD, chestY };
 
@@ -619,7 +624,7 @@ export class CharacterModel {
     else if (boss) this._buildBossHead(m);
     else this._buildSuspectHead(m, this.variant % 4);
 
-    const shoulderHalf = torsoW / 2 + 0.045 * bulkArm;
+    const shoulderHalf = torsoW / 2 + 0.028 * bulkArm;
     this._shoulderHalf = shoulderHalf;
     this._buildArms(m, shoulderHalf);
 
@@ -648,7 +653,7 @@ export class CharacterModel {
       this.hips.add(hip);
       // Hip joint, sculpted thigh and fabric cargo pocket.
       add(hip, sphereGeo(0.098 * bulkLeg, 12, 8), m.pants, 0, -0.005, 0).scale.set(1.0, 0.86, 0.96);
-      const thigh = add(hip, capsuleGeo(0.093 * bulkLeg, 0.28, 12), m.pants, 0, -0.22, 0);
+      const thigh = add(hip, capsuleGeo(0.098 * bulkLeg, 0.28, 12), m.pants, 0, -0.22, 0);
       thigh.scale.set(1.0, 1.0, 0.95);
       soft(hip, 0.075, 0.135, 0.115, m.vest, side * 0.07 * bulkLeg, -0.25, 0.015, 0.02);
       soft(hip, 0.08, 0.028, 0.12, m.vest, side * 0.07 * bulkLeg, -0.18, 0.015, 0.012);
@@ -676,7 +681,7 @@ export class CharacterModel {
       const knee = new THREE.Group();
       knee.position.set(0, -0.44, 0);
       hip.add(knee);
-      const shin = add(knee, capsuleGeo(0.078 * bulkLeg, 0.24, 12), m.pants, 0, -0.2, 0);
+      const shin = add(knee, capsuleGeo(0.082 * bulkLeg, 0.24, 12), m.pants, 0, -0.2, 0);
       shin.scale.set(1.0, 1.0, 0.96);
       // Articulated knee pad with upper and lower straps.
       const kp = add(knee, sphereGeo(0.088 * bulkLeg, 12, 8), boss || srt ? m.armor : m.accent, 0, -0.045, -0.076);
@@ -726,7 +731,7 @@ export class CharacterModel {
     soft(this.spine, 0.09, 0.028, 0.105, m.accent, torsoW * 0.36, 0.172, 0.05, 0.011);
     for (const sx of [-1, 1]) soft(this.spine, 0.018, 0.08, 0.012, m.armor, sx * torsoW * 0.36, 0.13, -0.004, 0.005);
     // torso under-suit: waist taper, ribcage and chest volume
-    add(this.spine, cylGeo(torsoW * 0.44, torsoW * 0.4, 0.26, 12), m.uniform, 0, 0.27, 0).scale.set(1.0, 1.0, 0.58);
+    add(this.spine, cylGeo(torsoW * 0.45, torsoW * 0.365, 0.26, 12), m.uniform, 0, 0.27, 0).scale.set(1.0, 1.0, 0.58);
     add(this.spine, sphereGeo(torsoW * 0.53, 14, 9), m.uniform, 0, 0.45, 0).scale.set(1.0, 0.52, 0.64);
     soft(this.spine, torsoW * 0.96, 0.34, torsoD * 0.96, m.uniform, 0, chestY, 0, 0.045);
     // trapezius slopes, collar ring and sternum seam
@@ -889,77 +894,85 @@ export class CharacterModel {
 
   _buildSrtHead(m, player) {
     const h = this.headGroup;
-    // Neck, gaiter and sculpted head base.
+    const v = this.variant % 4;
+    // Neck, short gaiter and sculpted head base. The face stays open like a hero character.
     add(h, cylGeo(0.06, 0.072, 0.1, 10), m.vest, 0, -0.08, 0);
-    add(h, torusGeo(0.062, 0.018, 6, 14), m.vest, 0, -0.058, 0).rotation.x = Math.PI / 2;
-    this.headMesh = add(h, sphereGeo(0.14, 14, 10), m.skin, 0, 0.03, 0);
-    this.headMesh.scale.set(0.95, 1.08, 1.0);
-    // Balaclava / chin strap wraps the lower face.
-    add(h, sphereGeo(0.128, 14, 8), m.vest, 0, -0.048, -0.018).scale.set(1.0, 0.7, 1.02);
-    for (const sx of [-1, 1]) soft(h, 0.018, 0.15, 0.026, m.vest, sx * 0.128, -0.045, -0.055, 0.008).rotation.z = sx * 0.16;
-    // Rounded helmet shell with rim, cover bands and raised top ridge.
-    const dome = add(h, domeGeo(0.176, 16, 8, Math.PI * 0.48), m.armor, 0, 0.072, 0.008);
-    dome.scale.set(1.0, 1.02, 1.06);
-    add(h, torusGeo(0.17, 0.018, 6, 20), m.vest, 0, 0.088, 0.008).rotation.x = Math.PI / 2;
-    const rim = add(h, cylGeo(0.178, 0.182, 0.034, 16), m.vest, 0, 0.096, 0.008);
-    rim.scale.set(1.0, 1.0, 1.05);
-    soft(h, 0.24, 0.028, 0.095, m.armor, 0, 0.108, -0.14, 0.014);
-    const ridge = soft(h, 0.075, 0.045, 0.28, m.armor, 0, 0.24, 0.01, 0.022);
-    ridge.rotation.x = -0.05;
-    soft(h, 0.032, 0.018, 0.25, m.accent, 0, 0.268, 0.01, 0.008);
+    this.headMesh = add(h, sphereGeo(0.14, 16, 12), m.skin, 0, 0.03, 0);
+    this.headMesh.scale.set(0.94, 1.08, 1.0);
+    // Short neck gaiter sits under the jaw; slim chin straps and ears keep the face readable.
+    add(h, cylGeo(0.075, 0.088, 0.085, 12), m.vest, 0, -0.097, 0);
+    add(h, torusGeo(0.074, 0.02, 6, 14), m.vest, 0, -0.054, 0).rotation.x = Math.PI / 2;
     for (const sx of [-1, 1]) {
-      soft(h, 0.036, 0.036, 0.26, m.vest, sx * 0.145, 0.17, 0.01, 0.016).rotation.z = sx * 0.35;
-      soft(h, 0.042, 0.075, 0.19, m.armor, sx * 0.168, 0.075, 0.02, 0.02);
-      soft(h, 0.03, 0.028, 0.22, m.armor, sx * 0.176, 0.1, 0.02, 0.012);
-      soft(h, 0.026, 0.06, 0.07, m.vest, sx * 0.14, 0.13, 0.135, 0.012);
+      soft(h, 0.016, 0.14, 0.024, m.vest, sx * 0.126, -0.02, -0.026, 0.007).rotation.z = sx * 0.12;
+      const ear = add(h, sphereGeo(0.036, 8, 6), m.skin, sx * 0.134, 0.022, 0.012);
+      ear.scale.set(0.48, 1.0, 0.72);
+    }
+    // Rounded helmet shell raised above the brow. The rim sits high so the whole open face reads clearly.
+    const dome = add(h, domeGeo(0.176, 16, 8, Math.PI * 0.48), m.armor, 0, 0.128, 0.008);
+    dome.scale.set(1.0, 0.86, 1.05);
+    add(h, torusGeo(0.168, 0.018, 6, 20), m.vest, 0, 0.13, 0.008).rotation.x = Math.PI / 2;
+    const rim = add(h, cylGeo(0.176, 0.18, 0.03, 16), m.vest, 0, 0.136, 0.008);
+    rim.scale.set(1.0, 1.0, 1.04);
+    soft(h, 0.235, 0.026, 0.085, m.armor, 0, 0.15, -0.142, 0.013);
+    const ridge = soft(h, 0.075, 0.04, 0.26, m.armor, 0, 0.275, 0.012, 0.02);
+    ridge.rotation.x = -0.05;
+    soft(h, 0.03, 0.016, 0.23, m.accent, 0, 0.298, 0.012, 0.007);
+    for (const sx of [-1, 1]) {
+      soft(h, 0.028, 0.028, 0.17, m.vest, sx * 0.148, 0.195, 0.012, 0.013).rotation.z = sx * 0.3;
+      soft(h, 0.038, 0.07, 0.18, m.armor, sx * 0.162, 0.115, 0.022, 0.018);
+      soft(h, 0.026, 0.026, 0.2, m.armor, sx * 0.17, 0.132, 0.022, 0.011);
+      soft(h, 0.024, 0.055, 0.065, m.vest, sx * 0.138, 0.152, 0.135, 0.011);
     }
     // Rear shell cover, counterweight pouch and marker light.
-    soft(h, 0.215, 0.13, 0.065, m.armor, 0, 0.045, 0.15, 0.028);
-    soft(h, 0.13, 0.09, 0.05, m.vest, 0, 0.065, 0.19, 0.02);
-    soft(h, 0.075, 0.04, 0.036, m.glow, 0, 0.095, 0.19, 0.012);
-    soft(h, 0.195, 0.06, 0.045, m.vest, 0, -0.055, 0.148, 0.02);
-    soft(h, 0.105, 0.022, 0.048, m.accent, 0, -0.03, 0.153, 0.009);
-    // Two-lens tactical goggles: dark frames, reflective lenses, nose bridge, elastic strap.
-    const accentHex = player ? 0xff9f1c : 0x2fe6ff;
-    this._mat('goggle', 0x0a1420, { roughness: 0.08, metalness: 0.7, emissive: accentHex, emissiveIntensity: 1.35 });
+    soft(h, 0.215, 0.115, 0.06, m.armor, 0, 0.095, 0.15, 0.026);
+    soft(h, 0.13, 0.085, 0.05, m.vest, 0, 0.105, 0.188, 0.02);
+    soft(h, 0.075, 0.038, 0.036, m.glow, 0, 0.132, 0.19, 0.012);
+    soft(h, 0.195, 0.06, 0.045, m.vest, 0, -0.06, 0.146, 0.02);
+    soft(h, 0.105, 0.022, 0.048, m.accent, 0, -0.035, 0.151, 0.009);
+    // Open heroic face: stubble jaw, nose, lips, eyelids, eye whites, irises, pupils and brows.
+    this._mat('eyeWhite', 0xf3ede4, { roughness: 0.26, metalness: 0.0 });
+    this._mat('iris', player ? 0x4f86bd : 0x5c8394, { roughness: 0.2, metalness: 0.05 });
+    this._mat('pupil', 0x07090c, { roughness: 0.15, metalness: 0.0 });
+    const browHex = player ? 0x4a3626 : (v === 0 ? 0x3a2a1e : v === 1 ? 0x241f1e : v === 2 ? 0x6e4a2c : 0x1d1a1c);
+    this._mat('brow', browHex, { roughness: 0.85, metalness: 0.0 });
+    this._mat('lip', new THREE.Color(m.skin.color).multiplyScalar(0.78).lerp(new THREE.Color(0xb06a5c), 0.32).getHex(), { roughness: 0.58, metalness: 0.0 });
+    this._mat('stubble', new THREE.Color(m.skin.color).multiplyScalar(0.74).getHex(), { roughness: 0.9, metalness: 0.0 });
+    const jaw = add(h, sphereGeo(0.07, 12, 8), m.stubble, 0, -0.078, -0.086);
+    jaw.scale.set(1.18, 0.62, 0.58);
+    soft(h, 0.025, 0.055, 0.028, m.skin, 0, 0.015, -0.135, 0.01);
+    add(h, sphereGeo(0.017, 10, 7), m.skin, 0, -0.016, -0.144).scale.set(0.96, 0.8, 0.9);
+    soft(h, 0.062, 0.013, 0.022, m.lip, 0, -0.065, -0.136, 0.005);
+    soft(h, 0.052, 0.016, 0.024, m.lip, 0, -0.081, -0.134, 0.007);
+    add(h, boxGeo(0.05, 0.004, 0.012), m.brow, 0, -0.073, -0.137);
+    add(h, sphereGeo(0.036, 8, 6), m.skin, 0, -0.11, -0.108).scale.set(1.05, 0.7, 0.72);
     for (const sx of [-1, 1]) {
-      const frame = soft(h, 0.118, 0.082, 0.07, m.armor, sx * 0.065, 0.04, -0.118, 0.03);
-      frame.rotation.y = sx * -0.1;
-      const lens = add(h, sphereGeo(0.09, 14, 9), m.goggle, sx * 0.065, 0.04, -0.138);
-      lens.scale.set(0.51, 0.33, 0.28);
-      add(h, boxGeo(0.062, 0.009, 0.022), m.glow, sx * 0.065, 0.064, -0.158);
-      soft(h, 0.026, 0.055, 0.04, m.vest, sx * 0.125, 0.04, -0.1, 0.01).rotation.y = sx * 0.55;
+      add(h, sphereGeo(0.034, 8, 6), m.skin, sx * 0.07, -0.02, -0.104).scale.set(0.95, 0.8, 0.72);
+      add(h, sphereGeo(0.021, 10, 7), m.eyeWhite, sx * 0.048, 0.042, -0.127).scale.set(1.08, 0.56, 0.44);
+      add(h, sphereGeo(0.0102, 10, 7), m.iris, sx * 0.047, 0.041, -0.1365).scale.set(1, 1, 0.42);
+      add(h, sphereGeo(0.0054, 8, 6), m.pupil, sx * 0.047, 0.041, -0.1395).scale.set(1, 1, 0.4);
+      // Upper eyelid and a single natural brow line (no double brow slab).
+      soft(h, 0.041, 0.008, 0.016, m.skin, sx * 0.048, 0.056, -0.131, 0.004);
+      const brow = soft(h, 0.042, 0.0085, 0.012, m.brow, sx * 0.049, 0.073, -0.130, 0.003);
+      brow.rotation.z = sx * -0.11; brow.rotation.y = sx * 0.16;
     }
-    add(h, torusGeo(0.152, 0.015, 6, 20), m.vest, 0, 0.045, 0.006).rotation.x = Math.PI / 2;
-    add(h, torusGeo(0.03, 0.012, 5, 12), m.armor, 0, 0.036, -0.162).rotation.y = Math.PI / 2;
-    soft(h, 0.245, 0.026, 0.036, m.vest, 0, 0.098, -0.142, 0.012);
-    // Visible cheeks and nose bridge above a rounded respirator with twin filter canisters.
-    add(h, boxGeo(0.036, 0.036, 0.02), m.skin, -0.08, -0.024, -0.148);
-    add(h, boxGeo(0.036, 0.036, 0.02), m.skin, 0.08, -0.024, -0.148);
-    soft(h, 0.032, 0.052, 0.034, m.skin, 0, -0.004, -0.146, 0.012);
-    soft(h, 0.15, 0.08, 0.07, m.armor, 0, -0.082, -0.12, 0.03);
+    // Brim NVG mount, side headlamp, headset band, ear cups and a short jaw-side boom mic.
+    soft(h, 0.075, 0.06, 0.048, m.vest, 0, 0.205, -0.155, 0.018);
+    soft(h, 0.048, 0.036, 0.036, m.armor, 0, 0.192, -0.185, 0.013);
+    // Side headlamp: dark housing with a small warm lens instead of a big glowing block.
+    soft(h, 0.034, 0.03, 0.032, m.armor, 0.108, 0.188, -0.12, 0.01);
+    soft(h, 0.022, 0.019, 0.024, m.glow, 0.11, 0.188, -0.131, 0.007);
+    add(h, torusGeo(0.162, 0.014, 5, 20, Math.PI), m.vest, 0, 0.045, 0.018);
     for (const sx of [-1, 1]) {
-      add(h, cylGeo(0.03, 0.034, 0.06, 12), m.vest, sx * 0.068, -0.092, -0.145).rotation.x = Math.PI / 2;
-      add(h, cylGeo(0.034, 0.034, 0.015, 12), m.armor, sx * 0.068, -0.092, -0.18);
-      add(h, cylGeo(0.02, 0.02, 0.018, 10), m.vest, sx * 0.068, -0.092, -0.19);
-      soft(h, 0.045, 0.026, 0.03, m.vest, sx * 0.036, -0.076, -0.168, 0.01);
+      add(h, cylGeo(0.054, 0.054, 0.048, 12), m.vest, sx * 0.158, 0.02, 0.012).rotation.z = Math.PI / 2;
+      add(h, cylGeo(0.06, 0.06, 0.014, 12), m.accent, sx * 0.184, 0.02, 0.012).rotation.z = Math.PI / 2;
+      add(h, cylGeo(0.034, 0.034, 0.016, 10), m.armor, sx * 0.192, 0.02, 0.012).rotation.z = Math.PI / 2;
     }
-    soft(h, 0.028, 0.016, 0.02, m.glow, 0.062, -0.076, -0.172, 0.007);
-    // Brim NVG mount, side headlamp, headset band, ear cups and boom mic.
-    soft(h, 0.08, 0.065, 0.05, m.vest, 0, 0.165, -0.16, 0.02);
-    soft(h, 0.052, 0.04, 0.04, m.armor, 0, 0.152, -0.19, 0.014);
-    soft(h, 0.044, 0.036, 0.042, m.glow, -0.1, 0.162, -0.124, 0.012);
-    add(h, torusGeo(0.165, 0.014, 5, 20, Math.PI), m.vest, 0, 0.04, 0.018);
-    for (const sx of [-1, 1]) {
-      add(h, cylGeo(0.054, 0.054, 0.048, 12), m.vest, sx * 0.162, 0.02, 0.012).rotation.z = Math.PI / 2;
-      add(h, cylGeo(0.06, 0.06, 0.014, 12), m.accent, sx * 0.188, 0.02, 0.012).rotation.z = Math.PI / 2;
-      add(h, cylGeo(0.034, 0.034, 0.016, 10), m.armor, sx * 0.196, 0.02, 0.012).rotation.z = Math.PI / 2;
-    }
-    add(h, cylGeo(0.008, 0.008, 0.13, 6), m.vest, -0.132, -0.012, -0.105).rotation.set(0.85, 0, 0.25);
-    add(h, sphereGeo(0.016, 7, 5), m.vest, -0.105, -0.06, -0.152);
+    // Boom mic hugs the left jaw line instead of crossing the eyes.
+    add(h, cylGeo(0.007, 0.007, 0.11, 6), m.vest, -0.158, -0.036, -0.075).rotation.set(0.55, 0, -0.45);
+    add(h, sphereGeo(0.015, 7, 5), m.vest, -0.128, -0.082, -0.128);
     // Rear helmet retention bungee and side velcro patches.
-    add(h, torusGeo(0.025, 0.008, 5, 10), m.accent, 0.11, 0.1, 0.145);
-    soft(h, 0.05, 0.045, 0.02, m.vest, 0.1, 0.16, -0.1, 0.008);
+    add(h, torusGeo(0.025, 0.008, 5, 10), m.accent, 0.105, 0.14, 0.142);
+    soft(h, 0.05, 0.045, 0.02, m.vest, 0.1, 0.19, -0.1, 0.008);
   }
 
   _buildBossHead(m) {
@@ -1021,17 +1034,18 @@ export class CharacterModel {
       soft(h, 0.2, 0.034, 0.046, m.accent, 0, 0.142, -0.125, 0.012);
       // Hood drawstrings with metal tips.
       for (const sx of [-1, 1]) {
-        add(h, cylGeo(0.006, 0.006, 0.17, 5), m.accent, sx * 0.045, -0.02, -0.188).rotation.z = sx * 0.1;
-        add(h, sphereGeo(0.011, 6, 5), m.armor, sx * 0.054, -0.105, -0.188);
+        // Keep the drawstrings below the skull mask plane so they do not cross the face.
+        add(h, cylGeo(0.006, 0.006, 0.17, 5), m.accent, sx * 0.045, -0.158, -0.163).rotation.z = sx * 0.1;
+        add(h, sphereGeo(0.011, 6, 5), m.armor, sx * 0.054, -0.243, -0.163);
       }
       const mt = maskTexture('skull');
       if (mt) {
-        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.16 });
-        const face = add(h, planeGeo(0.205, 0.235), m.maskFace, 0, 0.025, -0.172);
+        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.07 });
+        const face = add(h, planeGeo(0.165, 0.19), m.maskFace, 0, 0.025, -0.173);
         face.rotation.y = Math.PI; face.castShadow = false; face.receiveShadow = false;
       }
-      add(h, boxGeo(0.02, 0.02, 0.012), m.glow, -0.045, 0.065, -0.18);
-      add(h, boxGeo(0.02, 0.02, 0.012), m.glow, 0.045, 0.065, -0.18);
+      add(h, boxGeo(0.02, 0.02, 0.012), m.glow, -0.045, 0.065, -0.178);
+      add(h, boxGeo(0.02, 0.02, 0.012), m.glow, 0.045, 0.065, -0.178);
     } else if (v === 1) {
       add(h, sphereGeo(0.152, 14, 9), m.mask, 0, 0.035, 0);
       const cap = add(h, domeGeo(0.166, 14, 7, Math.PI * 0.44), m.accent, 0, 0.08, 0.005);
@@ -1043,10 +1057,10 @@ export class CharacterModel {
         soft(h, 0.034, 0.1, 0.075, m.accent, sx * 0.136, 0.045, 0.0, 0.015);
         soft(h, 0.022, 0.05, 0.024, m.accent, sx * 0.15, -0.012, 0.0, 0.009);
       }
-      const mt = maskTexture('balaclava');
+      const mt = maskTexture('balaclava', '#' + m.skin.color.getHexString());
       if (mt) {
-        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.85, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.14 });
-        const face = add(h, planeGeo(0.19, 0.2), m.maskFace, 0, -0.005, -0.158);
+        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.85, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.06 });
+        const face = add(h, planeGeo(0.15, 0.15), m.maskFace, 0, 0.0, -0.150);
         face.rotation.y = Math.PI; face.castShadow = false; face.receiveShadow = false;
       }
     } else if (v === 2) {
@@ -1060,14 +1074,14 @@ export class CharacterModel {
       add(h, torusGeo(0.07, 0.022, 6, 14), m.hood, 0, 0.185, 0.07).rotation.x = 1.1;
       const mt = maskTexture('ghost');
       if (mt) {
-        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.18 });
-        const face = add(h, planeGeo(0.195, 0.25), m.maskFace, 0, 0.01, -0.17);
+        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.09 });
+        const face = add(h, planeGeo(0.165, 0.21), m.maskFace, 0, 0.01, -0.173);
         face.rotation.y = Math.PI; face.castShadow = false; face.receiveShadow = false;
       }
-      add(h, boxGeo(0.035, 0.24, 0.03), m.hood, -0.085, 0.0, -0.176);
-      add(h, boxGeo(0.035, 0.2, 0.03), m.hood, 0.09, 0.02, -0.176);
-      add(h, boxGeo(0.018, 0.018, 0.012), m.glow, -0.04, 0.065, -0.182);
-      add(h, boxGeo(0.018, 0.018, 0.012), m.glow, 0.04, 0.065, -0.182);
+      add(h, boxGeo(0.035, 0.24, 0.03), m.hood, -0.085, 0.0, -0.162);
+      add(h, boxGeo(0.035, 0.2, 0.03), m.hood, 0.09, 0.02, -0.162);
+      add(h, boxGeo(0.018, 0.018, 0.012), m.glow, -0.04, 0.065, -0.178);
+      add(h, boxGeo(0.018, 0.018, 0.012), m.glow, 0.04, 0.065, -0.178);
     } else {
       const cap = add(h, domeGeo(0.162, 14, 7, Math.PI * 0.44), m.accent, 0, 0.08, 0.02);
       cap.scale.set(1.05, 0.84, 1.12);
@@ -1080,10 +1094,10 @@ export class CharacterModel {
         soft(h, 0.024, 0.055, 0.07, m.hood, sx * 0.125, 0.01, 0.02, 0.009);
         soft(h, 0.036, 0.025, 0.04, m.armor, sx * 0.128, 0.03, 0.0, 0.008);
       }
-      const mt = maskTexture('bandana');
+      const mt = maskTexture('bandana', '#' + m.skin.color.getHexString());
       if (mt) {
-        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.14 });
-        const face = add(h, planeGeo(0.19, 0.2), m.maskFace, 0, -0.005, -0.145);
+        this._mat('maskFace', 0xffffff, { map: mt, roughness: 0.8, metalness: 0.0, emissive: 0xffffff, emissiveMap: mt, emissiveIntensity: 0.06 });
+        const face = add(h, planeGeo(0.19, 0.2), m.maskFace, 0, -0.005, -0.146);
         face.rotation.y = Math.PI; face.castShadow = false; face.receiveShadow = false;
       }
       add(h, boxGeo(0.06, 0.15, 0.03), m.accent, 0.08, -0.05, 0.11).rotation.z = -0.25;
@@ -1102,9 +1116,9 @@ export class CharacterModel {
       add(shoulder, sphereGeo(0.09 * bulkArm, 12, 8), m.uniform, 0, 0.0, 0).scale.set(1.04, 0.96, 1.06);
       if (srt) {
         // Layered rounded shoulder pad with trim and side strap.
-        soft(shoulder, 0.14, 0.075, 0.18, m.armor, side * 0.025, 0.062, 0, 0.032);
-        soft(shoulder, 0.15, 0.03, 0.19, m.accent, side * 0.028, 0.108, 0, 0.014);
-        soft(shoulder, 0.036, 0.05, 0.15, m.vest, side * 0.078, 0.055, 0, 0.014);
+        soft(shoulder, 0.112, 0.058, 0.156, m.armor, side * 0.016, 0.058, 0, 0.026);
+        soft(shoulder, 0.12, 0.024, 0.166, m.accent, side * 0.018, 0.094, 0, 0.011);
+        soft(shoulder, 0.03, 0.044, 0.136, m.vest, side * 0.062, 0.05, 0, 0.012);
         if (side === -1) {
           // Shoulder radio, speaker grille, status light and antenna.
           soft(shoulder, 0.08, 0.115, 0.06, m.vest, -0.02, 0.03, 0.088, 0.02);
@@ -1126,7 +1140,7 @@ export class CharacterModel {
         soft(shoulder, 0.13, 0.026, 0.175, m.accent, side * 0.022, 0.085, 0, 0.012);
       }
       // Upper arm sleeve, rolled cuff and elbow joint.
-      const upper = add(shoulder, capsuleGeo(0.07 * bulkArm, 0.2, 12), m.uniform, 0, -0.15, 0);
+      const upper = add(shoulder, capsuleGeo(0.067 * bulkArm, 0.2, 12), m.uniform, 0, -0.15, 0);
       upper.scale.set(1.0, 1.0, 1.04);
       if (srt) {
         add(shoulder, torusGeo(0.072 * bulkArm, 0.014, 6, 14), m.accent, 0, -0.185, 0).rotation.x = Math.PI / 2;
@@ -1139,7 +1153,7 @@ export class CharacterModel {
       const elbow = new THREE.Group();
       elbow.position.set(0, -0.3, 0);
       shoulder.add(elbow);
-      const fore = add(elbow, capsuleGeo(0.061 * bulkArm, 0.16, 12), m.uniform, 0, -0.14, 0);
+      const fore = add(elbow, capsuleGeo(0.058 * bulkArm, 0.16, 12), m.uniform, 0, -0.14, 0);
       fore.scale.set(1.0, 1.0, 1.05);
       if (boss) {
         soft(elbow, 0.145, 0.22, 0.07, m.armor, 0, -0.13, -0.075, 0.026);
@@ -1157,20 +1171,20 @@ export class CharacterModel {
         add(elbow, torusGeo(0.06 * bulkArm, 0.011, 5, 14), m.vest, 0, -0.2, 0).rotation.x = Math.PI / 2;
         if (v === 2) soft(elbow, 0.1, 0.11, 0.035, m.vest, 0, -0.16, -0.055, 0.014);
       }
-      // Glove cuff, hand, armored knuckles, fingers and thumb.
-      add(elbow, cylGeo(0.055 * bulkArm, 0.06 * bulkArm, 0.06, 12), m.gloves, 0, -0.25, 0);
-      add(elbow, torusGeo(0.057 * bulkArm, 0.012, 5, 14), srt ? m.accent : m.vest, 0, -0.252, 0).rotation.x = Math.PI / 2;
-      add(elbow, sphereGeo(0.065 * bulkArm, 12, 8), m.gloves, 0, -0.305, 0).scale.set(0.92, 1.05, 0.98);
+      // Glove cuff, larger stylized hand, armored knuckles, fingers and thumb.
+      add(elbow, cylGeo(0.06 * bulkArm, 0.065 * bulkArm, 0.062, 12), m.gloves, 0, -0.248, 0);
+      add(elbow, torusGeo(0.062 * bulkArm, 0.013, 5, 14), srt ? m.accent : m.vest, 0, -0.25, 0).rotation.x = Math.PI / 2;
+      add(elbow, sphereGeo(0.074 * bulkArm, 12, 8), m.gloves, 0, -0.302, 0).scale.set(0.94, 1.06, 1.0);
       if (srt) {
-        soft(elbow, 0.078, 0.036, 0.075, m.armor, 0, -0.31, -0.044, 0.014);
-        soft(elbow, 0.036, 0.014, 0.028, m.accent, 0, -0.31, -0.086, 0.007);
+        soft(elbow, 0.088, 0.04, 0.082, m.armor, 0, -0.31, -0.056, 0.015);
+        soft(elbow, 0.04, 0.016, 0.03, m.accent, 0, -0.31, -0.102, 0.007);
       }
-      for (let f = 0; f < 3; f++) soft(elbow, 0.028, 0.05, 0.026, m.gloves, (f - 1) * 0.028, -0.328, -0.05, 0.011);
-      soft(elbow, 0.032, 0.058, 0.034, m.gloves, side * -0.045 * bulkArm, -0.298, -0.025, 0.012).rotation.z = side * 0.35;
+      for (let f = 0; f < 3; f++) soft(elbow, 0.032, 0.056, 0.03, m.gloves, (f - 1) * 0.032, -0.332, -0.062, 0.012);
+      soft(elbow, 0.036, 0.064, 0.038, m.gloves, side * -0.052 * bulkArm, -0.298, -0.032, 0.013).rotation.z = side * 0.35;
       if (player && side === 1) {
         // Wrist computer on the support forearm.
-        soft(elbow, 0.055, 0.045, 0.03, m.vest, 0, -0.215, -0.06, 0.012);
-        soft(elbow, 0.036, 0.022, 0.018, m.glow, 0, -0.215, -0.08, 0.007);
+        soft(elbow, 0.058, 0.045, 0.03, m.vest, 0, -0.215, -0.064, 0.012);
+        soft(elbow, 0.038, 0.022, 0.018, m.glow, 0, -0.215, -0.084, 0.007);
       }
       return { shoulder, elbow, side };
     });
@@ -1367,7 +1381,7 @@ export class CharacterModel {
       bx(0.054, 0.026, 0.2, m.gunAccent, 0, 0.028, 0.2);
       bx(0.045, 0.17, 0.075, m.gunAccent, 0, -0.12, -0.12, 0.28);
       bx(0.05, 0.11, 0.055, m.gun, 0, -0.095, 0.01);
-      bx(0.035, 0.03, 0.2, m.gunAccent, 0.09, 0.01, -0.25);
+      bx(0.035, 0.03, 0.2, m.gunAccent, 0.045, 0.01, -0.25);
       bx(0.03, 0.03, 0.04, m.glow, 0, 0.075, -0.58);
       length = 0.78; muzzleY = 0.03;
     }

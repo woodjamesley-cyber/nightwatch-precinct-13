@@ -51,4 +51,6 @@ window.__nwBack = () => {
 
 window.addEventListener('unhandledrejection', (e) => {
   console.error('[NIGHTWATCH] unhandled rejection', e.reason);
+  // While the boot screen is still up, show the failure instead of spinning forever.
+  if (boot && boot.isConnected && !boot.classList.contains('done')) fail(e.reason);
 });

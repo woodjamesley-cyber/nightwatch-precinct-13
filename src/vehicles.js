@@ -43,6 +43,13 @@ export const VEHICLE_SPECS = {
 
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
 const _muzzle = new THREE.Vector3(), _camPos = new THREE.Vector3(), _aim = new THREE.Vector3(), _dir = new THREE.Vector3();
+// Oriented hull boxes (half width, half length, height) for camera/bullet/boarding ray tests.
+const VEHICLE_HULL = {
+  humvee: { hx: 1.32, hz: 2.62, h: 3.15 },
+  technical: { hx: 1.22, hz: 2.5, h: 2.55 },
+  apc: { hx: 1.58, hz: 3.82, h: 2.95 },
+  tank: { hx: 1.95, hz: 4.05, h: 2.85 },
+};
 
 export class VehicleManager {
   constructor(game) {
@@ -81,20 +88,22 @@ export class VehicleManager {
       rim: std({ color: 0xd9e3ec, roughness: 0.26, metalness: 0.86 }),
       rimDark: std({ color: 0x4b5866, roughness: 0.4, metalness: 0.7 }),
       hub: std({ color: 0x4b5866, roughness: 0.42, metalness: 0.72 }),
-      glass: std({ color: 0x4aa3d8, roughness: 0.08, metalness: 0.48, emissive: 0x1a4f78, emissiveIntensity: 0.38 }),
-      glassDark: std({ color: 0x1c3f5c, roughness: 0.12, metalness: 0.55, emissive: 0x0d2438, emissiveIntensity: 0.3 }),
+      // Deep tinted automotive glass: glossy and reflective, with no self-glow.
+      glass: std({ color: 0x2a4254, roughness: 0.07, metalness: 0.62, envMapIntensity: 1.45 }),
+      glassDark: std({ color: 0x14222d, roughness: 0.1, metalness: 0.6, envMapIntensity: 1.3 }),
       dark: std(surfOpt({ color: 0x1c232c, roughness: 0.62, metalness: 0.45 })),
       rubber: std(surfOpt({ color: 0x22272e, roughness: 0.9, metalness: 0.05 })),
       steel: std(surfOpt({ color: 0x9aa7b4, roughness: 0.42, metalness: 0.72 })),
       chrome: std({ color: 0xe6edf3, roughness: 0.18, metalness: 0.92 }),
       gun: std(surfOpt({ color: 0x2b323b, roughness: 0.34, metalness: 0.8 })),
       gunDark: std(surfOpt({ color: 0x171c22, roughness: 0.42, metalness: 0.75 })),
-      olive: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x86b34a, roughness: 0.66, metalness: 0.22 })),
-      oliveDark: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x3f5a2e, roughness: 0.76, metalness: 0.2 })),
-      tan: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0xe0a64a, roughness: 0.68, metalness: 0.2 })),
-      tanDark: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0x7a5a2e, roughness: 0.8, metalness: 0.18 })),
-      apcGreen: std(surfOpt({ map: paintMap('apc', T.metalPainted), color: 0x3f8fb8, roughness: 0.64, metalness: 0.28 })),
-      tankTan: std(surfOpt({ map: paintMap('tank', T.metalPainted), color: 0xc2a85e, roughness: 0.66, metalness: 0.28 })),
+      // Muted tactical paint palettes. Bright accent trim and markings supply the hero colour.
+      olive: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x5e7049, roughness: 0.66, metalness: 0.22 })),
+      oliveDark: std(surfOpt({ map: paintMap('olive', T.metalPainted), color: 0x333e2a, roughness: 0.76, metalness: 0.2 })),
+      tan: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0xb38c57, roughness: 0.68, metalness: 0.2 })),
+      tanDark: std(surfOpt({ map: paintMap('tan', T.metalPainted), color: 0x6c5738, roughness: 0.8, metalness: 0.18 })),
+      apcGreen: std(surfOpt({ map: paintMap('apc', T.metalPainted), color: 0x506975, roughness: 0.64, metalness: 0.28 })),
+      tankTan: std(surfOpt({ map: paintMap('tank', T.metalPainted), color: 0x998a5c, roughness: 0.66, metalness: 0.28 })),
       accentOrange: std({ color: 0xff8a1f, roughness: 0.45, metalness: 0.25, emissive: 0x5a2600, emissiveIntensity: 0.35 }),
       accentYellow: std({ color: 0xffd23f, roughness: 0.42, metalness: 0.22, emissive: 0x5a3d00, emissiveIntensity: 0.35 }),
       accentCyan: std({ color: 0x35d7ff, roughness: 0.35, metalness: 0.3, emissive: 0x0b5f7a, emissiveIntensity: 0.7 }),
@@ -126,7 +135,7 @@ export class VehicleManager {
     applyPBR(M.canvas, { diff: 'fabric_gray', nor: 'fabric', rough: 'fabric' }, 3, 3, { color: 0xa8b184, normalScale: 0.8, roughness: 1.0 });
     applyPBR(M.crate, { nor: 'wood', rough: 'wood' }, 2.5, 2.5, { normalScale: 0.7, roughness: 0.95 });
     const glow = (color, opacity) => new THREE.SpriteMaterial({ map: U.glow, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, fog: true });
-    this.glowWarm = glow(0xffe0ac, 0.42); this.glowRed = glow(0xff3a22, 0.3); this.glowAmber = glow(0xffb02e, 0.36); this.glowCyan = glow(0x5fe4ff, 0.32);
+    this.glowWarm = glow(0xffe0ac, 0.3); this.glowRed = glow(0xff3a22, 0.26); this.glowAmber = glow(0xffb02e, 0.3); this.glowCyan = glow(0x5fe4ff, 0.28);
     // Crisp unit markings painted on the vehicles (skipped in headless/Node environments).
     this.decal13 = this._makeDecalMat('13', '#ffffff', null);
     this.decalSRT = this._makeDecalMat('SRT', '#ffd23f', null);
@@ -260,6 +269,21 @@ export class VehicleManager {
   _sprite(parent, mat, x, y, z, sx, sy) {
     const s = new THREE.Sprite(mat); s.position.set(x, y, z); s.scale.set(sx, sy, 1); parent.add(s); return s;
   }
+  // Real wheel arch: a band of thick segments wrapped over the upper half of the tire.
+  _arch(g, mat, x, y, z, r, depth = 0.36, th = 0.17, segs = 11) {
+    // Smooth half-torus wheel flare: spans the wheel in Z, sits over the top and stretches to fender depth along X.
+    const tube = Math.max(0.045, th * 0.62);
+    const geo = new THREE.TorusGeometry(r, tube, 6, Math.max(14, segs + 5), Math.PI);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.rotation.y = Math.PI / 2;
+    mesh.scale.z = Math.max(1, depth / (2 * tube));
+    mesh.castShadow = true; mesh.receiveShadow = true;
+    g.add(mesh);
+    // Small end caps close the open tube mouths at wheel-centre height.
+    this._b(g, mat, depth, th * 0.9, 0.1, x, y - 0.01, z + r * 0.97);
+    this._b(g, mat, depth, th * 0.9, 0.1, x, y - 0.01, z - r * 0.97);
+  }
   _wheel(g, wheels, matTire, matHub, x, y, z, r, w) {
     const wg = new THREE.Group(); wg.position.set(x, y, z); g.add(wg);
     const B = this.baseMats;
@@ -268,26 +292,34 @@ export class VehicleManager {
       // rounded tire shoulders make the wheel read as rubber, not a flat disc.
       const shoulder = new THREE.Mesh(this._gCyl(r * 0.975, r * 0.975, 0.05, 20), matTire);
       shoulder.rotation.z = Math.PI / 2; shoulder.position.x = side * (w * 0.5 - 0.03); shoulder.castShadow = true; wg.add(shoulder);
-      const bead = new THREE.Mesh(this._gCyl(r * 0.68, r * 0.68, 0.028, 16), B.rimDark);
-      bead.rotation.z = Math.PI / 2; bead.position.x = side * (w * 0.5 + 0.01); wg.add(bead);
-      const rim = new THREE.Mesh(this._gCyl(r * 0.6, r * 0.6, 0.04, 16), B.rim); rim.rotation.z = Math.PI / 2; rim.position.x = side * (w * 0.5 + 0.03); rim.castShadow = true; wg.add(rim);
-      const hub = new THREE.Mesh(this._gCyl(r * 0.24, r * 0.24, 0.06, 10), matHub); hub.rotation.z = Math.PI / 2; hub.position.x = side * (w * 0.5 + 0.05); hub.castShadow = true; wg.add(hub);
-      const cap = new THREE.Mesh(this._gCyl(r * 0.12, r * 0.12, 0.03, 10), B.chrome); cap.rotation.z = Math.PI / 2; cap.position.x = side * (w * 0.5 + 0.08); wg.add(cap);
+      // Tall rubber sidewall with a smaller deep-dish steel rim: recessed bowl, five tapered spokes and lug nuts.
+      const bead = new THREE.Mesh(this._gCyl(r * 0.62, r * 0.62, 0.028, 16), B.tireTread);
+      bead.rotation.z = Math.PI / 2; bead.position.x = side * (w * 0.5 + 0.008); wg.add(bead);
+      const rim = new THREE.Mesh(this._gCyl(r * 0.53, r * 0.53, 0.035, 16), B.rim); rim.rotation.z = Math.PI / 2; rim.position.x = side * (w * 0.5 + 0.024); rim.castShadow = true; wg.add(rim);
+      const dish = new THREE.Mesh(this._gCyl(r * 0.46, r * 0.46, 0.03, 16), B.dark); dish.rotation.z = Math.PI / 2; dish.position.x = side * (w * 0.5 + 0.034); wg.add(dish);
+      const hub = new THREE.Mesh(this._gCyl(r * 0.22, r * 0.22, 0.045, 12), matHub); hub.rotation.z = Math.PI / 2; hub.position.x = side * (w * 0.5 + 0.052); hub.castShadow = true; wg.add(hub);
+      const cap = new THREE.Mesh(this._gCyl(r * 0.11, r * 0.11, 0.03, 10), B.chrome); cap.rotation.z = Math.PI / 2; cap.position.x = side * (w * 0.5 + 0.072); wg.add(cap);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2 + 0.31;
+        const spoke = new THREE.Mesh(this._gBox(0.045, r * 0.46, r * 0.14), B.rimDark);
+        spoke.position.set(side * (w * 0.5 + 0.044), Math.cos(a) * r * 0.27, Math.sin(a) * r * 0.27);
+        spoke.rotation.x = a; spoke.castShadow = true; wg.add(spoke);
+      }
       for (let i = 0; i < 5; i++) {
         const a = (i / 5) * Math.PI * 2;
-        const bolt = new THREE.Mesh(this._gBox(r * 0.11, r * 0.11, 0.04), B.chrome);
-        bolt.position.set(side * (w * 0.5 + 0.065), Math.cos(a) * r * 0.4, Math.sin(a) * r * 0.4); bolt.castShadow = true; wg.add(bolt);
+        const bolt = new THREE.Mesh(this._gCyl(r * 0.05, r * 0.05, 0.03, 6), B.chrome);
+        bolt.rotation.z = Math.PI / 2; bolt.position.set(side * (w * 0.5 + 0.062), Math.cos(a) * r * 0.28, Math.sin(a) * r * 0.28); wg.add(bolt);
       }
     }
-    // Staggered off-road tread blocks plus shoulder lugs.
-    const nT = 18;
+    // Fewer, bigger staggered off-road tread blocks plus chunky shoulder lugs.
+    const nT = 14;
     for (let i = 0; i < nT; i++) {
       const a = (i / nT) * Math.PI * 2;
-      const tb = new THREE.Mesh(this._gBox(w * 0.94, r * 0.14, r * 0.22), B.tireTread);
-      tb.position.set(i % 2 ? w * 0.07 : -w * 0.07, Math.cos(a) * r * 0.97, Math.sin(a) * r * 0.97); tb.rotation.x = a; tb.castShadow = true; wg.add(tb);
+      const tb = new THREE.Mesh(this._gBox(w * 0.84, r * 0.13, r * 0.24), B.tireTread);
+      tb.position.set(i % 2 ? w * 0.06 : -w * 0.06, Math.cos(a) * r * 0.97, Math.sin(a) * r * 0.97); tb.rotation.x = a; tb.castShadow = true; wg.add(tb);
       for (const side of [-1, 1]) {
-        const lug = new THREE.Mesh(this._gBox(w * 0.22, r * 0.16, r * 0.18), B.tireTread);
-        lug.position.set(side * w * 0.4, Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9); lug.rotation.x = a; lug.castShadow = true; wg.add(lug);
+        const lug = new THREE.Mesh(this._gBox(w * 0.17, r * 0.14, r * 0.18), B.tireTread);
+        lug.position.set(side * w * 0.42, Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92); lug.rotation.x = a; lug.castShadow = true; wg.add(lug);
       }
     }
     // Merge the wheel by material so the extra detail stays cheap while the group still spins.
@@ -625,16 +657,16 @@ export class VehicleManager {
     // fenders, running boards, side armor
     for (const sx of [-1.08, 1.08]) {
       for (const wz of [-1.5, 1.45]) {
-        this._cap(g, body, 0.16, 1.1, sx, 1.24, wz, Math.PI / 2);
-        this._b(g, B.dark, 0.38, 0.12, 1.5, sx, 1.08, wz);
-        this._b(g, B.rubber, 0.3, 0.34, 0.08, sx, 0.86, wz + 0.72);
+        this._arch(g, body, sx, 0.56, wz, 0.72, 0.4, 0.13, 11);
+        this._b(g, B.dark, 0.38, 0.1, 1.56, sx, 1.29, wz);
+        this._b(g, B.rubber, 0.3, 0.34, 0.08, sx, 0.86, wz + 0.74);
       }
       this._b(g, B.steel, 0.1, 0.14, 2.5, sx * 1.06, 0.74, 0.02);
       this._b(g, B.accentOrange, 0.04, 0.08, 2.2, sx * 1.12, 0.74, 0.02);
       this._b(g, B.dark, 0.06, 0.34, 1.1, sx * 1.14, 1.24, 0.0);
       this._b(g, B.accentYellow, 0.04, 0.08, 0.8, sx * 1.18, 1.24, 0.0);
       // side unit number + rear door jerry can
-      this._decal(g, this.decal13, 0.62, 0.32, sx * 1.075, 1.52, 0.95, 0, sx * Math.PI / 2, 0);
+      this._decal(g, this.decal13, 0.8, 0.4, sx * 1.075, 1.52, 0.95, 0, sx * Math.PI / 2, 0);
       this._b(g, B.oliveDark, 0.18, 0.36, 0.14, sx * 0.82, 1.55, 1.82);
       this._b(g, B.accentOrange, 0.19, 0.06, 0.15, sx * 0.82, 1.7, 1.82);
       this._b(g, B.dark, 0.06, 0.12, 0.1, sx * 0.82, 1.74, 1.82);
@@ -771,9 +803,9 @@ export class VehicleManager {
     // fenders, steps, side stripes
     for (const sx of [-0.97, 0.97]) {
       for (const wz of [-1.42, 1.36]) {
-        this._cap(g, body, 0.14, 0.95, sx, 1.1, wz, Math.PI / 2);
-        this._b(g, B.dark, 0.34, 0.1, 1.28, sx, 0.96, wz);
-        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx, 0.76, wz + 0.62);
+        this._arch(g, body, sx, 0.44, wz, 0.585, 0.38, 0.12, 11);
+        this._b(g, B.dark, 0.34, 0.09, 1.3, sx, 1.02, wz);
+        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx, 0.76, wz + 0.64);
       }
       this._b(g, B.steel, 0.1, 0.1, 1.9, sx * 0.98, 0.64, 0.0);
       this._b(g, B.accentOrange, 0.04, 0.06, 1.7, sx * 1.03, 0.64, 0.0);
@@ -921,13 +953,16 @@ export class VehicleManager {
     }
     // side armor, fenders, steps
     for (const sx of [-1.41, 1.41]) {
-      this._b(g, B.dark, 0.14, 0.46, 6.5, sx, 0.92, 0);
+      // Skirt split into three panels between the wheel arches so it no longer cuts through the tyres.
+      this._b(g, B.dark, 0.14, 0.46, 0.3, sx, 0.92, 3.08);
+      this._b(g, B.dark, 0.14, 0.46, 0.92, sx, 0.92, 0);
+      this._b(g, B.dark, 0.14, 0.46, 0.3, sx, 0.92, -3.08);
       this._b(g, body, 0.18, 0.3, 5.9, sx * 1.02, 1.38, 0.1);
       this._b(g, B.accentOrange, 0.05, 0.1, 4.8, sx * 1.07, 1.38, 0.1);
       for (const wz of [-2.25, -1.1, 1.1, 2.25]) {
-        this._cap(g, body, 0.17, 0.72, sx * 0.98, 1.38, wz, Math.PI / 2);
-        this._b(g, B.dark, 0.34, 0.1, 1.08, sx * 0.98, 1.26, wz);
-        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx * 0.98, 0.88, wz + 0.56);
+        this._arch(g, body, sx * 1.04, 0.58, wz, 0.73, 0.42, 0.13, 11);
+        this._b(g, B.dark, 0.34, 0.09, 1.12, sx * 0.98, 1.32, wz);
+        this._b(g, B.rubber, 0.26, 0.3, 0.08, sx * 0.98, 0.88, wz + 0.58);
       }
       this._b(g, B.steel, 0.12, 0.12, 2.4, sx * 1.06, 0.66, 0.0);
       // side unit marking + mirror
@@ -1089,7 +1124,7 @@ export class VehicleManager {
       this._wheel(g, wheels, B.tire, B.hub, sx * 1.24, 0.6, wz, 0.4, 0.26);
     }
     // turret
-    const turret = new THREE.Group(); turret.position.set(0, 1.72, 0.12); g.add(turret);
+    const turret = new THREE.Group(); turret.position.set(0, 1.68, 0.12); g.add(turret);
     this._c(turret, body, 1.1, 1.35, 0.2, 14, 0, 0.1, 0.1);
     this._c(turret, B.dark, 1.0, 1.05, 0.12, 14, 0, 0.24, 0.1);
     this._b(turret, body, 2.15, 0.22, 2.85, 0, 0.22, 0.05);
@@ -1192,7 +1227,7 @@ export class VehicleManager {
 
   // ---------------------------------------------------------------- spawn / reset
   _spawnKey(spawns) {
-    return spawns.map((s) => `${s.type}:${s.x.toFixed(2)},${s.z.toFixed(2)},${(s.yaw || 0).toFixed(3)}`).join('|');
+    return spawns.map((s) => `${s.type}:${s.team || ''}:${s.x.toFixed(2)},${s.z.toFixed(2)},${(s.yaw || 0).toFixed(3)}`).join('|');
   }
   spawnAll(spawns) {
     const list = spawns || this.game.map.vehicleSpawns || [];
@@ -1200,6 +1235,10 @@ export class VehicleManager {
     for (const sp of list) {
       const spec = VEHICLE_SPECS[sp.type]; if (!spec) continue;
       const body = this._baseBodyMat(sp.type).clone();
+      // The cloned paint material needs its own PBR callback so rust/wear maps arrive after spawn.
+      applyPBR(body, { nor: 'rust', rough: 'rust' }, 2.2, 2.2, { normalScale: 0.5, roughness: 0.95 });
+      if (sp.team === 'alpha') body.color.lerp(new THREE.Color(0x2f6fe0), 0.3);
+      else if (sp.team === 'bravo') body.color.lerp(new THREE.Color(0xd63c2a), 0.34);
       const bodyHome = body.color.clone();
       const model = this._makeModel(sp.type, body);
       model.group.position.set(sp.x, 0, sp.z); model.group.rotation.y = sp.yaw || 0;
@@ -1230,7 +1269,7 @@ export class VehicleManager {
     if (this.game.player) this.game.player.setLight(false);
     for (const veh of this.vehicles) {
       veh.x = veh.home.x; veh.z = veh.home.z; veh.yaw = veh.home.yaw; veh.speed = 0; veh.hp = veh.maxHp; veh.alive = true; veh.destroyed = false;
-      veh.respawnT = 0; veh.fireCd = 0; veh.mag = veh.spec.mag; veh.reloading = false; veh.reloadT = 0; veh.impactCd = 0; veh.lastDamageT = -99; veh.hitFlash = 0;
+      veh.respawnT = 0; veh.fireCd = 0; veh.mag = veh.spec.mag; veh.reloading = false; veh.reloadT = 0; veh.impactCd = 0; veh.lastDamageT = -99; veh.hitFlash = 0; veh.entering = 0; veh.lastAttacker = null; veh.lastTeam = null;
       veh.bodyMat.color.copy(veh.bodyHome); veh.bodyMat.emissive.setHex(0x000000); veh.bodyMat.emissiveIntensity = 1;
       veh.group.position.set(veh.x, 0, veh.z); veh.group.rotation.set(0, veh.yaw, 0);
       veh.turret.rotation.set(0, 0, 0); veh.turret.position.y = veh.turretY; veh.group.visible = true;
@@ -1313,6 +1352,8 @@ export class VehicleManager {
         if (wasSpeed > 4.5 && veh.impactCd <= 0) {
           veh.impactCd = 0.4;
           const dmg = Math.min(45, wasSpeed * 1.6);
+          // A crash is self-inflicted; do not credit an earlier attacker if it explodes.
+          veh.lastAttacker = null; veh.lastTeam = null;
           this.damageVehicle(veh, dmg, { crash: true });
           this.game.player.shake = Math.min(2.2, this.game.player.shake + 0.45 + wasSpeed * 0.025);
           this.game.audio?.playVehicleGun?.('impact', { volume: 0.7 });
@@ -1331,27 +1372,76 @@ export class VehicleManager {
     return { x, z };
   }
 
-  resolveOnFoot(pos, radius = 0.34) {
+  resolveOnFoot(pos, radius = 0.34, feetY = 0) {
     if (!this.vehicles.length) return;
-    for (const veh of this.vehicles) {
-      const spec = veh.spec, r = spec.capR + radius;
-      for (const off of [-spec.capOff, spec.capOff]) {
-        const cp = this._circlePos(veh, veh.x, veh.z, veh.yaw, off);
-        const dx = pos.x - cp.x, dz = pos.z - cp.z, d = Math.hypot(dx, dz);
-        if (d < r) {
-          if (d > 1e-4) { const k = (r - d); pos.x += (dx / d) * k; pos.z += (dz / d) * k; }
-          else pos.x += r * 0.5;
+    // Two passes: pushing clear of one vehicle must not leave the player inside a neighbour.
+    for (let iter = 0; iter < 2; iter++) {
+      for (const veh of this.vehicles) {
+        if (!veh.alive) continue;
+        // Someone standing on a built floor above the vehicle must not be shoved sideways.
+        const hullH = (VEHICLE_HULL[veh.type] || { h: 2.4 }).h;
+        if (feetY >= hullH - 0.25) continue;
+        const spec = veh.spec, r = spec.capR + radius;
+        for (const off of [-spec.capOff, spec.capOff]) {
+          const cp = this._circlePos(veh, veh.x, veh.z, veh.yaw, off);
+          const dx = pos.x - cp.x, dz = pos.z - cp.z, d = Math.hypot(dx, dz);
+          if (d < r) {
+            if (d > 1e-4) { const k = (r - d); pos.x += (dx / d) * k; pos.z += (dz / d) * k; }
+            else pos.x += r * 0.5;
+          }
         }
       }
     }
   }
 
+  // Ray vs every living vehicle hull. Used by the on-foot camera boom, lean check and bullets.
+  raycast(from, dir, maxDist, opts = {}) {
+    let bestT = maxDist, hitVeh = null, bnx = 0, bny = 0, bnz = 0;
+    for (const veh of this.vehicles) {
+      if (!veh.alive || veh === opts.ignore) continue;
+      const ext = VEHICLE_HULL[veh.type] || { hx: veh.spec.capR, hz: veh.spec.capOff + veh.spec.capR, h: 2.4 };
+      const cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw);
+      const wx = from.x - veh.x, wz = from.z - veh.z;
+      const ox = wx * cs - wz * sn, oz = wx * sn + wz * cs;
+      const dx = dir.x * cs - dir.z * sn, dz = dir.x * sn + dir.z * cs;
+      let tmin = 0, tmax = bestT, axis = -1, sign = 0;
+      const slabs = [[-ext.hx, ext.hx, ox, dx], [0, ext.h, from.y, dir.y], [-ext.hz, ext.hz, oz, dz]];
+      let miss = false;
+      for (let a = 0; a < 3; a++) {
+        const [lo, hi, o, d] = slabs[a];
+        if (Math.abs(d) < 1e-7) { if (o < lo || o > hi) { miss = true; break; } continue; }
+        let t1 = (lo - o) / d, t2 = (hi - o) / d, s = -1;
+        if (t1 > t2) { const tt = t1; t1 = t2; t2 = tt; s = 1; }
+        if (t1 > tmin) { tmin = t1; axis = a; sign = s; }
+        if (t2 < tmax) tmax = t2;
+        if (tmin > tmax) { miss = true; break; }
+      }
+      if (miss || axis < 0 || tmin < 0 || tmin >= bestT) continue;
+      // Do not count a ray origin already inside the hull as an outside hit at t=0.
+      if (tmin === 0) continue;
+      bestT = tmin; hitVeh = veh;
+      const lnx = axis === 0 ? sign : 0, lny = axis === 1 ? sign : 0, lnz = axis === 2 ? sign : 0;
+      bnx = lnx * cs + lnz * sn; bny = lny; bnz = -lnx * sn + lnz * cs;
+    }
+    return { hit: !!hitVeh, dist: bestT, vehicle: hitVeh, nx: bnx, ny: bny, nz: bnz };
+  }
+
+  _clearFootMotion(p) {
+    p.mantle = null; p.mantleBlend = 0; p.mantleCd = 0.3; p.stance = 'stand'; p.slideT = 0; p.slideCd = 0.25;
+    p.vy = 0; p.grounded = true; p.crouching = false; p.crouchBlend = 0; p.sprinting = false; p.tacticalSprint = false; p.tacticalBlend = 0;
+    p.hitDirT = 0; p.stepAccum = 0; p._camInit = false;
+  }
+
   // ---------------------------------------------------------------- enter / exit
   enterVehicle(veh) {
     if (!veh || !veh.alive || this.current) return;
-    const g = this.game, p = g.player;
+    const g = this.game, p = g.player, map = g.map;
     if (p.dead) return;
     if (veh.entering > 0) return;
+    if (veh.team && veh.team !== 'neutral' && p.team && veh.team !== p.team) { g.notify?.(`${veh.spec.short} IS ENEMY ARMOR`, 'warn'); return; }
+    if (g.isGuest) { g.notify?.('VEHICLES ARE HOST-ONLY IN ONLINE PLAY', 'warn'); return; }
+    if (map.rayBlocked(p.x, p.y + 1.0, p.z, veh.x, 1.1, veh.z)) { g.notify?.('NO CLEAR PATH TO THE VEHICLE', 'warn'); return; }
+    this._clearFootMotion(p);
     this.current = veh; veh.entering = 0.25;
     p.yaw = veh.yaw; p.pitch = -0.05; p.camKickPitch = 0; p.camKickYaw = 0;
     p.vx = 0; p.vz = 0; p.sprinting = false; p.crouching = false; p.crouchBlend = 0;
@@ -1368,6 +1458,17 @@ export class VehicleManager {
     g.banner?.(veh.spec.name, `${veh.spec.gunName} · ARMOR ${Math.round(veh.hp)} — USE TO EXIT`, 2.2);
     if (g.touch) g.touch.update({ interactNear: true, driving: true });
   }
+  _nearOtherVehicle(x, z, radius, ignore) {
+    for (const v of this.vehicles) {
+      if (v === ignore || !v.alive) continue;
+      const r = v.spec.capR + radius;
+      for (const off of [-v.spec.capOff, v.spec.capOff]) {
+        const cp = this._circlePos(v, v.x, v.z, v.yaw, off);
+        if (Math.hypot(x - cp.x, z - cp.z) < r) return true;
+      }
+    }
+    return false;
+  }
   _safeExitPos(veh) {
     const map = this.game.map, cs = Math.cos(veh.yaw), sn = Math.sin(veh.yaw);
     const side = veh.spec.capR + 1.25, back = veh.spec.capOff + veh.spec.capR + 1.0;
@@ -1376,13 +1477,14 @@ export class VehicleManager {
       { x: veh.x + cs * -side, z: veh.z + sn * side },
       { x: veh.x - Math.sin(veh.yaw) * back, z: veh.z - Math.cos(veh.yaw) * back },
       { x: veh.x + Math.sin(veh.yaw) * back, z: veh.z + Math.cos(veh.yaw) * back },
-      { x: veh.x, z: veh.z },
+      { x: map.play.minX + 1, z: map.play.minZ + 1 },
     ];
+    const freeAt = (x, z, r) => !map.isBlocked(x, z, r) && !this._nearOtherVehicle(x, z, r + 0.15, veh);
     // Prefer right side, then left, then rear/front via nearest free spot.
     for (const c of cands) {
-      if (!map.isBlocked(c.x, c.z, 0.38)) return c;
+      if (freeAt(c.x, c.z, 0.38)) return c;
       const s = map.findSpawnNear(c.x, c.z, 0.38, 2.6);
-      if (s && !map.isBlocked(s.x, s.z, 0.36)) return s;
+      if (s && freeAt(s.x, s.z, 0.36)) return s;
     }
     return { x: map.play.minX + 1, z: map.play.minZ + 1 };
   }
@@ -1393,8 +1495,9 @@ export class VehicleManager {
     const unsafe = Math.abs(veh.speed) > 7.5;
     const floorY = g.map.floorHeightAt ? g.map.floorHeightAt(pos.x, pos.z, 0, 0.5) : 0;
     p.x = pos.x; p.z = pos.z; p.y = floorY; p.vx = 0; p.vz = 0; p.pitch = 0; p.camKickPitch = 0; p.camKickYaw = 0;
-    p.adsBlend = 0; p.sprinting = false; p.sprintBlend = 0; p.crouching = false;
-    this.current = null; veh.speed *= 0.35; veh.fireCd = 0;
+    p.adsBlend = 0; this._clearFootMotion(p);
+    // Stop the empty vehicle on exit; idle coasting had no wall collision and could roll through walls.
+    this.current = null; veh.speed = 0; veh.fireCd = 0; veh.entering = 0;
     g.audio?.setEngine?.(false, 0, 0);
     if (typeof document !== 'undefined') document.body.classList.remove('driving');
     if (p.model?.group) p.model.group.visible = !p.dead;
@@ -1425,6 +1528,7 @@ export class VehicleManager {
     const pos = this._safeExitPos(veh);
     const floorY = this.game.map.floorHeightAt ? this.game.map.floorHeightAt(pos.x, pos.z, 0, 0.5) : 0;
     p.x = pos.x; p.z = pos.z; p.y = floorY; p.vx = 0; p.vz = 0; p.pitch = 0;
+    this._clearFootMotion(p);
     veh.speed = 0; this.current = null;
     if (p.model?.group) p.model.group.visible = true;
     p._camInit = false;
@@ -1480,12 +1584,15 @@ export class VehicleManager {
     const nx = veh.x + fx * veh.speed * dt, nz = veh.z + fz * veh.speed * dt;
     const collided = this._collide(veh, nx, nz, dt, speedBefore);
     veh.x = collided.x; veh.z = collided.z;
+    // A fatal crash explosion has already ejected the driver; do not drag them back into the wreck.
+    if (!veh.alive) return;
 
     // run over hostiles in the vehicle's path
     if (spd > 2.6) {
       const dir = Math.sign(veh.speed);
       for (const b of g.bots) {
-        if (!b || b.dead || b.team === p.team) continue;
+        // Only run over targets on the vehicle's own floor; upper-storey bots and ghost avatars are safe.
+        if (!b || b.dead || b.team === p.team || b.ghost || (b.y || 0) > 1.5) continue;
         if (b._lastRamT && g.time - b._lastRamT < 0.55) continue;
         const dx = b.x - veh.x, dz = b.z - veh.z;
         const fDist = dx * fx * dir + dz * fz * dir, lat = Math.abs(-dx * fz * dir + dz * fx * dir);
@@ -1511,7 +1618,11 @@ export class VehicleManager {
     veh.group.position.set(veh.x, 0, veh.z);
     veh.group.rotation.set(0, veh.yaw, 0);
     const turretTarget = angDiff(p.yaw, veh.yaw);
+    // Yaw first, then pitch: default XYZ order rolled the gun sideways when the turret was turned.
+    veh.turret.rotation.order = 'YXZ';
     veh.turret.rotation.y = damp(veh.turret.rotation.y, turretTarget, 12, dt);
+    // Gun follows aim pitch so turrets no longer sit flat while aiming up or down.
+    veh.turret.rotation.x = damp(veh.turret.rotation.x, clamp(p.pitch, -0.42, 0.32) * 0.5, 8, dt);
     veh.group.updateMatrixWorld(true);
 
     // reload & firing
@@ -1567,7 +1678,7 @@ export class VehicleManager {
     );
     p.camKickPitch = damp(p.camKickPitch, 0, 6, dt); p.camKickYaw = damp(p.camKickYaw, 0, 6, dt);
     const targetFov = baseFov + 3.5 * speedNorm - (baseFov * 0.14) * this.aimBlend;
-    if (!this._fov || Math.abs(this._fov - targetFov) > 0.04) { cam.fov = targetFov; cam.updateProjectionMatrix(); this._fov = targetFov; }
+    if (Math.abs(cam.fov - targetFov) > 0.04) { cam.fov = targetFov; cam.updateProjectionMatrix(); }
     g.audio?.setEngine?.(true, clamp01(0.08 + speedNorm * 0.75 + Math.abs(throttle) * 0.32), Math.abs(throttle));
     g.audio?.setListener?.(p.x, p.z, p.yaw);
   }
@@ -1642,6 +1753,9 @@ export class VehicleManager {
     const camHit = g.map.raycast(_v1, backDir, dist, { noGround: true });
     // Pull the chase camera in front of walls. Do not clamp to a large minimum: that would put the camera behind a close wall.
     if (camHit.hit && camHit.dist < dist) dist = Math.min(dist, Math.max(0.35, camHit.dist - 0.35));
+    // Other vehicles also push the chase camera in, so it does not clip through parked cars or armor.
+    const vhCam = g.vehicles?.raycast?.(_v1, backDir, dist, { ignore: veh });
+    if (vhCam && vhCam.hit && vhCam.dist < dist) dist = Math.min(dist, Math.max(0.35, vhCam.dist - 0.3));
     out.set(_v1.x + backDir.x * dist, _v1.y + backDir.y * dist, _v1.z + backDir.z * dist);
     if (out.y < 0.75) out.y = 0.75;
     return out;
@@ -1649,7 +1763,8 @@ export class VehicleManager {
 
   _fireRound(veh) {
     const g = this.game, p = g.player, spec = veh.spec;
-    const yaw = p.yaw, pitch = clamp(p.pitch, -1.05, 0.62);
+    // Match the drawn camera, which includes recoil kick, so rounds land on the reticle during recoil.
+    const yaw = p.yaw + (p.camKickYaw || 0), pitch = clamp(p.pitch + (p.camKickPitch || 0), -1.05, 0.62);
     this._chaseCamPos(veh, yaw, pitch, this.aimBlend, _camPos);
     const cp = Math.cos(pitch);
     _dir.set(-Math.sin(yaw) * cp, Math.sin(pitch), -Math.cos(yaw) * cp);
@@ -1676,13 +1791,16 @@ export class VehicleManager {
     const origin = muzzleInside.hit ? { x: _camPos.x, y: _camPos.y, z: _camPos.z } : { x: _muzzle.x, y: _muzzle.y, z: _muzzle.z };
     const worldHit = g.map.raycast(origin, { x: dx, y: dy, z: dz }, spec.range, { noGround: false });
     let hitT = worldHit.hit ? worldHit.dist : spec.range;
-    let hitBot = null, hitPart = null;
+    let hitBot = null, hitPart = null, hitVeh = null;
     if (!g.isGuest) {
       for (const b of g.bots) {
         if (!b || b.dead || b.team === p.team) continue;
         const h = raycastEntity(origin, { x: dx, y: dy, z: dz }, hitT, b);
         if (h && h.t < hitT) { hitT = h.t; hitBot = b; hitPart = h.part; }
       }
+      // Vehicle rounds also stop on other vehicle hulls (enemy armor and neutral cars).
+      const vh = g.vehicles?.raycast(origin, { x: dx, y: dy, z: dz }, hitT, { ignore: veh });
+      if (vh?.hit && vh.vehicle && vh.dist < hitT) { hitT = vh.dist; hitBot = null; hitPart = null; hitVeh = vh.vehicle; }
     }
     const endT = hitT;
     _v2.set(origin.x + dx * endT, origin.y + dy * endT, origin.z + dz * endT);
@@ -1708,12 +1826,17 @@ export class VehicleManager {
       g.effects?.bloodBurst(end, { x: dx, y: dy, z: dz }, head || spec.weapon !== 'mg');
       anyHit = true; if (head) anyHead = true; if (wasAlive && hitBot.dead) anyKill = true;
     }
+    if (hitVeh) {
+      g.vehicles.damageVehicle(hitVeh, spec.dmg * 0.85, { ...baseInfo, point: end });
+      g.effects?.sparks(end, -dx, -dy, -dz, 0xffc27a, 8, 4.5);
+      anyHit = true; if (spec.weapon === 'mg') anyKill = anyKill || !hitVeh.alive;
+    }
     const explosive = spec.splash > 0;
     if (explosive) {
       const blastPoint = hitBot ? { x: hitBot.x, y: Math.max(0.4, end.y), z: hitBot.z }
-        : worldHit.hit ? end : { x: _aim.x, y: Math.max(0.3, _aim.y), z: _aim.z };
-      // if no world/bot hit within range, explode at the camera aim point even if beyond range
-      if (!hitBot && !worldHit.hit) { blastPoint.x = _aim.x; blastPoint.y = Math.max(0.3, _aim.y); blastPoint.z = _aim.z; }
+        : (worldHit.hit || hitVeh) ? end : { x: _aim.x, y: Math.max(0.3, _aim.y), z: _aim.z };
+      // if no world, bot or vehicle hit within range, explode at the camera aim point even if beyond range
+      if (!hitBot && !worldHit.hit && !hitVeh) { blastPoint.x = _aim.x; blastPoint.y = Math.max(0.3, _aim.y); blastPoint.z = _aim.z; }
       g.effects?.cannonBlast?.(blastPoint, spec.weapon === 'cannon' ? 1.35 : 0.82);
       g.building?.damageInRadius(blastPoint.x, blastPoint.y, blastPoint.z, spec.splash, spec.splashDmg * 1.7, { from: p, attacker: 'player', team: p.team, weapon: spec.gunName });
       g.audio?.playVehicleGun?.(spec.weapon === 'cannon' ? 'cannonBlast' : 'explosion', { volume: 1, x: blastPoint.x, z: blastPoint.z });
@@ -1749,9 +1872,12 @@ export class VehicleManager {
   // ---------------------------------------------------------------- damage / respawn
   damageVehicle(veh, amount, opts = {}) {
     if (!veh.alive) return;
+    if (opts.from) veh.lastAttacker = opts.from;
+    if (opts.team) veh.lastTeam = opts.team;
+    else if (opts.from?.team) veh.lastTeam = opts.from.team;
     veh.hp = Math.max(0, veh.hp - amount);
     veh.lastDamageT = this.game.time;
-    if (veh.hp <= 0) { this._explode(veh); return; }
+    if (veh.hp <= 0) { this._explode(veh, opts); return; }
     if (!opts.crash) {
       veh.hitFlash = 1;
       const p = this.game.player;
@@ -1763,9 +1889,15 @@ export class VehicleManager {
       }
     }
   }
-  _explode(veh) {
+  _explode(veh, opts = {}) {
     const g = this.game, p = g.player;
     const wasCurrent = this.current === veh;
+    // Credit the real attacker (player or bot); a self-inflicted crash must not count as the player's kill.
+    const crash = !!opts.crash;
+    const attacker = crash ? null : (opts.from || veh.lastAttacker || p);
+    // Crashes use the driver's team so the blast spares allies while the ejected driver still takes damage.
+    const blastTeam = opts.team || (crash ? (p.team || 'neutral') : veh.lastTeam) || attacker?.team || 'neutral';
+    const byPlayer = !crash && (attacker === p || opts.attacker === 'player');
     veh.alive = false; veh.destroyed = true; veh.hp = 0; veh.respawnT = 42; veh.speed = 0; veh.reloading = false;
     const bx = veh.x, bz = veh.z;
     // charred husk
@@ -1773,25 +1905,29 @@ export class VehicleManager {
     veh.turret.rotation.z = 0.12; veh.turret.position.y -= 0.12;
     g.effects?.cannonBlast?.({ x: bx, y: 1.4, z: bz }, 1.9);
     g.audio?.playVehicleGun?.('cannonBlast', { volume: 1, x: bx, z: bz });
-    g.building?.damageInRadius(bx, 1.2, bz, 8.0, 170, { from: p, attacker: 'player', team: p.team, weapon: 'VEHICLE EXPLOSION' });
+    g.building?.damageInRadius(bx, 1.2, bz, 8.0, 170, { from: attacker, attacker: byPlayer ? 'player' : (attacker?.name || 'vehicle'), team: blastTeam, weapon: 'VEHICLE EXPLOSION' });
     if (wasCurrent) {
       this.exitVehicle({ silent: true, showWeapon: false });
       g.banner?.('VEHICLE DESTROYED', 'Ejected. Another vehicle will be returned to the motor pool.', 2.6);
       g.notify?.('VEHICLE DESTROYED', 'warn');
       if (g.vm) { g.vm.setVisible(false); g.vm.setWeapon?.(p.primaryId); }
     }
-    // blast hurts nearby hostiles (player credited)
+    // Blast hurts everyone outside the attacker's team. Only player kills produce hit markers.
     for (const b of g.bots) {
-      if (!b || b.dead || b.team === p.team) continue;
+      if (!b || b.dead || b.team === blastTeam) continue;
       const d = Math.hypot(b.x - bx, b.z - bz);
       if (d < 7.5) {
         const wasAlive = !b.dead;
         b.spawnProtect = 0;
-        b.takeDamage(130 * (1 - d / 8.5), { from: p, attacker: 'player', team: p.team, weapon: 'VEHICLE EXPLOSION', headshot: false, point: { x: b.x, y: 1.1, z: b.z } });
-        if (wasAlive && b.dead) g.notifyHit?.({ headshot: false, kill: true, damage: 130 });
+        const dmg = 130 * (1 - d / 8.5);
+        b.takeDamage(dmg, { from: attacker, attacker: byPlayer ? 'player' : (attacker?.name || 'vehicle'), team: blastTeam, weapon: 'VEHICLE EXPLOSION', headshot: false, point: { x: b.x, y: 1.1, z: b.z } });
+        if (byPlayer && wasAlive && b.dead) g.notifyHit?.({ headshot: false, kill: true, damage: dmg });
       }
     }
-    if (wasCurrent && !p.dead) p.takeDamage(36, { ignoreVehicle: true, weapon: 'VEHICLE EXPLOSION' });
+    if (attacker !== p && blastTeam !== p.team && !p.dead) {
+      const pd = Math.hypot(p.x - bx, p.y + 1 - 1.4, p.z - bz);
+      if (pd < 7.5) p.takeDamage(36 * (1 - pd / 8.5), { ignoreVehicle: true, from: attacker, team: blastTeam, weapon: 'VEHICLE EXPLOSION' });
+    } else if (wasCurrent && !p.dead) p.takeDamage(36, { ignoreVehicle: true, weapon: 'VEHICLE EXPLOSION' });
     g.input.rumble?.(0.8, 0.5, 220);
   }
 
@@ -1802,14 +1938,39 @@ export class VehicleManager {
     for (const veh of this.vehicles) {
       if (veh === this.current) continue;
       veh.hitFlash = Math.max(0, veh.hitFlash - dt * 4);
+      veh.entering = Math.max(0, veh.entering - dt);
       if (!veh.alive) {
         veh.respawnT -= dt;
-        if (veh.respawnT <= 0) this._respawn(veh);
+        if (veh.respawnT <= 0) {
+          // Delay the return while somebody or a built wall occupies the motor-pool spot.
+          const h = veh.home, pr = veh.spec.radius + 0.6;
+          let blocked = Math.hypot(p.x - h.x, p.z - h.z) < pr;
+          if (!blocked) for (const b of g.bots) if (b && !b.dead && Math.hypot(b.x - h.x, b.z - h.z) < pr) { blocked = true; break; }
+          if (!blocked) {
+            const hr = veh.spec.capR + 0.5, hb = veh.spec.capOff + hr;
+            // Long axis runs along -sin(yaw), -cos(yaw); test both hull ends plus the centre.
+            const ax = -Math.sin(h.yaw) * hb, az = -Math.cos(h.yaw) * hb;
+            blocked = map.isBlocked(h.x, h.z, 0.4, 0) || map.isBlocked(h.x + ax, h.z + az, 0.4, 0) || map.isBlocked(h.x - ax, h.z - az, 0.4, 0);
+          }
+          if (!blocked) {
+            const hr = veh.spec.capR + 0.3;
+            for (const off of [-veh.spec.capOff, veh.spec.capOff]) {
+              const cp = this._circlePos(veh, h.x, h.z, h.yaw, off);
+              map.eachColliderNear(cp.x - hr, cp.x + hr, cp.z - hr, cp.z + hr, (c) => {
+                if (blocked || !c.active || !c.piece || c.maxY <= 0.3 || c.minY > 2.2) return;
+                const cx = clamp(cp.x, c.minX, c.maxX), cz = clamp(cp.z, c.minZ, c.maxZ);
+                if (Math.hypot(cp.x - cx, cp.z - cz) < hr) blocked = true;
+              });
+            }
+          }
+          if (!blocked) this._respawn(veh); else veh.respawnT = 1.5;
+        }
         continue;
       }
       veh.speed = damp(veh.speed, 0, 3.2, dt);
       if (veh.speed !== 0) { veh.x += -Math.sin(veh.yaw) * veh.speed * dt; veh.z += -Math.cos(veh.yaw) * veh.speed * dt; }
       veh.turret.rotation.y = damp(veh.turret.rotation.y, 0, 5, dt);
+      veh.turret.rotation.x = damp(veh.turret.rotation.x, 0, 5, dt);
       veh.fireCd = Math.max(0, veh.fireCd - dt); veh.impactCd = Math.max(0, veh.impactCd - dt);
       if (veh.reloading) { veh.reloadT -= dt; if (veh.reloadT <= 0) { veh.reloading = false; veh.mag = veh.spec.mag; } }
       if (veh.hp < veh.maxHp && g.time - veh.lastDamageT > 9 && veh !== this.current) veh.hp = Math.min(veh.maxHp, veh.hp + 5 * dt);
@@ -1827,9 +1988,11 @@ export class VehicleManager {
       let best = null, bd = Infinity;
       for (const veh of this.vehicles) {
         if (!veh.alive) continue;
+        if (veh.team && veh.team !== 'neutral' && p.team && veh.team !== p.team) continue;
+        if (g.isGuest) continue;
         const d = Math.hypot(p.x - veh.x, p.z - veh.z);
         const reach = veh.spec.radius + 3.0;
-        if (d < reach && d < bd) { bd = d; best = veh; }
+        if (d < reach && d < bd && !map.rayBlocked(p.x, p.y + 1.0, p.z, veh.x, 1.1, veh.z)) { bd = d; best = veh; }
       }
       this.nearVeh = best;
     } else if (this.current) this.nearVeh = null;
@@ -1837,9 +2000,11 @@ export class VehicleManager {
   }
   _respawn(veh) {
     veh.alive = true; veh.destroyed = false; veh.hp = veh.maxHp; veh.x = veh.home.x; veh.z = veh.home.z; veh.yaw = veh.home.yaw; veh.speed = 0;
+    // A respawned vehicle must not carry an old attacker into a later crash explosion.
+    veh.lastAttacker = null; veh.lastTeam = null; veh.entering = 0;
     veh.mag = veh.spec.mag; veh.reloading = false; veh.reloadT = 0; veh.fireCd = 0; veh.impactCd = 0;
     veh.bodyMat.color.copy(veh.bodyHome); veh.bodyMat.emissive.setHex(0x000000); veh.bodyMat.emissiveIntensity = 1;
-    veh.turret.rotation.set(0, 0, 0); veh.turret.position.y = veh.turretY;
+    veh.turret.rotation.set(0, 0, 0); veh.turret.position.y = veh.turretY; veh.group.visible = true;
     veh.group.position.set(veh.x, 0, veh.z); veh.group.rotation.set(0, veh.yaw, 0);
     this.game.audio?.playStinger?.('waveStart');
     this.game.notify?.(`${veh.spec.short} RETURNED TO SERVICE`, 'ok');

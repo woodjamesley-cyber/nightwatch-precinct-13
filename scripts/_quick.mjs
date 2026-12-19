@@ -1,0 +1,30 @@
+import { chromium } from 'playwright';
+const t0 = Date.now();
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox','--disable-dev-shm-usage','--enable-unsafe-swiftshader','--mute-audio','--disable-gpu-vsync','--disable-frame-rate-limit'] });
+const page = await browser.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 1 });
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+await page.goto('http://127.0.0.1:3001/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+await page.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
+console.log('loaded', Date.now()-t0);
+await page.evaluate(() => {
+  const g = window.__game;
+  g.settings.video.resolutionScale = 0.35; g.settings.video.preset = 'minimal';
+  g.settings.video.shadows = 'off'; g.settings.video.lighting = 'low'; g.settings.video.detail = 'low';
+  g.settings.bodycam.enabled = false;
+  g.settings.bodycam.motionBlur = 0; g.settings.bodycam.bloom = 0; g.settings.bodycam.lensDirt = 0; g.settings.bodycam.filmGrain = 0; g.settings.bodycam.scanlines = 0; g.settings.bodycam.chromatic = 0; g.settings.bodycam.lensDistortion = 0;
+  g.applyVisualSettings();
+  g.startTdm({ allies: 0, enemies: 1, scoreTarget: 5, duration: 120 });
+});
+await page.waitForFunction(() => window.__game.state === 'playing', null, { timeout: 30000 });
+console.log('playing', Date.now()-t0);
+await page.waitForTimeout(4000);
+const info = await page.evaluate(() => {
+  const g = window.__game;
+  return { fps: g._fpsAvg, frames: g._frameCount, time: g.time, mode: g.mode.id, cam: g.camera.position.toArray(), player: [g.player.x, g.player.z], bots: g.bots.length };
+});
+console.log(JSON.stringify(info), Date.now()-t0);
+await page.screenshot({ path: 'shots/quick.png' });
+console.log('errors', errors.slice(0,5), 'done', Date.now()-t0);
+await browser.close();

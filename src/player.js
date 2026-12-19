@@ -96,9 +96,10 @@ export class Player {
 
   applyLoadout() {
     const lo = this.game.profile.loadout || {};
-    this.primaryId = WEAPONS[lo.primary] ? lo.primary : 'carbine';
-    const vest = GEAR.vest.options.find((o) => o.id === lo.vest);
     const rank = this.game.rank?.rank || 1;
+    // Never equip a rank-locked primary from a stale or edited profile loadout.
+    this.primaryId = (WEAPONS[lo.primary] && rank >= (WEAPONS[lo.primary].unlockRank || 1)) ? lo.primary : 'carbine';
+    const vest = GEAR.vest.options.find((o) => o.id === lo.vest);
     const heavyOk = vest && rank >= vest.unlockRank;
     this.armorMax = heavyOk ? vest.armor : 0;
     this.hasAutoInjector = !!lo.medkit && rank >= GEAR.medkit.unlockRank;
@@ -128,7 +129,7 @@ export class Player {
     this.camKickPitch = 0; this.camKickYaw = 0; this.meleeCd = 0; this.meleeHitT = -1; this.throwCd = 0;
     this.lastFireTime = -10; this.lastHurtTime = -10;
     this.nvOn = false; this.nvBlend = 0; this.setLight(false);
-    this.flashBlind = 0; this.invulnT = 0; this.shake = 0; this.landKick = 0; this.stepAccum = 0;
+    this.flashBlind = 0; this.invulnT = 2.0; this.shake = 0; this.landKick = 0; this.stepAccum = 0;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.dmgPulse = 0; this.hitDirT = 0;
     this.shotsFired = 0; this.shotsHit = 0; this.damageTaken = 0;
     this._clearNades();
@@ -208,14 +209,18 @@ export class Player {
       .addScaledVector(_camUp, height)
       .addScaledVector(_camBack, dist);
 
-    // Pull the camera in front of any wall between the head and the desired position.
+    // Pull the camera in front of any wall, prop or vehicle between the head and the desired position.
     _camDir.copy(_camDesired).sub(_camTarget);
     let len = _camDir.length();
     if (len > 1e-4) {
       _camDir.multiplyScalar(1 / len);
       const hit = map.raycast ? map.raycast(_camTarget, _camDir, len, { noGround: true }) : { hit: false };
-      if (hit.hit) {
-        const allowed = Math.max(0.05, hit.dist - 0.2);
+      const vhit = g.vehicles?.raycast?.(_camTarget, _camDir, len);
+      let clearDist = len;
+      if (hit.hit) clearDist = Math.min(clearDist, hit.dist);
+      if (vhit?.hit) clearDist = Math.min(clearDist, vhit.dist);
+      if (clearDist < len) {
+        const allowed = Math.max(0.05, clearDist - 0.2);
         _camDesired.copy(_camTarget).addScaledVector(_camDir, allowed);
       }
     }
@@ -239,8 +244,12 @@ export class Player {
       if (len > 1e-4) {
         _camDir.multiplyScalar(1 / len);
         const hit = map.raycast ? map.raycast(_camTarget, _camDir, len, { noGround: true }) : { hit: false };
-        if (hit.hit) {
-          const allowed = Math.min(desiredLen, Math.max(0.05, hit.dist - 0.2));
+        const vhit = g.vehicles?.raycast?.(_camTarget, _camDir, len);
+        let clearDist = len;
+        if (hit.hit) clearDist = Math.min(clearDist, hit.dist);
+        if (vhit?.hit) clearDist = Math.min(clearDist, vhit.dist);
+        if (clearDist < len) {
+          const allowed = Math.min(desiredLen, Math.max(0.05, clearDist - 0.2));
           out.copy(_camTarget).addScaledVector(_camDir, allowed);
         } else if (len > desiredLen) {
           out.copy(_camTarget).addScaledVector(_camDir, desiredLen);
@@ -353,6 +362,8 @@ export class Player {
   // ------------------------------------------------------------------ main update
   update(dt) {
     const g = this.game, input = g.input, ctl = g.settings.controls, map = g.map;
+    // Live grenades keep their fuse even while the player is dead or driving.
+    this._updateGrenades(dt);
     if (this.dead) {
       this.deadT += dt;
       this.camKickPitch = damp(this.camKickPitch, 0, 6, dt);
@@ -470,8 +481,11 @@ export class Player {
       else this._sprintTapT = g.time;
     }
     if (sprintHeld && canSprint && wantSprint) {
-      this._sprintHoldT += dt;
-      if (this._sprintHoldT > 0.85 && this.stamina > 18 && !this.exhausted) this.tacticalSprint = true;
+      if (this.exhausted) this._sprintHoldT = 0;
+      else {
+        this._sprintHoldT += dt;
+        if (this._sprintHoldT > 0.85 && this.stamina > 18) this.tacticalSprint = true;
+      }
     } else if (!sprintHeld || !canSprint) {
       this._sprintHoldT = 0;
       if (!canSprint) this.tacticalSprint = false;
@@ -480,7 +494,8 @@ export class Player {
     const wantTactical = this.tacticalSprint && wantSprint && !this.exhausted && this.stamina > 0.5;
     this.sprinting = (wantSprint || wantTactical) && this.stamina > 0.5 && !this.exhausted;
     if (this.sprinting) {
-      this.stamina = Math.max(0, this.stamina - (wantTactical ? 22 : 15) * dt); this.staminaDelay = 0.85;
+      // Keep sprint momentum and FOV through a jump, but only drain stamina while grounded.
+      if (this.grounded) this.stamina = Math.max(0, this.stamina - (wantTactical ? 22 : 15) * dt); this.staminaDelay = 0.85;
       if (this.stamina <= 0) { this.exhausted = true; this.tacticalSprint = false; }
     } else {
       this.staminaDelay -= dt;
@@ -492,7 +507,8 @@ export class Player {
 
     // ADS blend
     const adsTarget = (adsHeld && !this.sprinting && this.stance !== 'slide' && this.switchT <= 0) ? 1 : 0;
-    this.adsBlend = damp(this.adsBlend, adsTarget, 12, dt);
+    // Use per-weapon ADS time (2.9957/dt is the damp rate that reaches ~95% in adsTime seconds).
+    this.adsBlend = damp(this.adsBlend, adsTarget, 2.9957 / Math.max(0.05, this.def?.adsTime || 0.2), dt);
 
     // movement velocity
     const def = this.def;
@@ -509,8 +525,8 @@ export class Player {
       this.vx = nx; this.vz = nz;
       if (this.slideT <= 0) {
         this.stance = 'stand';
-        this.crouching = this.crouching && !toggleMode ? false : (toggleMode ? false : false);
-        this.crouching = false;
+        // Hold crouch keeps the officer low after a slide; toggle mode stands up.
+        this.crouching = !toggleMode && input.isDown('crouch');
       }
     } else {
       let maxSpeed = wantTactical ? 7.15 : (this.sprinting ? 5.55 : (this.crouching ? 2.15 : 3.65));
@@ -522,9 +538,13 @@ export class Player {
       if (this.reloading) maxSpeed *= 0.9;
       const wishX = (fwdX * movingAxes.y + rightX * movingAxes.x) * maxSpeed;
       const wishZ = (fwdZ * movingAxes.y + rightZ * movingAxes.x) * maxSpeed;
-      const accel = this.grounded ? 15 : 2.6;
-      this.vx = damp(this.vx, wishX, accel, dt);
-      this.vz = damp(this.vz, wishZ, accel, dt);
+      // Keep launch momentum in the air whenever current speed beats what the move stick can ask for (slide-jump).
+      const airborneCoast = !this.grounded && Math.hypot(this.vx, this.vz) > Math.hypot(wishX, wishZ) + 0.2;
+      if (!airborneCoast) {
+        const accel = this.grounded ? 15 : 2.6;
+        this.vx = damp(this.vx, wishX, accel, dt);
+        this.vz = damp(this.vz, wishZ, accel, dt);
+      }
     }
 
     // jump / gravity (slide-jump keeps momentum; tactical sprint gives a longer jump)
@@ -554,7 +574,9 @@ export class Player {
       _dir.set(rightX * side, 0, rightZ * side);
       const from = _pos.set(this.x, this.y + 1.3, this.z);
       const r = map.raycast(from, _dir, 0.62, { noGround: true });
-      if (r.hit && r.dist < 0.55) leanLimit = 0.25;
+      const vr = g.vehicles?.raycast?.(from, _dir, 0.62);
+      const leanDist = Math.min(r.hit ? r.dist : Infinity, vr?.hit ? vr.dist : Infinity);
+      if (leanDist < 0.55) leanLimit = 0.25;
     }
     this.lean = damp(this.lean, leanInputWanted * leanLimit, 11, dt);
 
@@ -562,7 +584,7 @@ export class Player {
     const nx = this.x + this.vx * dt, nz = this.z + this.vz * dt;
     _pos.set(nx, 0, nz);
     map.resolveCircle(_pos, 0.34, this.y);
-    g.vehicles?.resolveOnFoot?.(_pos, 0.34);
+    g.vehicles?.resolveOnFoot?.(_pos, 0.34, this.y);
     const moved = Math.hypot(_pos.x - nx, _pos.z - nz);
     if (moved > 0.02) { // bump slows velocity into walls
       this.vx = (_pos.x - this.x) / Math.max(dt, 0.001) * 0.6;
@@ -634,7 +656,7 @@ export class Player {
 
     // open a nearby door with interact (controller Y is pickaxe toggle while building/harvesting)
     if (input.wasPressed('interact') && !(input.device === 'controller' && g.building?.blocksWeapon)) {
-      const door = map.findDoorNear(this.x, this.z, 2.35);
+      const door = map.findDoorNear(this.x, this.z, 2.35, this.y);
       if (door && !door.locked && door.target < 0.5) {
         map.openDoor(door, { fast: true });
         g.audio?.playDoor('open', { volume: 0.55 });
@@ -647,7 +669,6 @@ export class Player {
     this._updateReload(dt);
     this._updateSwitch(dt);
     this._updateADSandFire(dt);
-    this._updateGrenades(dt);
     this._updateNV(dt);
 
     // light toggle (controller D-pad utilities are suppressed while building/harvesting)
@@ -673,6 +694,11 @@ export class Player {
 
   _updateWeaponInput(dt) {
     const g = this.game, input = g.input;
+    // A queued melee hit resolves (or is dropped) even if build mode opens; it must not fire late.
+    if (this.meleeHitT >= 0) {
+      this.meleeHitT -= dt;
+      if (this.meleeHitT < 0) { if (!g.building?.blocksWeapon) this._meleeStrike(); }
+    }
     if (g.building?.blocksWeapon) return;
     if (input.wasPressed('weapon1')) this.switchTo('primary');
     if (input.wasPressed('weapon2')) this.switchTo('sidearm');
@@ -685,10 +711,6 @@ export class Player {
       this.meleeCd = 0.8; this.meleeHitT = 0.15;
       g.vm?.startMelee(); g.audio?.playMeleeSwing();
     }
-    if (this.meleeHitT >= 0) {
-      this.meleeHitT -= dt;
-      if (this.meleeHitT < 0) this._meleeStrike();
-    }
   }
 
   _meleeStrike() {
@@ -696,23 +718,34 @@ export class Player {
     const fwd = this.forwardVec();
     const fl = Math.hypot(fwd.x, fwd.z) || 1;
     const fx = fwd.x / fl, fz = fwd.z / fl;
-    let best = null, bestD = 2.5;
+    if (g.isGuest) return;
+    let best = null, bestD = 2.6, bestDy = 0;
     for (const b of g.bots) {
-      if (!b || b.dead || b.team === this.team) continue;
-      const dx = b.x - this.x, dz = b.z - this.z, d = Math.hypot(dx, dz);
+      if (!b || b.dead || b.team === this.team || b.ghost || b.spawnProtect > 0) continue;
+      const dx = b.x - this.x, dz = b.z - this.z, dy = (b.y + 1.1 * (b.model?.scale || 1)) - (this.y + 1.1);
+      const d = Math.hypot(dx, dy, dz);
       if (d > bestD) continue;
-      const dot = (dx * fx + dz * fz) / Math.max(0.001, d);
+      const dot = (dx * fx + dz * fz) / Math.max(0.001, Math.hypot(dx, dz));
       if (dot < 0.3) continue;
-      if (g.map.rayBlocked(this.x, 1.2 - this.crouchBlend * 0.4, this.z, b.x, 1.2, b.z)) continue;
-      best = b; bestD = d;
+      const ex = this.x, ey = this.y + 1.2 - this.crouchBlend * 0.4, ez = this.z;
+      const bx = b.x, by = b.y + 1.1 * (b.model?.scale || 1), bz = b.z;
+      if (g.map.rayBlocked(ex, ey, ez, bx, by, bz)) continue;
+      // A vehicle hull blocks a melee swing just like a wall does.
+      const ldx = bx - ex, ldy = by - ey, ldz = bz - ez, ll = Math.hypot(ldx, ldy, ldz) || 1;
+      if (g.vehicles?.raycast) {
+        const vh = g.vehicles.raycast({ x: ex, y: ey, z: ez }, { x: ldx / ll, y: ldy / ll, z: ldz / ll }, Math.max(0.1, ll - 0.3));
+        if (vh.hit) continue;
+      }
+      best = b; bestD = d; bestDy = dy;
     }
     if (best) {
       const dmg = best.kind === 'boss' ? 48 : 70;
-      const point = new THREE.Vector3(best.x, 1.15, best.z);
-      best.takeDamage(dmg, { from: this, attacker: 'player', team: this.team, part: 'body', headshot: false, melee: true, dir: { x: fx, y: 0.1, z: fz }, point, weapon: 'MELEE' });
+      const point = new THREE.Vector3(best.x, best.y + 1.15, best.z);
+      const dealt = best.takeDamage(dmg, { from: this, attacker: 'player', team: this.team, part: 'body', headshot: false, melee: true, dir: { x: fx, y: bestDy, z: fz }, point, weapon: 'MELEE' });
+      if (dealt <= 0) return;
       g.effects?.bloodBurst(point, { x: fx, y: 0.2, z: fz }, false);
       g.audio?.playMeleeHit(); g.input.rumble(0.3, 0.3, 90);
-      g.notifyHit?.({ headshot: false, kill: best.dead, melee: true, point, damage: dmg, target: best });
+      g.notifyHit?.({ headshot: false, kill: best.dead, melee: true, point, damage: dealt, target: best });
     }
   }
 
@@ -721,9 +754,11 @@ export class Player {
     const prev = this.reloadT;
     this.reloadT -= dt;
     const def = this.def;
-    const stages = [[0.12, 'start'], [0.34, 'magout'], [0.62, 'magin'], [0.86, 'slide']];
+    const dur = Math.max(0.05, this.reloadDur || def.reload);
+    const prog = 1 - this.reloadT / dur, prevProg = 1 - prev / dur;
+    const stages = [[0.14, 'magout'], [0.46, 'magin'], [0.78, 'slide']];
     for (let i = 0; i < stages.length; i++) {
-      if (prev > stages[i][0] && this.reloadT <= stages[i][0]) {
+      if (prevProg < stages[i][0] && prog >= stages[i][0]) {
         this.game.audio?.playReload(stages[i][1]);
         this.reloadStage = i + 1;
       }
@@ -776,7 +811,7 @@ export class Player {
     const wantHeld = input.isDown('fire');
     const pressed = input.wasPressed('fire');
     const auto = def.auto;
-    const want = auto ? wantHeld : (pressed || (this.spotCd > 0 && wantHeld));
+    const want = auto ? wantHeld : pressed;
     if (!want || this.switchT > 0) return;
     if (this.reloading) return;
     if (this.cooldown > 0) return;
@@ -797,9 +832,12 @@ export class Player {
     const g = this.game, def = this.def, s = this.slot;
     // Align the camera with the current look angles before tracing so the shot matches the crosshair.
     this.syncCamera(0);
-    // Hit detection follows the third-person camera crosshair ray.
+    // Hit detection follows the actual rendered camera ray, including landing kick and shake.
     const cam = this.eyePos();
     const basePitch = this.pitch + this.camKickPitch, baseYaw = this.yaw + this.camKickYaw;
+    const camFwd = g.camera.getWorldDirection(new THREE.Vector3());
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(g.camera.quaternion);
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(g.camera.quaternion);
     const ctl = g.settings.controls;
     const device = g.input.device;
     const assistDevice = device === 'touch' || device === 'controller' || g.input.padActive || g.input.moveStick.active;
@@ -820,10 +858,10 @@ export class Player {
       if (t) magnet = t.bot;
     }
 
-    let anyHit = false, anyKill = false, anyHead = false, hitPoint = null, firstTarget = null;
-    const fwdBase = this.forwardVec(new THREE.Vector3());
-    const rx = Math.cos(baseYaw), rz = -Math.sin(baseYaw);
-    const ux = Math.sin(baseYaw) * Math.sin(basePitch), uy = Math.cos(basePitch), uz = Math.cos(baseYaw) * Math.sin(basePitch);
+    let anyHit = false, anyKill = false, anyHead = false, hitPoint = null, firstTarget = null, totalDamage = 0;
+    const fwdBase = camFwd.clone();
+    const rx = camRight.x, rz = camRight.z;
+    const ux = camUp.x, uy = camUp.y, uz = camUp.z;
     // Tracers and muzzle flash come from the avatar's weapon, not the camera.
     const prx = Math.cos(this.yaw), prz = -Math.sin(this.yaw);
     const muzzlePos = new THREE.Vector3(
@@ -850,14 +888,20 @@ export class Player {
         if (dot > 0.955) _dir.lerp(_end, Math.min(0.9, 0.82 * ctl.aimAssist)).normalize();
       }
       const world = g.map.raycast(cam, _dir, def.range);
-      let maxT = world.hit ? world.dist : def.range;
+      const worldT = world.hit ? world.dist : def.range;
+      let hitVeh = null, hullT = worldT;
+      if (!g.isGuest) {
+        const vh = g.vehicles?.raycast?.(cam, _dir, worldT);
+        if (vh?.hit) { hullT = vh.dist; hitVeh = vh.vehicle; }
+      }
+      let maxT = hullT;
       let hitEntity = null, hitPart = null, hitT = maxT;
       if (!g.isGuest) for (const b of g.bots) {
         if (!b || b.dead || b.team === this.team) continue;
         const h = raycastEntity(cam, _dir, hitT, b);
         if (h && h.t < hitT) { hitT = h.t; hitEntity = b; hitPart = h.part; }
       }
-      _end.set(cam.x + _dir.x * (hitEntity ? hitT : maxT), cam.y + _dir.y * (hitEntity ? hitT : maxT), cam.z + _dir.z * (hitEntity ? hitT : maxT));
+      _end.set(cam.x + _dir.x * hitT, cam.y + _dir.y * hitT, cam.z + _dir.z * hitT);
       // tracer from the avatar muzzle
       _muzzle.copy(muzzlePos);
       g.effects?.tracer(_muzzle, _end, def.tracer, def.sound === 'shotgun' ? 0.8 : 1);
@@ -866,10 +910,16 @@ export class Player {
         let dmg = def.damage * fall * (hitPart === 'head' ? def.headMult : hitPart === 'legs' ? 0.78 : 1);
         const wasAlive = !hitEntity.dead;
         const info = { from: this, attacker: 'player', team: this.team, part: hitPart, headshot: hitPart === 'head', dir: { x: _dir.x, y: _dir.y, z: _dir.z }, point: _end.clone(), weapon: def.name, weaponId: def.id };
-        hitEntity.takeDamage(dmg, info);
+        totalDamage += hitEntity.takeDamage(dmg, info) || 0;
         anyHit = true; if (hitPart === 'head') anyHead = true; if (wasAlive && hitEntity.dead) anyKill = true;
         if (!hitPoint) { hitPoint = _end.clone(); firstTarget = hitEntity; }
         g.effects?.bloodBurst(_end, _dir, hitPart === 'head');
+      } else if (hitVeh) {
+        const fall = falloffDamage(def, hitT);
+        g.vehicles.damageVehicle(hitVeh, def.damage * fall, { from: this, attacker: 'player', team: this.team, weapon: def.name, point: _end.clone() });
+        g.effects?.sparks(_end, -_dir.x, 0.2, -_dir.z, 0xffc27a, 5, 3.4, 0.24);
+        g.effects?.bulletHole(_end, -_dir.x, 0.2, -_dir.z);
+        g.audio?.playArmorHit?.({ volume: 0.4 });
       } else if (world.hit) {
         const n = { x: world.nx, y: world.ny, z: world.nz };
         const wp = world.collider?.piece;
@@ -903,7 +953,7 @@ export class Player {
     if (anyHit) {
       g.audio?.playHit(anyHead, anyKill);
       if (anyKill) g.audio?.playKill();
-      g.notifyHit?.({ headshot: anyHead, kill: anyKill, point: hitPoint, target: firstTarget, damage: def.damage });
+      g.notifyHit?.({ headshot: anyHead, kill: anyKill, point: hitPoint, target: firstTarget, damage: totalDamage > 0 ? totalDamage : def.damage });
       g.input.rumble(anyKill ? 0.4 : 0.2, 0.25, anyKill ? 110 : 45);
     }
     if (s.mag <= 0 && s.reserve > 0) { /* auto reload shortly when trying to fire again */ }
@@ -915,12 +965,14 @@ export class Player {
       const n = this.nades[i];
       n.fuse -= dt;
       n.vy -= 11 * dt;
-      let nx = n.x + n.vx * dt, ny = Math.max(0.06, n.y + n.vy * dt), nz = n.z + n.vz * dt;
-      // x-z bounce
-      if (map.isBlocked(nx, n.z, 0.07)) { n.vx *= -0.45; nx = n.x; n.vx *= 0.8; }
-      if (map.isBlocked(nx, nz, 0.07)) { n.vz *= -0.45; nz = n.z; n.vz *= 0.8; }
-      if (ny <= 0.06) { n.y = 0.06; n.vy = Math.abs(n.vy) > 1.2 ? -n.vy * 0.38 : 0; n.vx *= 0.72; n.vz *= 0.72; }
-      n.x = nx; n.y = Math.min(ny, 3.8); n.z = nz;
+      let nx = n.x + n.vx * dt, ny = n.y + n.vy * dt, nz = n.z + n.vz * dt;
+      // x-z bounce respects the current storey so flashbangs stay on built floors.
+      const feetY = Math.max(0, n.y - 0.1);
+      if (map.isBlocked(nx, n.z, 0.07, feetY)) { n.vx *= -0.45; nx = n.x; n.vx *= 0.8; }
+      if (map.isBlocked(nx, nz, 0.07, feetY)) { n.vz *= -0.45; nz = n.z; n.vz *= 0.8; }
+      const floor = map.floorHeightAt(nx, nz, feetY, 0.45) + 0.06;
+      if (ny <= floor) { n.y = floor; ny = floor; n.vy = Math.abs(n.vy) > 1.2 ? -n.vy * 0.38 : 0; n.vx *= 0.72; n.vz *= 0.72; }
+      n.x = nx; n.y = Math.min(Math.max(0.06, ny), 40); n.z = nz;
       n.mesh.position.set(n.x, n.y, n.z);
       n.mesh.rotation.x += dt * 14; n.mesh.rotation.z += dt * 9;
       if (n.fuse <= 0) {
@@ -977,7 +1029,8 @@ export class Player {
       const s = this.slots[key], maxR = s.def.reserve + (key === 'primary' ? 60 : 30);
       if (s.reserve < maxR) { s.reserve = Math.min(maxR, s.reserve + (key === 'primary' ? 60 : 30)); added = true; }
     }
-    if (this.flashbangs < 3) { this.flashbangs++; added = true; }
+    const fbCap = this.hasExtraFlash ? 3 : 2;
+    if (this.flashbangs < fbCap) { this.flashbangs++; added = true; }
     return added;
   }
   heal(n) {
@@ -985,7 +1038,8 @@ export class Player {
     this.health = Math.min(this.maxHealth, this.health + n); return true;
   }
   needsPickup(kind) {
-    if (kind === 'ammo') return this.slots.primary.reserve < this.slots.primary.def.reserve || this.slots.sidearm.reserve < this.slots.sidearm.def.reserve || this.flashbangs < 3;
+    // Match the real caps used by addAmmo(), otherwise a partly refilled reserve can never take another box.
+    if (kind === 'ammo') return this.slots.primary.reserve < this.slots.primary.def.reserve + 60 || this.slots.sidearm.reserve < this.slots.sidearm.def.reserve + 30 || this.flashbangs < (this.hasExtraFlash ? 3 : 2);
     if (kind === 'med') return this.health < this.maxHealth * 0.9 || this.medkits < 1;
     return true;
   }
@@ -1063,6 +1117,8 @@ export class Player {
     this.dead = true; this.deadT = 0; this.deathInfo = opts;
     this.sprinting = false; this.tacticalSprint = false; this.tacticalBlend = 0; this.mantle = null; this.mantleBlend = 0; this.adsBlend = 0; this.throwT = 0; this.cancelReload(); this.reloading = false;
     this.setLight(false);
+    // Night vision, flash blindness and the damage arrow must not stay frozen on the death screen.
+    this.nvOn = false; this.nvBlend = 0; this.flashBlind = 0; this.hitDirT = 0;
     this.lean = 0;
     this.model?.setTool?.(null);
     this.game.vm?.setVisible(false);
@@ -1075,12 +1131,14 @@ export class Player {
   respawn(spawn) {
     this.game.vehicles?.forceExitSilent?.();
     const s = spawn || { x: 0, z: 18, yaw: 0 };
-    this.x = s.x; this.z = s.z; this.y = this.game.map?.floorHeightAt ? this.game.map.floorHeightAt(s.x, s.z, 0, 0.5) : 0; this.yaw = s.yaw || 0; this.pitch = 0;
+    // Honour a spawn elevation (online floors) while still snapping to the walkable surface at that height.
+    const spawnY = Number.isFinite(Number(s.y)) ? Math.max(0, Number(s.y)) : 0;
+    this.x = s.x; this.z = s.z; this.y = this.game.map?.floorHeightAt ? this.game.map.floorHeightAt(s.x, s.z, spawnY, 0.6) : spawnY; this.yaw = s.yaw || 0; this.pitch = 0;
     this.vx = 0; this.vz = 0; this.vy = 0; this.grounded = true;
     this.health = this.maxHealth; this.armor = this.armorMax; this.stamina = 100; this.exhausted = false;
     this.dead = false; this.deadT = 0; this.deathInfo = null; this.crouching = false; this.crouchBlend = 0; this.stance = 'stand';
     this.sprintBlend = 0; this.lean = 0; this.adsBlend = 0; this.adsToggle = false; this.bobT = 0; this.bobAmt = 0; this.swayX = 0; this.swayY = 0;
-    this.tacticalSprint = false; this.tacticalBlend = 0; this._sprintTapT = -10; this._sprintHoldT = 0; this.mantle = null; this.mantleCd = 0; this.mantleBlend = 0;
+    this.tacticalSprint = false; this.tacticalBlend = 0; this._sprintTapT = -10; this._sprintHoldT = 0; this.mantle = null; this.mantleCd = 0; this.mantleBlend = 0; this.hitDirT = 0; this.stepAccum = 0; this.sprinting = false;
     this.landKick = 0; this.shake = 0; this.throwT = 0; this._wasDriving = false; this.reloadStage = 0;
     this.medCd = 0; this.spotCd = 0; this.slideCd = 0; this.slideT = 0; this.slideDirX = 0; this.slideDirZ = 0; this.leanInput = 0;
     this.camKickPitch = 0; this.camKickYaw = 0; this.meleeCd = 0; this.meleeHitT = -1; this.throwCd = 0; this.cooldown = 0; this.bloom = 0;
@@ -1135,9 +1193,12 @@ export class Player {
     );
     // FOV
     const baseFov = g.settings.video.fov;
-    const targetFov = baseFov + (this.def.adsFov - baseFov) * this.adsBlend + this.sprintBlend * 3.2 + (deadPose ? -8 * clamp01(this.deadT) : 0);
-    if (!this._fov || Math.abs(this._fov - targetFov) > 0.03) {
-      cam.fov = targetFov; cam.updateProjectionMatrix(); this._fov = targetFov;
+    // A low base FOV must never make aiming down sights zoom out (pistol/SMG/shotgun adsFov is 62-68).
+    const adsFov = Math.min(baseFov, this.def.adsFov);
+    const targetFov = baseFov + (adsFov - baseFov) * this.adsBlend + this.sprintBlend * 3.2 + (deadPose ? -8 * clamp01(this.deadT) : 0);
+    // Compare with the live camera FOV: menus, the benchmark and vehicles write cam.fov directly.
+    if (Math.abs(cam.fov - targetFov) > 0.03) {
+      cam.fov = targetFov; cam.updateProjectionMatrix();
     }
   }
 

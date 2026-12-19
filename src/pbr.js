@@ -21,7 +21,7 @@ function loadMap(name, suffix, rx, ry, srgb, onReady) {
       rec.ready = true;
       for (const cb of rec.cbs) cb(t);
       rec.cbs.length = 0;
-    }, undefined, () => { rec.failed = true; });
+    }, undefined, () => { rec.failed = true; rec.cbs.length = 0; });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(rx, ry);
     tex.anisotropy = MAX_ANISO;
@@ -43,6 +43,9 @@ export function applyPBR(material, spec, rx = 1, ry = 1, opts = {}) {
   if (!material) return material;
   const s = typeof spec === 'string' ? { diff: spec, nor: spec, rough: spec } : spec;
   const normalScale = opts.normalScale ?? 0.85;
+  // Apply plain values now so a missing or failed texture never leaves the old tint or roughness.
+  if (opts.color !== undefined) material.color.set(opts.color);
+  if (opts.roughness !== undefined) material.roughness = opts.roughness;
   if (s.diff) {
     loadMap(s.diff, 'diff', rx, ry, true, (tex) => {
       material.map = tex;

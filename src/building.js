@@ -117,18 +117,18 @@ export class BuildSystem {
     for (let r = 0; r <= WALL_ROWS; r++) { const y = r * WALL_TILE_H; pts.push(-WALL_HALF_W, y, 0, WALL_HALF_W, y, 0); }
     const gridGeo = new THREE.BufferGeometry();
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    const gridMat = new THREE.LineBasicMaterial({ color: 0x53e6ff, transparent: true, opacity: 0.95, depthTest: false, depthWrite: false });
+    const gridMat = new THREE.LineBasicMaterial({ color: 0x53e6ff, transparent: true, opacity: 0.95, depthTest: true, depthWrite: false });
     const lines = new THREE.LineSegments(gridGeo, gridMat); lines.renderOrder = 30; lines.frustumCulled = false; g.add(lines);
     this.editTiles = [];
     for (let i = 0; i < WALL_COLS * WALL_ROWS; i++) {
       const row = Math.floor(i / WALL_COLS), col = i % WALL_COLS;
-      const mat = new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.46, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffc247, transparent: true, opacity: 0.46, depthTest: true, depthWrite: false, side: THREE.DoubleSide });
       const m = new THREE.Mesh(new THREE.PlaneGeometry(WALL_TILE_W - 0.06, WALL_TILE_H - 0.06), mat);
       m.position.set((col - 1) * WALL_TILE_W, row * WALL_TILE_H + WALL_TILE_H / 2, 0.004);
       m.visible = false; m.renderOrder = 29; g.add(m);
       this.editTiles.push(m);
     }
-    const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7ff2ff, transparent: true, opacity: 0.32, depthTest: false, depthWrite: false, side: THREE.DoubleSide });
+    const hoverMat = new THREE.MeshBasicMaterial({ color: 0x7ff2ff, transparent: true, opacity: 0.32, depthTest: true, depthWrite: false, side: THREE.DoubleSide });
     const hover = new THREE.Mesh(new THREE.PlaneGeometry(WALL_TILE_W - 0.06, WALL_TILE_H - 0.06), hoverMat);
     hover.visible = false; hover.renderOrder = 31; g.add(hover);
     this.editHoverMesh = hover; this.editHoverMat = hoverMat;
@@ -207,18 +207,18 @@ export class BuildSystem {
       }
       // 5.12 x 3.84 m Fortnite wall: 0.24 m panel with chunky beams and studs.
       parts.push(tileBoxGeo(BUILD_CELL - 0.24, BUILD_STORY - 0.16, WALL_T, S, 0, BUILD_STORY / 2, 0));
-      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.34, S, 0, 0.07, 0));
-      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.34, S, 0, BUILD_STORY - 0.07, 0));
-      for (const x of [-2.5, 0, 2.5]) parts.push(tileBoxGeo(0.14, BUILD_STORY - 0.28, 0.34, S, x, BUILD_STORY / 2, 0));
-      parts.push(tileBoxGeo(BUILD_CELL - 0.24, 0.1, 0.3, S, 0, BUILD_STORY / 2, 0));
+      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.26, S, 0, 0.07, 0));
+      parts.push(tileBoxGeo(BUILD_CELL, 0.14, 0.26, S, 0, BUILD_STORY - 0.07, 0));
+      for (const x of [-2.49, 0, 2.49]) parts.push(tileBoxGeo(0.14, BUILD_STORY - 0.28, 0.26, S, x, BUILD_STORY / 2, 0));
+      parts.push(tileBoxGeo(BUILD_CELL - 0.26, 0.1, 0.25, S, 0, BUILD_STORY / 2, 0));
       geo = mergeAll(parts);
       if (axis === 'z') { geo.rotateY(-Math.PI / 2); geo.computeBoundingSphere(); geo.computeBoundingBox(); }
     } else if (type === 'floor') {
       const S = 2.56;
       parts.push(tileBoxGeo(BUILD_CELL, FLOOR_T, BUILD_CELL, S, 0, 0, 0));
       for (const o of [-1.7, 1.7]) {
-        parts.push(tileBoxGeo(0.18, 0.16, BUILD_CELL - 0.12, S, o, -0.2, 0));
-        parts.push(tileBoxGeo(BUILD_CELL - 0.12, 0.16, 0.18, S, 0, -0.2, o));
+        parts.push(tileBoxGeo(0.18, 0.16, BUILD_CELL - 0.12, S, o, -0.08, 0));
+        parts.push(tileBoxGeo(BUILD_CELL - 0.12, 0.16, 0.18, S, 0, -0.08, o));
       }
       geo = mergeAll(parts);
     } else if (type === 'stairs') {
@@ -228,11 +228,11 @@ export class BuildSystem {
         const top = (i + 1) * rise;
         parts.push(tileBoxGeo(BUILD_CELL - 0.22, top, run + 0.03, S, 0, top / 2, -STAIR_HALF_RUN + (i + 0.5) * run));
       }
-      // Sloped side stringers.
-      const len = Math.hypot(STAIR_RUN, BUILD_STORY);
+      // Sloped side stringers stay inside the 5.12 m cell and end flush with the top tread.
+      const len = 5.9;
       for (const x of [-STAIR_HALF_RUN, STAIR_HALF_RUN]) {
-        const sg = tileBoxGeo(0.16, 0.28, len + 0.15, S, 0, 0, 0);
-        sg.rotateX(-Math.atan2(BUILD_STORY, STAIR_RUN)); sg.translate(x, BUILD_STORY / 2 + 0.06, 0);
+        const sg = tileBoxGeo(0.16, 0.22, len, S, 0, 0, 0);
+        sg.rotateX(-Math.atan2(BUILD_STORY, STAIR_RUN)); sg.translate(x, 1.9, 0);
         parts.push(sg);
       }
       geo = mergeAll(parts);
@@ -261,7 +261,8 @@ export class BuildSystem {
       this._buildMats = BUILD_MATERIALS.map((m, i) => {
         const base = this.map.M[m.matKey] || this.map.M.concrete;
         const mat = base.clone();
-        if (mat.color) mat.color.multiplyScalar(1.18);
+        const tint = 1.18;
+        if (mat.color) mat.color.copy(base.color).multiplyScalar(tint);
         mat.emissive = new THREE.Color(glow[i]);
         mat.emissiveIntensity = 0.6;
         if (base.map) mat.emissiveMap = base.map;
@@ -272,6 +273,9 @@ export class BuildSystem {
             if (base[k] && mat[k] !== base[k]) { mat[k] = base[k]; dirty = true; }
           }
           if (base.normalScale && mat.normalScale && mat.normalScale.x !== base.normalScale.x) { mat.normalScale.copy(base.normalScale); dirty = true; }
+          if (mat.color && base.color && Math.abs(mat.color.r - base.color.r * tint) > 0.002) { mat.color.copy(base.color).multiplyScalar(tint); }
+          if (Math.abs(mat.roughness - base.roughness) > 0.002) mat.roughness = base.roughness;
+          if (Math.abs(mat.metalness - base.metalness) > 0.002) mat.metalness = base.metalness;
           if (dirty) { mat.emissiveMap = base.map || null; mat.needsUpdate = true; }
         };
         return mat;
@@ -486,10 +490,39 @@ export class BuildSystem {
         const pl = p.type === 'roof' ? p.story + 1 : p.story;
         if (p.cellX === s.cellX && p.cellZ === s.cellZ && pl === level) return { valid: false, reason: 'BLOCKED' };
       }
+      // Stairs directly under an existing floor or roof would push the player up through the slab; keep it open.
+      if (s.type === 'stairs') {
+        for (const p of this.pieces.values()) {
+          if (p.dead || p.cellX !== s.cellX || p.cellZ !== s.cellZ) continue;
+          if ((p.type === 'floor' && p.story === s.story + 1) || (p.type === 'roof' && p.story === s.story)) return { valid: false, reason: 'STAIRWELL' };
+        }
+      }
+      // A floor or roof directly above stairs would seal the stairwell exit; keep it open.
+      if (s.type === 'floor' || s.type === 'roof') {
+        const stairStory = (s.type === 'roof' ? s.story + 1 : s.story) - 1;
+        for (const p of this.pieces.values()) {
+          if (!p.dead && p.type === 'stairs' && p.cellX === s.cellX && p.cellZ === s.cellZ && p.story === stairStory) return { valid: false, reason: 'STAIRWELL' };
+        }
+      }
     }
     for (const c of cols) {
       if (c.tag === 'ramp' || c.tag === 'stairBlock' || c.pieceType === 'floor' || c.pieceType === 'roof') continue;
       if (this.map.boxBlocked(c.minX, c.maxX, c.minZ, c.maxZ, c.minY, c.maxY)) return { valid: false, reason: 'BLOCKED' };
+    }
+    // A wall placed across an existing stair's entry or landing would seal it; allow only side walls.
+    if (s.type === 'wall') {
+      for (const p of this.pieces.values()) {
+        if (p.dead || p.type !== 'stairs') continue;
+        const sc = p.colliders?.[0]?.ramp; if (!sc) continue;
+        const stairAlongX = Math.abs(sc.dx) > Math.abs(sc.dz);
+        const wallAlongX = s.axis === 'x';
+        if (wallAlongX === stairAlongX) continue;
+        for (const c of cols) {
+          if (c.maxX <= sc.cx - WALL_HALF_W + 0.06 || c.minX >= sc.cx + WALL_HALF_W - 0.06 || c.maxZ <= sc.cz - WALL_HALF_W + 0.06 || c.minZ >= sc.cz + WALL_HALF_W - 0.06) continue;
+          if (c.maxY <= p.y + 0.6 || c.minY >= p.y + BUILD_STORY - 0.1) continue;
+          return { valid: false, reason: 'STAIRWAY' };
+        }
+      }
     }
     // A roof also cannot be placed through walls on the storey above it.
     if (s.type === 'roof') {
@@ -696,7 +729,12 @@ export class BuildSystem {
     const ed = this.editing;
     if (!ed) { this._hideEditOverlay(); return; }
     const piece = ed.piece;
-    this.editGroup.position.set(piece.cx, piece.y, piece.cz);
+    // Float the overlay just in front of the camera-facing wall face and keep depth testing on.
+    const nxW = piece.axis === 'z' ? -1 : 0, nzW = piece.axis === 'x' ? 1 : 0;
+    const camP = this.game.camera.position;
+    const side = ((camP.x - piece.cx) * nxW + (camP.z - piece.cz) * nzW) >= 0 ? 1 : -1;
+    const off = side * (WALL_HALF_T + 0.06);
+    this.editGroup.position.set(piece.cx + nxW * off, piece.y, piece.cz + nzW * off);
     this.editGroup.rotation.y = piece.axis === 'z' ? -Math.PI / 2 : 0;
     this.editGroup.visible = true;
     for (let i = 0; i < this.editTiles.length; i++) this.editTiles[i].visible = !(ed.mask & (1 << i));
@@ -906,10 +944,8 @@ export class BuildSystem {
     }
     const piece = hit.collider.piece;
     if (piece && !piece.dead) {
-      const m = BUILD_MATERIALS[piece.material];
-      const gain = this._addMat(m.id, 4);
+      // Breaking a built piece must not pay out materials, or build-then-harvest would duplicate resources.
       this.damagePiece(piece, 34, { from: this.game.player, attacker: 'player', weapon: 'PICKAXE', point: pt });
-      if (gain > 0) this.game.notify?.(`+${gain} ${m.name}`, '');
       return;
     }
     this.game.effects?.dust(pt, hit.nx || 0, hit.ny || 1, hit.nz || 0, 0x9aa2ad, 3);
@@ -1161,7 +1197,7 @@ export class BuildSystem {
           info = { kind: 'node', title: node.name, sub: `${Math.ceil(node.hp)} / ${node.maxHp} HP  ·  +${node.gain} ${node.def.resource.toUpperCase()}`, resource: node.def.resource };
         } else if (piece && !piece.dead) {
           const md = BUILD_MATERIALS[piece.material];
-          info = { kind: 'piece', title: `${md.name} ${PIECE_NAMES[piece.type]}${piece.state !== 'full' ? ' (' + piece.state.toUpperCase() + ')' : ''}`, sub: `${Math.ceil(piece.hp)} / ${piece.maxHp} HP  ·  PICKAXE +4 ${md.name}`, resource: md.id };
+          info = { kind: 'piece', title: `${md.name} ${PIECE_NAMES[piece.type]}${piece.state !== 'full' ? ' (' + piece.state.toUpperCase() + ')' : ''}`, sub: `${Math.ceil(piece.hp)} / ${piece.maxHp} HP`, resource: md.id };
         }
       }
       this.aimInfo = info;

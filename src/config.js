@@ -200,8 +200,8 @@ export const CAMPAIGN = [
         ],
       },
       {
-        type: 'interact', label: 'Recover the evidence recorder', pos: { x: -1.7, z: -7.5 }, hold: 3.2,
-        marker: { x: -0.9, y: 1.0, z: -7.5 }, alert: 'The recorder is on the morgue table.',
+        type: 'interact', label: 'Recover the evidence recorder', pos: { x: -1.3, z: -7.45 }, hold: 3.2,
+        marker: { x: -1.3, y: 1.15, z: -7.4 }, alert: 'The recorder is on the morgue table.',
         spawns: [
           { x: -4.0, z: -3.4, yaw: 0.2 }, { x: -8.0, z: -6.2, yaw: 1.3 }, { x: -3.8, z: -10.2, yaw: 0.0 },
         ],
@@ -223,15 +223,15 @@ export const CAMPAIGN = [
       {
         type: 'interact', label: 'Connect the portable relay', pos: { x: 16.0, z: -9.9 }, hold: 2.6,
         marker: { x: 16.2, y: 1.1, z: -10.0 }, alert: 'Relay console. East side of the archive.',
-        spawns: [{ x: 13.8, z: -5.2, yaw: 1.4 }, { x: 15.0, z: -3.2, yaw: 0.2 }, { x: 12.2, z: -9.8, yaw: 1.4 }],
+        spawns: [{ x: 13.8, z: -5.2, yaw: 1.4 }, { x: 17.0, z: -5.6, yaw: 1.4 }, { x: 12.2, z: -9.8, yaw: 1.4 }],
       },
       {
         type: 'survive', label: 'Defend the relay while it boots', duration: 40, interval: 12.5,
         waveSize: 2, alert: 'Hold the archive. They are coming through both doors.',
         zones: [{ x1: 10.2, x2: 18.8, z1: -11.8, z2: -2.2 }],
         spawnPool: [
-          { x: 14.8, z: -0.6, yaw: 0.0 }, { x: 14.8, z: -11.2, yaw: 3.14 }, { x: 10.8, z: -0.6, yaw: 0.0 },
-          { x: 16.0, z: -11.0, yaw: 3.14 }, { x: 8.0, z: -7.2, yaw: -1.57 }, { x: 6.0, z: 21.0, yaw: 3.14 },
+          { x: 14.8, z: -0.6, yaw: 0.0 }, { x: 14.8, z: -13.2, yaw: 3.14 }, { x: 10.8, z: -0.6, yaw: 0.0 },
+          { x: 16.0, z: -13.4, yaw: 3.14 }, { x: 8.0, z: -7.2, yaw: -1.57 }, { x: 7.0, z: -8.8, yaw: -1.57 },
         ],
         radio: { who: 'DISPATCH', text: 'Relay is syncing. Forty seconds. Do not lose that room.' },
       },
@@ -246,7 +246,7 @@ export const CAMPAIGN = [
     rewardXp: 2200, allies: 2, start: { x: 0.0, z: 5.8, yaw: 0.0 }, startZone: 'lobby',
     steps: [
       { type: 'reach', label: 'Enter the armory', zone: ZONE.armory, alert: 'Armory. North wing, east of the morgue.',
-        spawns: [{ x: 7.8, z: -0.6, yaw: 1.6 }, { x: 12.5, z: -3.2, yaw: 1.6 }] },
+        spawns: [{ x: 7.8, z: -0.6, yaw: 1.6 }, { x: 8.6, z: -5.4, yaw: 1.6 }] },
       {
         type: 'clear', label: 'Eliminate The Warden and his guard', alert: 'THE WARDEN: "You should have stayed outside."',
         spawns: [
@@ -297,7 +297,7 @@ export const DEFAULT_BINDINGS = {
   jump: 'Space', sprint: 'ShiftLeft', crouch: 'KeyC', reload: 'KeyR',
   interact: 'KeyF', flashbang: 'KeyG', flashlight: 'KeyT', nightVision: 'KeyN',
   command: 'KeyX', leanLeft: 'KeyZ', leanRight: 'KeyE', melee: 'KeyV',
-  medkit: 'KeyH', weapon1: 'Digit1', weapon2: 'Digit2', scoreboard: 'Tab', pause: 'Escape',
+  medkit: 'KeyH', weapon1: 'Digit1', weapon2: 'Digit2', swapWeapon: 'Backquote', scoreboard: 'Tab', pause: 'Escape',
   // Fortnite-style PC building controls (F1-F4 pieces, LMB place, RMB material, R rotate, G edit, Q mode).
   buildMode: 'KeyQ', buildWall: 'F1', buildFloor: 'F2', buildStairs: 'F3', buildRoof: 'F4',
   buildRotate: 'KeyR', buildEdit: 'KeyG', harvest: 'KeyB',
@@ -308,7 +308,7 @@ export const BINDING_LABELS = {
   jump: 'Jump / stand', sprint: 'Sprint', crouch: 'Crouch / slide', reload: 'Reload',
   interact: 'Interact / breach', flashbang: 'Throw flashbang', flashlight: 'Weapon light',
   nightVision: 'Night vision', command: 'Squad order', leanLeft: 'Lean left', leanRight: 'Lean right',
-  melee: 'Melee strike', medkit: 'Use medkit', weapon1: 'Primary weapon', weapon2: 'Sidearm',
+  melee: 'Melee strike', medkit: 'Use medkit', weapon1: 'Primary weapon', weapon2: 'Sidearm', swapWeapon: 'Swap weapon',
   scoreboard: 'Scoreboard', pause: 'Pause',
   buildMode: 'Toggle build mode', buildWall: 'Build wall', buildFloor: 'Build floor',
   buildStairs: 'Build stairs', buildRoof: 'Build roof', buildRotate: 'Rotate piece / reset edit',
@@ -365,6 +365,7 @@ export const DEFAULT_SETTINGS = {
     benchmarkTarget: 30, autoTune: false, autoTuneTarget: 30,
   },
   bodycam: {
+    preset: 'balanced',
     enabled: false,
     overlayOpacity: 0.92, filmGrain: 0.34, lensDistortion: 0.36, chromatic: 0.36, motionBlur: 0.36,
     vignette: 0.4, scanlines: 0.22, bloom: 0.42, lensDirt: 0.28, sway: 0.8, cameraBob: 0.85,
@@ -374,7 +375,7 @@ export const DEFAULT_SETTINGS = {
     inputMode: 'auto', mouseSensitivity: 0.0022, adsSensitivity: 0.65, invertY: false,
     controllerSensitivity: 2.2, touchSensitivity: 3.2, deadzone: 0.16, aimAssist: 0.85, aimSlowdown: 0.65,
     autoSprint: true, crouchMode: 'toggle', vibration: true, touchSize: 1.0, leftHanded: false,
-    swapSticks: false, aimButtonMode: 'hold', bindings: { ...DEFAULT_BINDINGS }, padBindings: { ...DEFAULT_PAD_BINDINGS },
+    aimButtonMode: 'hold', bindings: { ...DEFAULT_BINDINGS }, padBindings: { ...DEFAULT_PAD_BINDINGS },
   },
   audio: { master: 0.85, sfx: 0.9, ambience: 0.72, radio: 0.85, heartbeat: 0.8, voice: 0.75, muteOnBlur: true },
   gameplay: {

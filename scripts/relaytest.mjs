@@ -1,0 +1,34 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage', '--enable-unsafe-swiftshader', '--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+const errors = [];
+page.on('pageerror', (e) => errors.push(`${e.message} @ ${(e.stack || '').split('\n')[1] || ''}`));
+page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}`); });
+await page.goto('http://127.0.0.1:3001/', { waitUntil: 'domcontentloaded', timeout: 60000 });
+await page.waitForFunction(() => !!window.__game, null, { timeout: 60000 });
+const out = {};
+await page.evaluate(() => { localStorage.removeItem('nw13_relay_url'); const g = window.__game; g.ui.showScreen('online'); });
+await page.waitForFunction(() => window.__game.online.state.status === 'connected', null, { timeout: 15000 });
+out.defaultUrl = await page.evaluate(() => window.__game.online._url());
+await page.evaluate(() => { const g = window.__game; g.online.state.status = 'offline'; g.online._onlineSig = ''; g.ui.refreshOnline(); });
+await page.waitForTimeout(400);
+out.panel = await page.evaluate(() => ({ relayInput: !!document.querySelector('#online-relay'), placeholder: document.querySelector('#online-relay')?.placeholder }));
+await page.fill('#online-relay', 'ws://127.0.0.1:3001/ws');
+await page.click('[data-act="online-relay-save"]');
+await page.waitForFunction(() => window.__game.online.state.status === 'connected', null, { timeout: 15000 });
+out.custom = await page.evaluate(() => ({ saved: localStorage.getItem('nw13_relay_url'), url: window.__game.online._url(), status: window.__game.online.state.status }));
+// error path: bad URL shows offline + panel
+await page.fill('#online-relay', '').catch(() => {});
+await page.evaluate(() => { localStorage.setItem('nw13_relay_url', 'ws://127.0.0.1:9/ws'); const g = window.__game; g.online.connect(true); });
+await page.waitForFunction(() => window.__game.online.state.status === 'offline' || window.__game.online.state.status === 'connecting', null, { timeout: 15000 });
+await page.waitForTimeout(1500);
+out.bad = await page.evaluate(() => ({ status: window.__game.online.state.status, input: !!document.querySelector('#online-relay'), error: window.__game.online.state.error }));
+await page.evaluate(() => { localStorage.removeItem('nw13_relay_url'); });
+// Android back handler: playing -> pause -> resume
+await page.evaluate(() => { const g = window.__game; g.settings.video.resolutionScale = 0.4; g.settings.video.preset = 'minimal'; g.settings.bodycam.motionBlur = 0; g.settings.bodycam.bloom = 0; g.applyVisualSettings(); g.debug.startTdm(); });
+await page.waitForFunction(() => window.__game.state === 'playing', null, { timeout: 30000 });
+out.back1 = await page.evaluate(() => ({ handled: window.__nwBack(), state: window.__game.state, screen: window.__game.ui.screen }));
+out.back2 = await page.evaluate(() => ({ handled: window.__nwBack(), state: window.__game.state, screen: window.__game.ui.screen }));
+out.errors = errors.slice(0, 15);
+console.log(JSON.stringify(out, null, 2));
+await browser.close();

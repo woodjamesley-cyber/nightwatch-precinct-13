@@ -40,8 +40,10 @@ const GROUND_Y = 0;
 const EYE_LIMIT = 1.6;
 const NAV_RADIUS = 0.34;
 const NAV_BUILD_PAD = 0.16;
-// A 1.3 m door opening needs a smaller pad so the 1 m nav cells in the doorway stay walkable.
-const NAV_DOOR_PAD = 0.065;
+const BODY_HEIGHT = 1.78;
+const STEP_UP = 0.55;
+// A 1.7 m Fortnite door opening is wide enough for one 1 m nav cell when the side pads are removed.
+const NAV_DOOR_PAD = 0;
 function navBuildPad(c) {
   if (!c.piece) return 0;
   if (c.piece.type === 'wall') {
@@ -65,6 +67,24 @@ function makeWorldBoxGeo(w, h, d, tile = 0) {
     uv.needsUpdate = true;
   }
   return g;
+}
+
+// Ray vs the sloped top of a stair ramp (quantized to its 8 treads). Returns { t, nx, ny, nz } or null.
+function rayRamp(ox, oy, oz, dx, dy, dz, r, maxDist) {
+  if (!r) return null;
+  const H = r.height || 3.84, slope = H / r.len;
+  const sx = ox - r.cx, sz = oz - r.cz;
+  const sO = sx * r.dx + sz * r.dz, tO = sx * r.dz - sz * r.dx;
+  const ds = dx * r.dx + dz * r.dz, dt = dx * r.dz - dz * r.dx;
+  const fO = oy - (r.y + (sO + r.len / 2) * slope);
+  const denom = dy - ds * slope;
+  if (Math.abs(denom) < 1e-7) return null;
+  const t = -fO / denom;
+  if (t <= 0.001 || t >= maxDist) return null;
+  const s = sO + ds * t, ac = tO + dt * t;
+  if (Math.abs(s) > r.len / 2 || Math.abs(ac) > r.halfW) return null;
+  const hl = Math.hypot(slope * r.dx, 1, slope * r.dz) || 1;
+  return { t, nx: -slope * r.dx / hl, ny: 1 / hl, nz: -slope * r.dz / hl };
 }
 
 // Ray vs AABB. Returns { t, nx, ny, nz } or null. Origin inside returns t=0.
@@ -699,9 +719,12 @@ export class GameMap {
     }
     return false;
   }
-  findDoorNear(x, z, maxDist = 2.1) {
+  findDoorNear(x, z, maxDist = 2.1, feetY = 0) {
     let best = null, bd = maxDist;
     for (const d of this.doors) {
+      if (d.collider.minY > feetY + BODY_HEIGHT || d.collider.maxY <= feetY + STEP_UP) continue;
+      // Skip locked or already-open doors so they cannot hide a usable closed door behind them.
+      if (d.locked || d.target >= 0.5) continue;
       const dist = Math.hypot(x - d.cx, z - d.cz);
       if (dist < bd) { bd = dist; best = d; }
     }
@@ -779,22 +802,44 @@ export class GameMap {
     return false;
   }
 
-  // feetY-aware horizontal collision: floors and ramps are walked on, not walked into;
-  // upper-storey walls are ignored while you are on the ground below them.
+  // Height of a stair ramp at a point, snapped to its 8 visible treads. Returns -Infinity outside the ramp.
+  rampTopAt(c, x, z, margin = 0) {
+    const r = c.ramp; if (!r) return -Infinity;
+    const lx = x - r.cx, lz = z - r.cz;
+    const s = lx * r.dx + lz * r.dz, t = lx * r.dz - lz * r.dx;
+    if (Math.abs(t) > r.halfW + margin || Math.abs(s) > r.len / 2 + 0.12 + margin) return -Infinity;
+    const k = clamp((s + r.len / 2) / r.len, 0, 1);
+    const steps = 8;
+    return r.y + Math.min(1, Math.ceil(k * steps - 1e-4) / steps) * (r.height || 3.84);
+  }
+
+  // feetY-aware horizontal collision. Floors are walked on; a stair ramp blocks from the side
+  // once it rises above stepping height, while its low end can be walked onto. Head clearance
+  // uses the full 1.78 m avatar height so edited wall openings match the visible body.
   resolveCircle(pos, radius, feetY = 0) {
     const fy = feetY || 0;
     for (let iter = 0; iter < 4; iter++) {
       this.eachColliderNear(pos.x - radius, pos.x + radius, pos.z - radius, pos.z + radius, (c) => {
-        if (!c.active || !c.solid) return;
+        if (!c.active) return;
+        if (c.ramp) {
+          // Upper-storey stairs must not push a ground-floor player out of the cell below them.
+          if (c.minY > fy + BODY_HEIGHT) return;
+          if (this.rampTopAt(c, pos.x, pos.z) > fy + STEP_UP) {
+            const res = this.circleVsAABB(pos.x, pos.z, radius, c);
+            if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
+          }
+          return;
+        }
+        if (!c.solid) return;
         if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') return;
-        if (c.minY > fy + 1.25) return;
-        if (c.maxY <= fy + 0.35) return;
+        if (c.minY > fy + BODY_HEIGHT) return;
+        if (c.maxY <= fy + STEP_UP) return;
         const res = this.circleVsAABB(pos.x, pos.z, radius, c);
         if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
       });
       for (const d of this.doors) {
         if (!d.collider.active) continue;
-        if (d.collider.minY > fy + 1.25) continue;
+        if (d.collider.minY > fy + BODY_HEIGHT || d.collider.maxY <= fy + STEP_UP) continue;
         const res = this.circleVsAABB(pos.x, pos.z, radius, d.collider);
         if (res) { pos.x += res.pushX; pos.z += res.pushZ; }
       }
@@ -807,16 +852,23 @@ export class GameMap {
   isBlocked(x, z, radius = 0.35, feetY = 0) {
     const fy = feetY || 0;
     const hit = this.eachColliderNear(x - radius, x + radius, z - radius, z + radius, (c) => {
-      if (!c.active || !c.solid) return;
+      if (!c.active) return;
+      if (c.ramp) {
+        if (c.minY > fy + BODY_HEIGHT) return;
+        if (this.rampTopAt(c, x, z) > fy + STEP_UP && x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
+        return;
+      }
+      if (!c.solid) return;
       if (c.pieceType === 'floor' || c.walkable || c.tag === 'ramp') return;
-      if (c.minY > fy + 1.25) return;
-      if (c.maxY <= fy + 0.35) return;
+      if (c.minY > fy + BODY_HEIGHT) return;
+      if (c.maxY <= fy + STEP_UP) return;
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
     });
     if (hit) return true;
     for (const d of this.doors) {
       if (!d.collider.active) continue;
       const c = d.collider;
+      if (c.minY > fy + BODY_HEIGHT || c.maxY <= fy + STEP_UP) continue;
       if (x + radius > c.minX && x - radius < c.maxX && z + radius > c.minZ && z - radius < c.maxZ) return true;
     }
     return x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius;
@@ -831,14 +883,7 @@ export class GameMap {
       if (!c.active) return;
       let top = -Infinity;
       if (c.ramp) {
-        const r = c.ramp;
-        const lx = x - r.cx, lz = z - r.cz;
-        const s = lx * r.dx + lz * r.dz;
-        const t = lx * r.dz - lz * r.dx;
-        if (Math.abs(t) <= r.halfW && Math.abs(s) <= r.len / 2 + 0.12) {
-          const k = Math.max(0, Math.min(1, (s + r.len / 2) / r.len));
-          top = r.y + k * (r.height || 3.0);
-        }
+        top = this.rampTopAt(c, x, z);
       } else if (c.walkable) {
         if (x < c.minX - 0.22 || x > c.maxX + 0.22 || z < c.minZ - 0.22 || z > c.maxZ + 0.22) return;
         top = c.maxY;
@@ -881,7 +926,13 @@ export class GameMap {
       if (tg > 0.01 && tg < bestT) { bestT = tg; hit = true; nx = 0; ny = 1; nz = 0; tag = 'ground'; collider = null; }
     }
     const check = (c) => {
-      if (!c.active || !c.solid) return;
+      if (!c.active) return;
+      if (c.ramp) {
+        const r = rayRamp(ox, oy, oz, dx, dy, dz, c.ramp, bestT);
+        if (r && r.t < bestT) { bestT = r.t; hit = true; nx = r.nx; ny = r.ny; nz = r.nz; tag = 'ramp'; collider = c; }
+        return;
+      }
+      if (!c.solid) return;
       const r = rayAABB(ox, oy, oz, dx, dy, dz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, bestT);
       if (r && r.t < bestT && r.t >= 0) {
         bestT = r.t; hit = true; nx = r.nx; ny = r.ny; nz = r.nz; tag = c.tag; collider = c;
@@ -900,16 +951,22 @@ export class GameMap {
     if (len < 1e-5) return false;
     const ix = dx / len, iy = dy / len, iz = dz / len;
     const hit = this.eachColliderNear(Math.min(ax, bx) - 0.05, Math.max(ax, bx) + 0.05, Math.min(az, bz) - 0.05, Math.max(az, bz) + 0.05, (c) => {
-      if (!c.active || !c.solid) return;
+      if (!c.active) return;
+      if (c.ramp) {
+        const rr = rayRamp(ax, ay, az, ix, iy, iz, c.ramp, len - 0.08);
+        if (rr && rr.t < len - 0.08) return true;
+        return;
+      }
+      if (!c.solid) return;
       const r = rayAABB(ax, ay, az, ix, iy, iz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, len - 0.08);
-      if (r && r.t > 0.02 && r.t < len - 0.08) return true;
+      if (r && r.t >= 0 && r.t < len - 0.08) return true;
     });
     if (hit) return true;
     for (const d of this.doors) {
       if (!d.collider.active) continue;
       const c = d.collider;
       const r = rayAABB(ax, ay, az, ix, iy, iz, c.minX, c.minY, c.minZ, c.maxX, c.maxY, c.maxZ, len - 0.08);
-      if (r && r.t > 0.02 && r.t < len - 0.08) return true;
+      if (r && r.t >= 0 && r.t < len - 0.08) return true;
     }
     return false;
   }
@@ -972,7 +1029,8 @@ export class GameMap {
     const z1 = Math.min(rows - 1, Math.floor((maxZ + pad - n.minZ) / cell));
     if (x0 > x1 || z0 > z1) return;
     const cands = [];
-    this.eachColliderNear(minX - pad, maxX + pad, minZ - pad, maxZ + pad, (c) => {
+    // Edge cells can sit up to pad + 0.5 m outside the edited box, so query a wider collider band.
+    this.eachColliderNear(minX - pad * 3, maxX + pad * 3, minZ - pad * 3, maxZ + pad * 3, (c) => {
       if (c.blocksNav && c.active && c.solid !== false && (c.minY || 0) <= EYE_LIMIT) cands.push(c);
     });
     for (let cz = z0; cz <= z1; cz++) {
@@ -1137,22 +1195,34 @@ export class GameMap {
     let px = best.x, pz = best.z;
     const blockedAt = (tx, tz) => this.isBlockedForSpawn(tx, tz, radius);
     if (!blockedAt(px, pz)) return { x: px, z: pz };
-    for (let r = 0.5; r <= maxDist; r += 0.5) {
-      for (let a = 0; a < 16; a++) {
-        const ang = (a / 16) * Math.PI * 2;
-        const tx = x + Math.cos(ang) * r, tz = z + Math.sin(ang) * r;
+    // Keep widening the search while space exists; the old 2.5x cap could fall back to a blocked spot.
+    for (let r = 0.5; r <= Math.max(maxDist * 4, 24); r += 0.5) {
+      const n = r <= maxDist ? 16 : 24;
+      for (let a = 0; a < n; a++) {
+        const ang = (a / n) * Math.PI * 2 + r * 0.37;
+        const tx = clamp(x + Math.cos(ang) * r, this.play.minX + radius, this.play.maxX - radius);
+        const tz = clamp(z + Math.sin(ang) * r, this.play.minZ + radius, this.play.maxZ - radius);
         if (!blockedAt(tx, tz)) return { x: tx, z: tz };
       }
     }
-    return { x: px, z: pz };
+    return { x: clamp(px, this.play.minX + radius, this.play.maxX - radius), z: clamp(pz, this.play.minZ + radius, this.play.maxZ - radius) };
   }
   isBlockedForSpawn(x, z, radius) {
     if (x < this.play.minX + radius || x > this.play.maxX - radius || z < this.play.minZ + radius || z > this.play.maxZ - radius) return true;
-    return this.eachColliderNear(x - radius, x + radius, z - radius, z + radius, (c) => {
+    const hit = this.eachColliderNear(x - radius, x + radius, z - radius, z + radius, (c) => {
       if (!c.active || !c.solid || c.minY > EYE_LIMIT) return;
       const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
       if ((x - px) ** 2 + (z - pz) ** 2 < radius * radius) return true;
     });
+    if (hit) return true;
+    for (const d of this.doors) {
+      if (!d.collider.active) continue;
+      const c = d.collider;
+      if (c.minY > EYE_LIMIT) continue;
+      const px = clamp(x, c.minX, c.maxX), pz = clamp(z, c.minZ, c.maxZ);
+      if ((x - px) ** 2 + (z - pz) ** 2 < radius * radius) return true;
+    }
+    return false;
   }
 
   randomPointNear(x, z, radius) {
@@ -1289,7 +1359,7 @@ export class GameMap {
         // smooth ease visual
         const e = d.openT * d.openT * (3 - 2 * d.openT);
         d.group.rotation.y = d.openAngle * e;
-        d.collider.active = d.openT < 0.34;
+        d.collider.active = d.openT < 0.62;
         if (d.openT === d.target && this.onDoorEvent) this.onDoorEvent(d, d.target === 1 ? 'opened' : 'closed');
       }
     }

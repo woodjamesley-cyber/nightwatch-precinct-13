@@ -75,9 +75,21 @@ export class AudioEngine {
       }
       return true;
     } catch (err) {
+      // A half-built graph must not leave a dead context behind: close it so the next unlock retries cleanly.
       this.ready = false;
+      try { this.ctx?.close?.(); } catch { /* ignore */ }
+      this.ctx = null; this.buses = null; this.layers = null; this.engine = null; this.master = null; this.comp = null; this.reverb = null;
       return false;
     }
+  }
+
+  // Pause/resume the audio clock (mute-on-blur, hidden tab). Missing earlier, so blur never suspended audio.
+  suspend(on = true) {
+    if (!this.ctx) return;
+    try {
+      const p = on ? this.ctx.suspend() : this.ctx.resume();
+      if (p && p.catch) p.catch(() => {});
+    } catch { /* ignore */ }
   }
 
   _buildGraph() {
@@ -998,6 +1010,13 @@ export class AudioEngine {
   playStinger(kind = 'horror') {
     if (!this._ok()) return;
     switch (kind) {
+      case 'victory': {
+        // Rising major arpeggio instead of the default horror drone.
+        [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+          this._osc({ when: i * 0.13, type: 'triangle', f0: f, f1: f, dur: 0.36, gain: 0.14, attack: 0.01, wet: 0.3 });
+        });
+        break;
+      }
       case 'whisper': {
         // Syllable-like filtered noise bursts sweeping stereo.
         const count = 6;

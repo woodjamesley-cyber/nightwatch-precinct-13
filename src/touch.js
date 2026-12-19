@@ -92,6 +92,7 @@ export class TouchControls {
     const endLook = (e) => { if (e.pointerId === this.lookId) this.lookId = null; };
     this.lookEl.addEventListener('pointerup', endLook);
     this.lookEl.addEventListener('pointercancel', endLook);
+    this.lookEl.addEventListener('lostpointercapture', endLook);
 
     // joystick
     this.stickEl.addEventListener('pointerdown', (e) => {
@@ -117,6 +118,16 @@ export class TouchControls {
     };
     this.stickEl.addEventListener('pointerup', endStick);
     this.stickEl.addEventListener('pointercancel', endStick);
+    this.stickEl.addEventListener('lostpointercapture', endStick);
+    // A window blur can swallow pointerup; release look, stick and buttons so controls never stick.
+    this._onWinBlur = () => {
+      this.lookId = null; this.stickId = null;
+      this.knobEl.style.transform = 'translate(0px, 0px)';
+      input.setTouchMove(0, 0, false);
+      input.releaseAllTouch?.();
+      this.el.querySelectorAll('[data-touch].down').forEach((b) => b.classList.remove('down'));
+    };
+    window.addEventListener('blur', this._onWinBlur);
 
     // action buttons
     const buttons = this.el.querySelectorAll('[data-touch]');
@@ -152,7 +163,14 @@ export class TouchControls {
     const max = this.stickR;
     if (len > max) { dx = dx / len * max; dy = dy / len * max; }
     this.knobEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
-    this.game.input.setTouchMove(dx / max, dy / max, true);
+    // Radial deadzone so a resting thumb does not make the player creep; rescale so full tilt still reaches 1.
+    const nx = dx / max, ny = dy / max, mag = Math.hypot(nx, ny);
+    const dz = Math.max(0, Math.min(0.6, this.game.settings.controls?.deadzone ?? 0.16));
+    if (mag <= dz) this.game.input.setTouchMove(0, 0, true);
+    else {
+      const k = Math.min(1, (mag - dz) / (1 - dz)) / mag;
+      this.game.input.setTouchMove(nx * k, ny * k, true);
+    }
   }
 
   setVisible(v) {
@@ -165,6 +183,7 @@ export class TouchControls {
   setLeftHanded(lh) { this.el.classList.toggle('lefty', !!lh); }
   setScale(scale) { this.el.style.setProperty('--ts', String(scale || 1)); }
 
+  dispose() { if (this._onWinBlur) { window.removeEventListener('blur', this._onWinBlur); this._onWinBlur = null; } }
   releaseAll() {
     this.lookId = null; this.stickId = null;
     this.knobEl.style.transform = 'translate(0px, 0px)';
@@ -207,9 +226,10 @@ export class TouchControls {
       fire.classList.toggle('on', building || harvesting);
     }
     if (ads) {
-      const label = editing ? 'RESET' : building ? 'MAT' : 'AIM';
+      // In edit mode the ROT button becomes the single RESET button, so the aim button keeps its normal label.
+      const label = building ? 'MAT' : 'AIM';
       if (ads.textContent !== label) ads.textContent = label;
-      const hint = editing ? 'Reset wall edit' : building ? 'Change build material' : 'Aim down sights';
+      const hint = building ? 'Change build material' : 'Aim down sights';
       if (ads.title !== hint) { ads.title = hint; ads.setAttribute('aria-label', hint); }
     }
     const buildBtn = this.el.querySelector('#t-build');

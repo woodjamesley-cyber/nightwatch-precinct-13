@@ -141,9 +141,12 @@ export function startServer(options = {}) {
   const host = options.host || process.env.HOST || '0.0.0.0';
   const { server, relay, distDir } = createAppServer(options);
   return new Promise((resolve, reject) => {
-    server.once('error', reject);
+    const onListenError = (err) => { try { relay.close?.(); } catch { /* ignore */ } reject(err); };
+    server.once('error', onListenError);
     server.listen(port, host, () => {
-      server.removeListener('error', reject);
+      server.removeListener('error', onListenError);
+      // Keep a persistent handler so a later HTTP server error cannot crash the process.
+      server.on('error', (err) => { console.error('[nightwatch] server error:', err?.message || err); });
       const addr = server.address();
       const actualPort = typeof addr === 'object' && addr ? addr.port : port;
       console.log(`[nightwatch] serving ${distDir}`);

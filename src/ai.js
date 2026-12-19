@@ -35,7 +35,14 @@ export class Bot {
     this.game = game;
     this.team = opts.team || 'bravo';
     this.kind = opts.kind || (this.team === 'alpha' ? 'ally' : 'suspect');
-    this.name = opts.name || (this.kind === 'ally' ? ALLY_NAMES[Math.floor(Math.random() * ALLY_NAMES.length)] : this.kind === 'boss' ? 'THE WARDEN' : SUSPECT_NAMES[Math.floor(Math.random() * SUSPECT_NAMES.length)]);
+    let autoName = 'THE WARDEN';
+    if (this.kind !== 'boss') {
+      const pool = this.kind === 'ally' ? ALLY_NAMES : SUSPECT_NAMES;
+      // Prefer a name not already used by a live bot on the same team so killfeed/scoreboard rows stay distinct.
+      const used = new Set((game.bots || []).filter((b) => b && b !== this && b.team === this.team && !b.removeMe).map((b) => b.name));
+      autoName = pool.find((n) => !used.has(n)) || pool[Math.floor(Math.random() * pool.length)];
+    }
+    this.name = opts.name || autoName;
     this.variant = opts.variant !== undefined ? opts.variant : Math.floor(Math.random() * 4);
     this.boss = this.kind === 'boss';
     this.slotIndex = opts.slotIndex || 0;
@@ -114,7 +121,8 @@ export class Bot {
     if (this.team !== 'alpha') return;
     this.order = order;
     if (order === 'hold') this.holdPos = { x: this.x, z: this.z };
-    if (order === 'breach') { this.state = 'search'; this.searchT = 8; if (!this.noise) this.noise = this.game.player ? { x: this.game.player.x, z: this.game.player.z } : null; }
+    // BREACH advances to the mode objective; leaving noise set would freeze the squad at the player's old position.
+    if (order === 'breach') { this.state = 'search'; this.searchT = 10; this.noise = null; this.alerted = true; this.repathT = 0; }
     if (order === 'follow' || order === 'regroup') { this.noise = null; this.target = null; this.repathT = 0; this.forceState = null; }
   }
 
@@ -159,15 +167,17 @@ export class Bot {
     this.hitFlash = 1;
     this.model.flash();
     this.alerted = true;
-    if (info.from && !this.target) {
-      this.target = info.from;
-      this.lastSeen = { x: info.from.x, y: 1.2, z: info.from.z };
+    // Friendly fire must not make a bot turn and shoot at its own team.
+    const foe = info.from && info.from.team !== this.team ? info.from : null;
+    if (foe && !this.target) {
+      this.target = foe;
+      this.lastSeen = { x: foe.x, y: 1.2, z: foe.z };
       this.lastSeenT = this.game.time;
       this.reactionT = Math.min(this.reactionT, this.reactionBase * 0.6 + 0.05);
     }
-    if (info.from) {
+    if (foe) {
       // remember where the shot came from even if we already have another target
-      this.noise = { x: info.from.x, z: info.from.z };
+      this.noise = { x: foe.x, z: foe.z };
       if (!this.target) this.state = 'search';
     }
     if (this.hp <= 0) {
@@ -218,6 +228,9 @@ export class Bot {
       if (this.autoRespawn && !this.isAvatar) {
         this.respawnT -= dt;
         if (this.respawnT <= 0) { if (game.mode?.respawnBot) game.mode.respawnBot(this, game); else this.respawn(); }
+      } else if (!this.isAvatar && !this.boss && this.deadT > 2.8) {
+        // One-life enemies fade out after their death pose; bosses stay for mode scripts.
+        this.removeMe = true;
       }
       return;
     }
@@ -352,6 +365,8 @@ export class Bot {
       const fovCos = this.alerted ? -0.35 : 0.25; // alerted units have ~200° awareness
       if (dist > 2.4 && dot < fovCos) continue;
       if (game.map.rayBlocked(eyeX, eyeY, eyeZ, tp.x, tp.y, tp.z) && game.map.rayBlocked(eyeX, eyeY, eyeZ, tp.x, tp.y + 0.45, tp.z)) continue;
+      const ownVeh = (t.isPlayer && game.vehicles?.current?.alive) ? game.vehicles.current : null;
+      if (this._vehBlocked(game, eyeX, eyeY, eyeZ, tp.x, tp.y, tp.z, ownVeh)) continue;
       seenAny = true;
       // priority score: nearer + player bias + current target stickiness
       let score = dist + (t === this.target ? -4 : 0) + (t.isPlayer ? -1.5 : 0) + (t.boss ? -1 : 0);
@@ -450,16 +465,30 @@ export class Bot {
       if (this.order === 'breach' && isAlly && !n && player) {
         const goal = game.mode?.getBotGoal ? game.mode.getBotGoal(this, game) : null;
         if (goal) return { x: goal.x, z: goal.z, speed: 3.9, stopDist: 1.0, allowChase: true };
+        // Modes without getBotGoal (Campaign) still let BREACH push toward the nearest hostile.
+        let foe = null, fd = Infinity;
+        for (const b of game.bots) {
+          if (!b || b === this || b.dead || b.removeMe || b.team === this.team) continue;
+          const dd = Math.hypot(b.x - this.x, b.z - this.z);
+          if (dd < fd) { fd = dd; foe = b; }
+        }
+        if (foe) return { x: foe.x, z: foe.z, speed: 3.9, stopDist: 1.0, allowChase: true };
         this.order = 'follow'; return null;
       }
       if (n) {
         const d = Math.hypot(this.x - n.x, this.z - n.z);
         if (d > 1.4) return { x: n.x, z: n.z, speed: (w.melee ? 4.2 : 3.55) * this.speedMult, stopDist: 0.8, allowChase: true };
         this.searchT -= dt;
-        if (this.searchT <= 0) { this.noise = null; this.state = 'idle'; this.alerted = false; if (this.post) this.searchT = 0; }
+        if (this.searchT <= 0) {
+          this.noise = null;
+          if (this.order === 'breach') { this.state = 'search'; this.searchT = 10; } else {
+            this.state = 'idle'; this.alerted = false; if (this.post) this.searchT = 0;
+          }
+        }
       } else {
         this.searchT -= dt;
-        if (this.searchT <= 0) this.state = 'idle';
+        if (this.searchT <= 0) this.state = this.order === 'breach' ? 'search' : 'idle';
+        if (this.order === 'breach' && this.searchT <= 0) this.searchT = 10;
       }
       this.moving = false; this.vx = damp(this.vx, 0, 10, dt); this.vz = damp(this.vz, 0, 10, dt);
       return null;
@@ -521,16 +550,26 @@ export class Bot {
     return null;
   }
 
+  // True when a vehicle hull (not the target's own) sits between two points.
+  _vehBlocked(game, ex, ey, ez, tx, ty, tz, ignore = null) {
+    const m = game.vehicles; if (!m?.raycast) return false;
+    const dx = tx - ex, dy = ty - ey, dz = tz - ez, len = Math.hypot(dx, dy, dz);
+    if (len < 0.4) return false;
+    const hit = m.raycast({ x: ex, y: ey, z: ez }, { x: dx / len, y: dy / len, z: dz / len }, len - 0.25, { ignore });
+    return !!hit.hit;
+  }
+
   _moveToward(dt, game, gx, gz, speed, stopDist = 0.5, allowChase = true) {
     const map = game.map;
     const totalD = Math.hypot(gx - this.x, gz - this.z);
     if (totalD <= stopDist) { this.moving = false; this.vx = damp(this.vx, 0, 10, dt); this.vz = damp(this.vz, 0, 10, dt); return; }
     // path management
-    if (!this.pathGoal || Math.hypot(this.pathGoal.x - gx, this.pathGoal.z - gz) > 1.6 || this.path.length === 0 || this.repathT <= 0) {
+    // Repath on a timer or when the goal moves; an empty path must not trigger findPath every frame.
+    if (!this.pathGoal || Math.hypot(this.pathGoal.x - gx, this.pathGoal.z - gz) > 1.6 || this.repathT <= 0) {
       this.pathGoal = { x: gx, z: gz };
-      this.path = map.findPath(this.x, this.z, gx, gz);
+      this.path = map.findPath(this.x, this.z, gx, gz) || [];
       this.pathIdx = 0;
-      this.repathT = 0.55 + Math.random() * 0.45;
+      this.repathT = 0.7 + Math.random() * 0.5;
     }
     let wx = gx, wz = gz;
     if (this.path.length > 0) {
@@ -543,7 +582,7 @@ export class Bot {
     if (d < 0.001) { this.moving = false; return; }
     dx /= d; dz /= d;
     // open doors in the way
-    const nearDoor = map.findDoorNear(this.x + dx * 0.9, this.z + dz * 0.9, 2.1);
+    const nearDoor = map.findDoorNear(this.x + dx * 0.9, this.z + dz * 0.9, 2.1, this.y);
     if (nearDoor && nearDoor.target < 0.5 && !nearDoor.locked) {
       const dd = Math.hypot(nearDoor.cx - this.x, nearDoor.cz - this.z);
       if (dd < 2.3) {
@@ -568,10 +607,16 @@ export class Bot {
     if (tvLen > speed * 1.15) { tvx *= speed * 1.15 / tvLen; tvz *= speed * 1.15 / tvLen; }
     this.vx = damp(this.vx, tvx, 7.5, dt); this.vz = damp(this.vz, tvz, 7.5, dt);
     const pos = tmpV.set(this.x + this.vx * dt, 0, this.z + this.vz * dt);
-    map.resolveCircle(pos, this.boss ? 0.4 : 0.3);
-    game.vehicles?.resolveOnFoot?.(pos, this.boss ? 0.4 : 0.3);
+    map.resolveCircle(pos, this.boss ? 0.4 : 0.3, this.y);
+    game.vehicles?.resolveOnFoot?.(pos, this.boss ? 0.4 : 0.3, this.y);
     const moved = Math.hypot(pos.x - this.x, pos.z - this.z);
     this.x = pos.x; this.z = pos.z;
+    // Follow ground, built floors and stairs under the bot instead of staying glued to y=0.
+    if (map.floorHeightAt) {
+      const fy = map.floorHeightAt(this.x, this.z, this.y);
+      if (fy > this.y) this.y = Math.min(fy, this.y + 6.5 * dt);
+      else this.y = Math.max(fy, this.y - 9.5 * dt);
+    }
     this.moving = true;
     this.moveDirX = dx; this.moveDirZ = dz;
 
@@ -589,7 +634,7 @@ export class Bot {
             return;
           }
         }
-        const door = map.findDoorNear(this.x, this.z, 2.4);
+        const door = map.findDoorNear(this.x, this.z, 2.4, this.y);
         if (door && door.target < 0.5 && !door.locked) { map.openDoor(door, { fast: true, breach: Math.random() < 0.35 }); if (game.audio) game.audio.playDoor('breach', { volume: 0.35 }); }
         this.repathT = 0; this.pathIdx = 0;
         const alt = map.randomPointNear(this.x, this.z, 1.2);
@@ -682,7 +727,6 @@ export class Bot {
       if (bp) this._attackPiece(game, bp.piece, bp, bp.dist);
       return;
     }
-
     if (this.burstLeft <= 0) {
       this.burstLeft = Math.round(rand(w.burst[0], w.burst[1]));
       if (this.weapon.key === 'shotgun') this.burstLeft = 1;
@@ -720,6 +764,9 @@ export class Bot {
       dir.normalize();
       const world = game.map.raycast(origin, dir, w.range);
       let maxT = world.hit ? world.dist : w.range;
+      const vh = game.vehicles?.raycast?.(origin, dir, w.range);
+      const blockVeh = (vh && vh.hit && vh.dist < maxT) ? vh : null;
+      if (blockVeh) maxT = blockVeh.dist;
       let hitEnt = null, hitPart = null, hitT = maxT;
       if (target && !target.dead) {
         const h = raycastEntity(origin, dir, hitT, target);
@@ -742,6 +789,11 @@ export class Bot {
         else hitEnt.takeDamage?.(dmg, info);
         anyHit = true; if (hitPart === 'head') headHit = true; if (wasAlive && hitEnt.dead) killed = true;
         game.effects?.bloodBurst(end, dir, hitPart === 'head');
+      } else if (blockVeh) {
+        // Stray bot rounds dent vehicle armor instead of passing through the hull.
+        const vdmg = w.dmg * falloffDamage(w, maxT) * 0.5 * this.dmgMult;
+        game.vehicles.damageVehicle?.(blockVeh.vehicle, vdmg, { from: this, attacker: this.name, team: this.team, weapon: w.name, point: { x: end.x, y: end.y, z: end.z } });
+        game.effects?.sparks(end, blockVeh.nx, blockVeh.ny, blockVeh.nz, 0xffd28a, 3, 2.2);
       } else if (world.hit) {
         if (world.collider?.piece) game.building?.damagePiece(world.collider.piece, w.dmg * falloffDamage(w, maxT) * 0.8, { from: this, attacker: this.name, team: this.team, weapon: w.name, point: { x: end.x, y: end.y, z: end.z } });
         if (world.tag === 'glass') game.effects?.sparks(end, world.nx, world.ny, world.nz, 0xbfe6ff, 3, 2.2);
@@ -817,6 +869,10 @@ export class Bot {
     const worldHit = game.map.raycast(from, dir, stepLen + 0.2, { noGround: false });
     let hitT = worldHit.hit ? worldHit.dist : stepLen;
     let hit = !!worldHit.hit;
+    // Any vehicle hull (including neutral cars and armor other than the player's) stops the rocket.
+    const vhR = game.vehicles?.raycast?.(from, dir, hitT);
+    let hitVeh = (vhR && vhR.hit && vhR.dist < hitT) ? vhR.vehicle : null;
+    if (hitVeh) { hitT = vhR.dist; hit = true; }
     const p = game.player, veh = game.vehicles?.current;
     if (p && !p.dead && r.team !== p.team) {
       if (veh && veh.alive) {
@@ -841,7 +897,7 @@ export class Bot {
     if (hit) {
       const pos = { x: from.x + dir.x * Math.max(0, hitT), y: from.y + dir.y * Math.max(0, hitT), z: from.z + dir.z * Math.max(0, hitT) };
       this.rocket = null;
-      this._rocketExplode(pos, r, game);
+      this._rocketExplode(pos, r, game, hitVeh);
       return;
     }
     r.x = from.x + r.vx * dt; r.y = from.y + r.vy * dt; r.z = from.z + r.vz * dt;
@@ -868,7 +924,7 @@ export class Bot {
     }
   }
 
-  _rocketExplode(pos, r, game) {
+  _rocketExplode(pos, r, game, hitVeh = null) {
     const w = r.weapon, p = game.player;
     game.effects?.cannonBlast?.(pos, 1.0);
     game.audio?.playVehicleGun?.('explosion', { x: pos.x, z: pos.z });
@@ -891,6 +947,17 @@ export class Bot {
           game.input?.rumble?.(0.6, 0.4, 160);
         }
       }
+    }
+    // Parked cars, neutral vehicles or other armor that stopped the rocket take hull damage too.
+    if (hitVeh && hitVeh.alive && hitVeh !== veh) {
+      const hfx = -Math.sin(hitVeh.yaw), hfz = -Math.cos(hitVeh.yaw);
+      const hdx = pos.x - hitVeh.x, hdz = pos.z - hitVeh.z;
+      const hAlong = clamp(hdx * hfx + hdz * hfz, -hitVeh.spec.capOff, hitVeh.spec.capOff);
+      const hd = Math.hypot(pos.x - (hitVeh.x + hfx * hAlong), pos.z - (hitVeh.z + hfz * hAlong));
+      let hDmg = 0;
+      if (hd <= w.vehDirectR) hDmg = w.vehDirect;
+      else if (hd < w.vehSplashR) hDmg = w.vehSplash * (1 - (hd - w.vehDirectR) / (w.vehSplashR - w.vehDirectR));
+      if (hDmg > 6) game.vehicles.damageVehicle(hitVeh, hDmg, { rocket: true, from: r.owner, weapon: w.name });
     }
     const baseInfo = { from: r.owner, attacker: r.from, team: r.team, weapon: w.name, weaponId: 'rpg7', part: 'body', headshot: false };
     // player on foot (skip if the blast was already resolved through the vehicle hull)
@@ -918,6 +985,10 @@ export class Bot {
   }
 
   _meleeAttack(game, target, dist) {
+    const eyeY = this.y + this.eyeY - this.crouchBlend * 0.2;
+    const tp0 = this._targetPoint(target);
+    // A swing cannot reach through walls or a vehicle hull.
+    if (game.map.rayBlocked(this.x, eyeY, this.z, tp0.x, tp0.y, tp0.z) || this._vehBlocked(game, this.x, eyeY, this.z, tp0.x, tp0.y, tp0.z)) { this.meleeCd = 0.45; return; }
     this.meleeCd = 0.95; this.attackT = 0.3;
     this.model.group.updateMatrixWorld(true);
     this.model.muzzle.getWorldPosition(tmpV2);

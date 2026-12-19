@@ -1304,7 +1304,7 @@ export function buildCity(m) {
   }
 
   // Outer-city pickup caches on chunk-corner sidewalks.
-  for (const p of OUTER_PICKUPS) m.pickupSpawns.push({ x: p.x, z: p.z, y: 0.9, type: p.type });
+  for (const p of OUTER_PICKUPS) m.pickupSpawns.push({ x: p.x, z: p.z, y: 0.05, type: p.type });
   // Vehicle starting positions are consumed by VehicleManager.
   m.vehicleSpawns = VEHICLE_SPAWNS.map((v) => ({ ...v }));
 }

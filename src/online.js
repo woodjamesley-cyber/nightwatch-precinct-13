@@ -60,11 +60,18 @@ export class OnlineClient {
       if (this._ws !== ws) return;
       this.state.status = 'connected'; this.state.connected = true; this._setError('', false); this._emit();
       this._send({ t: 'list' });
+      this._lastMsgT = Date.now();
       clearInterval(this._pingT);
-      this._pingT = setInterval(() => { if (this._ws && this._ws.readyState === 1) this._send({ t: 'ping', ts: Date.now() }); }, 15000);
+      this._pingT = setInterval(() => {
+        if (!this._ws || this._ws.readyState !== 1) return;
+        // Half-open sockets never fire onclose; drop them after 40 s without any server message so reconnect works.
+        if (Date.now() - (this._lastMsgT || Date.now()) > 40000) { try { this._ws.close(); } catch { /* ignore */ } return; }
+        this._send({ t: 'ping', ts: Date.now() });
+      }, 15000);
     };
     ws.onmessage = (e) => {
       if (this._ws !== ws) return;
+      this._lastMsgT = Date.now();
       let msg; try { msg = JSON.parse(e.data); } catch { return; }
       if (msg && typeof msg.t === 'string') this._onMessage(msg);
     };
@@ -87,10 +94,12 @@ export class OnlineClient {
     this._ws = null;
     const g = this.game, session = g.onlineSession;
     const wasInMatch = !!session && (g.state === 'playing' || g.state === 'paused');
+    const wasInRoom = !!this.state.room;
     if (session) { session.dispose(); g.onlineSession = null; }
-    if (wasInMatch) { this.state.error = 'CONNECTION TO RELAY LOST'; g.abortToMenu('online'); }
-    else if (session) this._setError('CONNECTION TO RELAY LOST', true);
+    // Clear stale connection state before aborting so the next ensureConnected() reconnects cleanly.
     this.state.status = 'offline'; this.state.connected = false; this.state.room = null; this.state.you = null; this.state.rooms = []; this.state.busy = false;
+    if (wasInMatch) { this.state.error = 'CONNECTION TO RELAY LOST'; g.abortToMenu('online'); }
+    else if (wasInRoom || session) this._setError('CONNECTION TO RELAY LOST', true);
     this._emit();
   }
   _onMessage(msg) {
@@ -108,7 +117,18 @@ export class OnlineClient {
         this._emit(); break;
       case 'peerLeft': g.onlineSession?.onPeerLeft?.(msg.id); break;
       case 'hostChanged':
-        if (g.onlineSession && !g.onlineSession.isHost) this._endGuestMatch('THE HOST LEFT — MATCH ENDED');
+        if (g.onlineSession && !g.onlineSession.isHost) {
+          if (msg.hostId === this.state.you) {
+            // Promoted to host: close the old guest session and return to the room lobby without leaving it.
+            g.onlineSession.dispose(); g.onlineSession = null;
+            this._skipLeave = true;
+            try {
+              if (g.state === 'playing' || g.state === 'paused') g.abortToMenu('online');
+              else g.ui.showScreen('online');
+            } finally { this._skipLeave = false; }
+            this.refresh?.();
+          } else this._endGuestMatch('THE HOST LEFT — MATCH ENDED');
+        }
         this._emit(); break;
       case 'start': this._onStart(msg); break;
       case 'relay': {
@@ -243,7 +263,7 @@ export class OnlineSession {
   onLocalLeaveRoom() {
     if (!this.isHost) return;
     this._send({ k: 'hostLeft' });
-    if (!this.ended) this._send({ t: 'end' });
+    if (!this.ended) this.client._send({ t: 'end' });
   }
 
   // ============================================================ HOST
@@ -289,7 +309,8 @@ export class OnlineSession {
     else spawn = this._spawnCoop();
     const a = g.spawnBot({
       team: info.team, kind: info.team === 'alpha' ? 'ally' : 'suspect', name: info.name, variant: hashStr(id) % 4,
-      spawn, isAvatar: true, isOnline: true, ownerId: id, modeTag: 'online', autoRespawn: false,
+      // Human avatars use the same 100 HP pool as the local player on every difficulty and team.
+      spawn, isAvatar: true, isOnline: true, ownerId: id, modeTag: 'online', autoRespawn: false, hp: 100,
     });
     a.humanName = info.name; a.ghost = false; a._net = null; a._respawnT = 0; a.shots = 0; a.hits = 0;
     this.avatars.set(id, a);
@@ -322,27 +343,88 @@ export class OnlineSession {
     if (this.isHost) {
       if (data.k === 'in') this._onInput(fromId, data);
       else if (data.k === 'sh') this._onShot(fromId, data);
+      else if (data.k === 'die') this._onGuestDeath(fromId);
       else if (data.k === 'bye') this._removeGuest(fromId, 'LEFT');
     }
+  }
+  // Guest client reports its own lethal hit so the host applies the same death, scoring and respawn timer.
+  onGuestDeath(opts = {}) {
+    if (this.isHost || !this.active) return;
+    this._send({ k: 'die' });
+  }
+  onHostPlayerDeath(opts) { this._hostOnPlayerDeath(opts); }
+  _onGuestDeath(fromId) {
+    const a = this.avatars.get(fromId);
+    if (!a || a.dead || this.ended) return;
+    // The guest client reported a lethal local hit; apply the same death on the host so scoring and respawn match.
+    // Spawn protection must not swallow a death the guest already took locally.
+    a.spawnProtect = 0; a.hp = Math.min(a.hp || 1, 1);
+    this.damageAvatar(a, 9999, { from: null, attacker: 'bleed', team: a.team === 'alpha' ? 'bravo' : 'alpha', weapon: 'WOUNDS', headshot: false });
   }
   _onInput(fromId, d) {
     const a = this.avatars.get(fromId);
     if (!a || a.dead) return;
-    const x = Number(d.x), z = Number(d.z);
-    if (!isFinite(x) || !isFinite(z) || Math.abs(x) > 40 || Math.abs(z) > 40) return;
-    const g = this.game;
-    if (!g.map.isBlocked(x, z, 0.2)) { a.x = x; a.z = z; a.y = 0; }
+    const g = this.game, x = Number(d.x), z = Number(d.z);
+    const pl = g.map.play;
+    // Valid PvP spawns sit at z = +-67, so validate against the real map bounds instead of a fixed +-40 box.
+    if (!isFinite(x) || !isFinite(z) || x < pl.minX - 1 || x > pl.maxX + 1 || z < pl.minZ - 1 || z > pl.maxZ + 1) return;
+    let y = a.y || 0;
+    if (isFinite(Number(d.e))) {
+      const wantY = clamp(Number(d.e), 0, 60);
+      // Allow stairs/ramps but reject teleporting through floors.
+      if (Math.abs(wantY - y) <= 3.0) y = wantY;
+    }
+    // Host-side speed limit: a modified client cannot teleport across the map in one packet.
+    const dtIn = clamp(g.time - (a._lastInT ?? g.time), 0.02, 0.25); a._lastInT = g.time;
+    if (!g.map.isBlocked(x, z, 0.2, y)) {
+      const dx0 = x - a.x, dz0 = z - a.z, dd = Math.hypot(dx0, dz0);
+      const maxStep = 12.5 * dtIn + 0.75;
+      if (dd <= maxStep) { a.x = x; a.z = z; a.y = y; }
+      else {
+        const nx = a.x + dx0 / dd * maxStep, nz = a.z + dz0 / dd * maxStep;
+        if (!g.map.isBlocked(nx, nz, 0.2, y)) { a.x = nx; a.z = nz; a.y = y; }
+      }
+    }
     if (isFinite(Number(d.y))) a.yaw = Number(d.y);
     const p = isFinite(Number(d.p)) ? Number(d.p) : 0;
     a.aimPitch = clamp(p, -1.3, 1.3);
     const f = d.f | 0;
-    a._net = { sp: clamp(Number(d.sp) || 0, 0, 8), crouch: !!(f & 2), ads: !!(f & 4), reload: !!(f & 8), p };
+    const reloading = !!(f & 8);
+    // Guest HP is host-authoritative: accept client values as rate-limited healing (pickups/injector), never as damage undo.
+    if (isFinite(Number(d.hp))) {
+      a._healCred = Math.min(120, (a._healCred ?? 0) + 15 * dtIn);
+      const want = clamp(Number(d.hp), 1, a.maxHp);
+      if (want > a.hp) { const heal = Math.min(want - a.hp, a._healCred); a.hp += heal; a._healCred -= heal; }
+    }
+    // Track when a reload starts so the host can reset the guest's authoritative magazine.
+    if (reloading && !a._wasReloading) {
+      const wdef = WEAPONS[a._netW || 'carbine'] || WEAPONS.carbine;
+      a._netReloadUntil = g.time + (wdef.reload || 2.2);
+      a._netMag = wdef.mag;
+    }
+    a._wasReloading = reloading;
+    a._net = { sp: clamp(Number(d.sp) || 0, 0, 8), crouch: !!(f & 2), ads: !!(f & 4), reload: reloading, p };
   }
   _onShot(fromId, d) {
     const g = this.game, avatar = this.avatars.get(fromId);
     if (!avatar || avatar.dead || this.ended) return;
     const def = WEAPONS[d.w];
     if (!def) return;
+    const now = g.time;
+    // Server-side fire-rate, magazine, reload and weapon-id validation for guest shots.
+    if (avatar._netW !== def.id) {
+      avatar._netW = def.id; avatar._netMag = def.mag; avatar._netReloadUntil = 0; avatar._netShotAt = -99; avatar._netReloadPrev = false;
+    }
+    if (avatar._wasReloading || (avatar._netReloadUntil && now < avatar._netReloadUntil)) return;
+    if (avatar._netReloadUntil && now >= avatar._netReloadUntil) avatar._netReloadUntil = 0;
+    // Match the real weapon fire interval; the old 0.09 s cap let slow weapons fire too fast.
+    const minGap = (60 / Math.max(30, def.rpm || 300)) * 0.82;
+    if (now - (avatar._netShotAt ?? -99) < minGap) return;
+    if ((avatar._netMag ?? def.mag) <= 0) {
+      avatar._netReloadUntil = now + (def.reload || 2.2); avatar._netMag = def.mag;
+      return;
+    }
+    avatar._netShotAt = now; avatar._netMag--;
     const yaw = Number(d.yaw) || 0, pitch = clamp(Number(d.pitch) || 0, -1.4, 1.4);
     const ads = !!d.ads, sp = clamp(Number(d.sp) || 0, 0, 8);
     const sc = avatar.model.scale || 1;
@@ -353,7 +435,9 @@ export class OnlineSession {
     const ox = Number(d.ox), oy = Number(d.oy), oz = Number(d.oz);
     const hasCam = isFinite(ox) && isFinite(oy) && isFinite(oz) &&
       Math.hypot(ox - avatar.x, oz - avatar.z) <= 7.5 && oy > avatar.y + 0.15 && oy < avatar.y + 4.5;
-    const origin = hasCam ? { x: ox, y: oy, z: oz } : fallbackOrigin;
+    // Only accept the camera-ray origin when the avatar actually has line of sight to it.
+    const camClear = hasCam && !g.map.rayBlocked(fallbackOrigin.x, fallbackOrigin.y, fallbackOrigin.z, ox, oy, oz);
+    const origin = camClear ? { x: ox, y: oy, z: oz } : fallbackOrigin;
     const cp = Math.cos(pitch);
     const fwd = { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
     const rx = Math.cos(yaw), rz = -Math.sin(yaw), ux = Math.sin(yaw) * Math.sin(pitch), uy = Math.cos(pitch), uz = Math.cos(yaw) * Math.sin(pitch);
@@ -372,7 +456,11 @@ export class OnlineSession {
       const dir = { x: fwd.x + (rx * Math.cos(ang) + ux * Math.sin(ang)) * rad, y: fwd.y + uy * Math.sin(ang) * rad, z: fwd.z + (rz * Math.cos(ang) + uz * Math.sin(ang)) * rad };
       const l = Math.hypot(dir.x, dir.y, dir.z) || 1; dir.x /= l; dir.y /= l; dir.z /= l;
       const world = g.map.raycast(origin, dir, def.range);
-      let maxT = world.hit ? world.dist : def.range, hitEnt = null, hitPart = null, hitT = maxT;
+      let maxT = world.hit ? world.dist : def.range;
+      const vh = g.vehicles?.raycast?.(origin, dir, maxT);
+      const blockVeh = (vh && vh.hit && vh.dist < maxT) ? vh : null;
+      if (blockVeh) maxT = blockVeh.dist;
+      let hitEnt = null, hitPart = null, hitT = maxT;
       if (!g.player.dead && g.player.team !== avatar.team) {
         const h = raycastEntity(origin, dir, hitT, g.player);
         if (h && h.t < hitT) { hitT = h.t; hitEnt = g.player; hitPart = h.part; }
@@ -389,13 +477,18 @@ export class OnlineSession {
       if (hitEnt) {
         const fall = falloffDamage(def, hitT);
         const dmg = def.damage * fall * (hitPart === 'head' ? def.headMult : hitPart === 'legs' ? 0.78 : 1);
-        const info = { from: avatar, attacker: 'player', team: avatar.team, part: hitPart, headshot: hitPart === 'head', dir: { x: dir.x, y: dir.y, z: dir.z }, point: { x: end.x, y: end.y, z: end.z }, weapon: def.name, weaponId: def.id };
+        const info = { from: avatar, attacker: 'guest', team: avatar.team, part: hitPart, headshot: hitPart === 'head', dir: { x: dir.x, y: dir.y, z: dir.z }, point: { x: end.x, y: end.y, z: end.z }, weapon: def.name, weaponId: def.id };
         const wasAlive = !hitEnt.dead;
         if (hitEnt === g.player) g.player.takeDamage(dmg, info); else hitEnt.takeDamage(dmg, info);
         anyHit = true; totalDmg += dmg;
         if (hitPart === 'head') anyHead = true;
         if (wasAlive && hitEnt.dead) anyKill = true;
         g.effects.bloodBurst(end, dir, hitPart === 'head');
+      } else if (blockVeh) {
+        // Guest rounds stop on vehicle hulls and deal reduced chip damage instead of passing through.
+        const vInfo = { from: avatar, attacker: 'guest', team: avatar.team, weapon: def.name, weaponId: def.id, headshot: false, part: 'body', point: { x: end.x, y: end.y, z: end.z } };
+        g.vehicles.damageVehicle?.(blockVeh.vehicle, def.damage * falloffDamage(def, maxT) * 0.45, vInfo);
+        g.effects.sparks(end, blockVeh.nx, blockVeh.ny, blockVeh.nz, 0xffd28a, 3, 2.2);
       } else if (world.hit) {
         const n = { x: world.nx, y: world.ny, z: world.nz };
         g.effects.dust(end, n.x, n.y, n.z, 0x9aa2ad, 2);
@@ -438,6 +531,8 @@ export class OnlineSession {
   }
   _hostOnPlayerDeath(opts) {
     const g = this.game, by = opts.from;
+    // Credit a guest avatar that killed the host so the scoreboard K column is correct.
+    if (by && by.team && by.team !== g.player.team) by.kills = (by.kills || 0) + 1;
     const kcls = by?.team === 'alpha' ? 'kf-ally' : 'kf-enemy';
     const html = `<b class="${kcls}">${esc(by?.name || opts.attacker || 'UNKNOWN')}</b><span class="kf-weapon">[${esc(opts.weapon || 'WEAPON')}]</span><b class="kf-you">${esc(g.profile.callsign || 'HOST')}</b>`;
     if (g.settings.gameplay.killFeed) g.ui.hud.killfeedAdd(html);
@@ -495,24 +590,31 @@ export class OnlineSession {
     const pl = [];
     const hostName = this._seed?.hostName || g.profile.callsign || 'NIGHTWATCH 1-1';
     const pf = (p.sprinting ? 1 : 0) | (p.crouching ? 2 : 0) | (p.adsBlend > 0.5 ? 4 : 0) | (p.reloading ? 8 : 0);
-    pl.push({ i: 'host', n: hostName, t: 'alpha', x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, y: Math.round(p.yaw * 1000) / 1000, p: Math.round(p.pitch * 1000) / 1000, h: Math.round(p.health), m: p.maxHealth, d: p.dead ? 1 : 0, f: pf, w: p.primaryId || 'carbine' });
+    pl.push({ i: 'host', n: hostName, t: 'alpha', x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, e: Math.round((p.y || 0) * 100) / 100, y: Math.round(p.yaw * 1000) / 1000, p: Math.round(p.pitch * 1000) / 1000, h: Math.round(p.health), m: p.maxHealth, d: p.dead ? 1 : 0, f: pf, w: p.primaryId || 'carbine' });
     for (const [id, a] of this.avatars) {
       const n = a._net;
       const f = (n?.sprint ? 1 : 0) | (n?.crouch ? 2 : 0) | (n?.ads ? 4 : 0) | (n?.reload ? 8 : 0);
-      pl.push({ i: id, n: a.humanName || a.name, t: a.team, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, y: Math.round(a.yaw * 1000) / 1000, p: Math.round((a.aimPitch || 0) * 1000) / 1000, h: Math.round(a.hp), m: a.maxHp, d: a.dead ? 1 : 0, f, rt: Math.round(Math.max(0, a._respawnT || 0) * 100) / 100, w: 'carbine' });
+      pl.push({ i: id, n: a.humanName || a.name, t: a.team, x: Math.round(a.x * 100) / 100, z: Math.round(a.z * 100) / 100, e: Math.round((a.y || 0) * 100) / 100, y: Math.round(a.yaw * 1000) / 1000, p: Math.round((a.aimPitch || 0) * 1000) / 1000, h: Math.round(a.hp), m: a.maxHp, d: a.dead ? 1 : 0, f, rt: Math.round(Math.max(0, a._respawnT || 0) * 100) / 100, w: a._netW || 'carbine' });
     }
     const bots = [];
     for (const b of g.bots) {
       if (!b || b.ghost || b.isAvatar || b.removeMe) continue;
-      bots.push({ i: b.id, n: b.name, t: b.team, k: b.kind === 'boss' ? 'boss' : (b.kind === 'ally' ? 'ally' : 'suspect'), v: b.variant | 0, x: Math.round(b.x * 100) / 100, z: Math.round(b.z * 100) / 100, y: Math.round(b.yaw * 1000) / 1000, d: b.dead ? 1 : 0, a: b.alerted ? 1 : 0 });
+      bots.push({ i: b.id, n: b.name, t: b.team, k: b.kind === 'boss' ? 'boss' : (b.kind === 'ally' ? 'ally' : 'suspect'), v: b.variant | 0, x: Math.round(b.x * 100) / 100, z: Math.round(b.z * 100) / 100, e: Math.round((b.y || 0) * 100) / 100, y: Math.round(b.yaw * 1000) / 1000, d: b.dead ? 1 : 0, a: b.alerted ? 1 : 0 });
     }
     const hud = g.mode.getHud ? g.mode.getHud(g) : {};
-    let shots = [];
-    if (this._sndQ.length) { shots = this._sndQ.slice(); this._sndQ.length = 0; }
-    const ev = this._evq.slice(); this._evq.length = 0;
+    const shots = this._sndQ.slice();
+    const ev = this._evq.slice();
+    const nEv = ev.length, nSnd = shots.length;
     const snap = { k: 'snap', ts: Math.round(g.time * 100) / 100, h: hud, pl, b: bots, s: shots, ev };
     if (final || this.ended) snap.end = src;
-    this._send(snap);
+    // Relay frames are capped at 16 KB: trim oldest events/sounds to fit, and only dequeue what was sent.
+    let raw = JSON.stringify(snap);
+    while (raw.length > 15500 && snap.ev.length) { snap.ev.shift(); raw = JSON.stringify(snap); }
+    while (raw.length > 15500 && snap.s.length) { snap.s.pop(); raw = JSON.stringify(snap); }
+    if (raw.length <= 16384 && this._send(snap)) {
+      // Drop everything taken from the queues (counts saved before trimming) so stale events are not retried.
+      this._evq.splice(0, nEv); this._sndQ.splice(0, nSnd);
+    }
   }
   onMatchEnd(payload) {
     if (!this.isHost) return;
@@ -521,7 +623,7 @@ export class OnlineSession {
     this._finalPayload = { ...payload, mode: payload.mode, modeName: payload.modeName };
     this.ended = true;
     this._sendSnapshot(true);
-    this._send({ t: 'end' });
+    this.client._send({ t: 'end' });
   }
 
   // ============================================================ GUEST
@@ -562,13 +664,16 @@ export class OnlineSession {
         spawn: { x: spec.x, z: spec.z, yaw: spec.yaw || 0 }, isAvatar: true, modeTag: 'online',
       });
       bot.ghost = true; bot.ownerId = spec.ownerId || null; bot.alerted = !!spec.alerted;
-      bot.x = spec.x; bot.z = spec.z; bot.y = 0; bot.yaw = spec.yaw || 0; bot.hp = bot.maxHp;
+      bot.x = spec.x; bot.z = spec.z; bot.y = spec.elev || 0; bot.yaw = spec.yaw || 0; bot.hp = bot.maxHp;
       if (spec.weapon) bot.model.setWeapon?.(spec.weapon);
-      bot.model.group.position.set(bot.x, 0, bot.z); bot.model.group.rotation.y = bot.yaw;
-      gh = { bot, tx: spec.x, tz: spec.z, tyaw: spec.yaw || 0, tpitch: spec.pitch || 0, seen: g.time, human: !!spec.ownerId, deadSent: false, ads: false, crouch: false, reload: false, sprint: false };
+      bot.model.group.position.set(bot.x, bot.y, bot.z); bot.model.group.rotation.y = bot.yaw;
+      gh = { bot, weapon: spec.weapon || null, tx: spec.x, tz: spec.z, te: spec.elev || 0, tyaw: spec.yaw || 0, tpitch: spec.pitch || 0, seen: g.time, deadSeenAt: 0, human: !!spec.ownerId, deadSent: false, ads: false, crouch: false, reload: false, sprint: false };
       this.ghosts.set(key, gh);
     }
-    gh.tx = spec.x; gh.tz = spec.z; gh.tyaw = spec.yaw || 0; gh.tpitch = spec.pitch || 0; gh.seen = g.time;
+    gh.tx = spec.x; gh.tz = spec.z; gh.te = spec.elev || 0; gh.tyaw = spec.yaw || 0; gh.tpitch = spec.pitch || 0;
+    // Dead snapshots must not refresh the alive timer; the corpse is cleaned up separately.
+    if (spec.dead) { if (!gh.deadSeenAt) gh.deadSeenAt = g.time; } else { gh.seen = g.time; gh.deadSeenAt = 0; }
+    if (spec.weapon && gh.weapon !== spec.weapon) { gh.weapon = spec.weapon; gh.bot.model.setWeapon?.(spec.weapon); }
     const fl = spec.flags | 0;
     gh.ads = !!(fl & 4); gh.crouch = !!(fl & 2); gh.reload = !!(fl & 8); gh.sprint = !!(fl & 1);
     gh.bot.alerted = !!spec.alerted;
@@ -579,32 +684,46 @@ export class OnlineSession {
       }
     } else if (gh.bot.dead) {
       const b = gh.bot; b.dead = false; b.deadT = 0; b.spawnProtect = 0.5; b.model.reset();
-      b.x = spec.x; b.z = spec.z; b.yaw = spec.yaw || 0;
-      b.model.group.position.set(b.x, 0, b.z); b.model.group.rotation.y = b.yaw;
+      b.x = spec.x; b.z = spec.z; b.y = spec.elev || 0; b.yaw = spec.yaw || 0;
+      b.model.group.position.set(b.x, b.y, b.z); b.model.group.rotation.y = b.yaw;
       gh.bot = b;
     }
     return gh;
   }
   onRelay(fromId, data) {
     if (!this.active || !data) return;
-    if (!this.isHost && data.k === 'snap') this.onSnapshot(data);
+    if (!this.isHost && data.k === 'snap') {
+      // Only accept host snapshots, so another guest cannot inject malformed state.
+      const hostId = this.state?.room?.hostId;
+      if (hostId && fromId && fromId !== hostId) return;
+      this.onSnapshot(data);
+    }
   }
   onSnapshot(snap) {
     const g = this.game, p = g.player, you = this.client.state.you;
-    if (!snap || this.disposed) return;
+    if (!snap || this.disposed || !Array.isArray(snap.pl) || !Array.isArray(snap.b)) return;
     this.guestHud = snap.h || this.guestHud;
+    const me = (snap.pl || []).find((x) => x.i === you);
+    // Ghost model kinds must follow the guest's own team, not the host's (a Bravo guest sees Alpha as suspects).
+    const myTeam = me && me.t ? me.t : (p.team === 'alpha' ? 'alpha' : 'bravo');
+    const foeTeam = myTeam === 'alpha' ? 'bravo' : 'alpha';
     for (const sp of snap.pl || []) {
       if (sp.i === you) continue;
-      const isHostPlayer = sp.i === 'host';
-      const kind = sp.t === 'alpha' ? 'ally' : 'suspect';
-      this._upsertGhost('P' + sp.i, { team: sp.t, kind, name: sp.n || 'OFFICER', variant: hashStr(sp.i) % 4, x: sp.x, z: sp.z, yaw: sp.y, pitch: sp.p, dead: !!sp.d, alerted: true, ownerId: sp.i, flags: sp.f | 0, weapon: sp.w });
+      const kind = sp.t === foeTeam ? 'suspect' : 'ally';
+      this._upsertGhost('P' + sp.i, { team: sp.t, kind, name: sp.n || 'OFFICER', variant: hashStr(sp.i) % 4, x: sp.x, z: sp.z, elev: sp.e || 0, yaw: sp.y, pitch: sp.p, dead: !!sp.d, alerted: true, ownerId: sp.i, flags: sp.f | 0, weapon: sp.w });
     }
     for (const b of snap.b || []) {
-      this._upsertGhost('B' + b.i, { team: b.t, kind: b.k, name: b.n, variant: b.v, x: b.x, z: b.z, yaw: b.y, pitch: 0, dead: !!b.d, alerted: !!b.a, ownerId: null });
+      const bKind = b.k === 'boss' ? 'boss' : (b.t === foeTeam ? 'suspect' : 'ally');
+      this._upsertGhost('B' + b.i, { team: b.t, kind: bKind, name: b.n, variant: b.v, x: b.x, z: b.z, elev: b.e || 0, yaw: b.y, pitch: 0, dead: !!b.d, alerted: !!b.a, ownerId: null });
     }
     // own authoritative state
-    const me = (snap.pl || []).find((x) => x.i === you);
     if (me) this.applyMe(me);
+    // Bravo guests see Alpha as the enemy team, so rebuild the hostile count from their point of view.
+    if (this.guestHud && this.modeKind === 'pvp' && p.team === 'bravo') {
+      const humans = (snap.pl || []).filter((x) => x.t === 'alpha' && !x.d).length;
+      const bots = (snap.b || []).filter((x) => x.t === 'alpha' && !x.d).length;
+      this.guestHud = { ...this.guestHud, enemiesLeft: humans + bots };
+    }
     // sound-only bot shots
     if (snap.s && snap.s.length) {
       for (const s of snap.s) {
@@ -616,17 +735,20 @@ export class OnlineSession {
       }
     }
     // events
-    if (snap.ev && snap.ev.length) this._applyEvents(snap.ev, you);
+    if (Array.isArray(snap.ev) && snap.ev.length) this._applyEvents(snap.ev, you);
     if (snap.end) {
       let result = snap.end.result;
       if (this.modeKind === 'pvp' && g.player.team === 'bravo') result = result === 'victory' ? 'defeat' : result === 'defeat' ? 'victory' : result;
       const payload = { ...snap.end, result, mode: this.modeKind === 'coop' ? 'online_coop' : 'online_tdm', kills: g.playerKills };
       this.ended = true;
-      if (g.state === 'playing') g.endMatch(payload);
+      // A paused guest must still see the results when the host ends the match.
+      if (g.state === 'playing' || g.state === 'paused') g.endMatch(payload);
     }
   }
   applyMe(me) {
     const g = this.game, p = g.player;
+    const hostMax = num(me.m);
+    if (hostMax > 0) p.maxHealth = hostMax;
     if (me.d) {
       if (!p.dead) { p.health = 0; p.die({ weapon: 'HOSTILE', attacker: '', team: me.t === 'alpha' ? 'bravo' : 'alpha' }); }
       const rt = Math.max(0, num(me.rt));
@@ -636,7 +758,7 @@ export class OnlineSession {
     g._guestDeadInfo = null;
     g._onlineDeadInfo = null;
     if (p.dead) {
-      p.respawn({ x: me.x, z: me.z, yaw: me.y });
+      p.respawn({ x: me.x, z: me.z, y: me.e ?? 0, yaw: me.y });
       p.team = me.t === 'alpha' ? 'alpha' : 'bravo';
       p.health = Math.max(1, Math.min(p.maxHealth, num(me.h) || p.maxHealth));
       g.audio?.setMode('game'); g.ui.hud.toast('REDEPLOYED', 'ok');
@@ -652,10 +774,12 @@ export class OnlineSession {
       p.model?.flash?.();
     } else if (h > p.health + 0.6) p.health = Math.min(p.maxHealth, h);
     if (h <= 0) p.health = Math.max(1, p.health);
-    const dx = me.x - p.x, dz = me.z - p.z;
-    if (dx * dx + dz * dz > 3.5 * 3.5) {
+    const dx = me.x - p.x, dz = me.z - p.z, dy = (me.e ?? 0) - (p.y || 0);
+    if (dx * dx + dz * dz > 3.5 * 3.5 || Math.abs(dy) > 2.5) {
       const s = g.map.findSpawnNear(me.x, me.z, 0.36, 4);
       p.x = s.x; p.z = s.z; p.vx = 0; p.vz = 0;
+      // Only snap height on a real desync (not every stair step). Clear vertical velocity so rubber-banding stops.
+      if (Math.abs(dy) > 2.5) { p.y = Math.max(0, me.e ?? 0); p.vy = 0; p.grounded = true; p.mantle = null; p.slideT = 0; }
       p.snapCamera?.();
     }
   }
@@ -671,8 +795,10 @@ export class OnlineSession {
         case 'radio': g.addRadio(ev.who, ev.text); break;
         case 'cleared': g.addFootageEvent(`WAVE ${ev.wave} CLEARED`, 'wave', true); break;
         case 'hit':
-          hud.hitMarker(!!ev.head, !!ev.kill); if (g.settings.gameplay.damageNumbers) hud.damageNumber(ev.dmg || 0, !!ev.head, !!ev.kill);
+          if (g.settings.gameplay.showHitMarkers) hud.hitMarker(!!ev.head, !!ev.kill); if (g.settings.gameplay.damageNumbers) hud.damageNumber(ev.dmg || 0, !!ev.head, !!ev.kill);
           g.audio?.playHit(!!ev.head, !!ev.kill);
+          // Guest fire skips local entity hits, so this confirmed hit is what feeds after-action accuracy.
+          g.player.shotsHit++;
           if (ev.kill) {
             g.playerKills++; g.matchStats.kills++; if (ev.head) g.matchStats.headshots++;
             g.addFootageEvent(ev.head ? 'HEADSHOT CONFIRMED' : 'KILL CONFIRMED', 'kill', true);
@@ -707,22 +833,28 @@ export class OnlineSession {
     if (this.inpT >= 1 / 15) {
       this.inpT = 0;
       const f = (p.sprinting ? 1 : 0) | (p.crouching ? 2 : 0) | (p.adsBlend > 0.5 ? 4 : 0) | (p.reloading ? 8 : 0);
-      this._send({ k: 'in', x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, y: Math.round(p.yaw * 1000) / 1000, p: Math.round(p.pitch * 1000) / 1000, sp: Math.round(p.speed * 10) / 10, f });
+      this._send({ k: 'in', x: Math.round(p.x * 100) / 100, z: Math.round(p.z * 100) / 100, e: Math.round((p.y || 0) * 100) / 100, hp: Math.round(p.health), y: Math.round(p.yaw * 1000) / 1000, p: Math.round(p.pitch * 1000) / 1000, sp: Math.round(p.speed * 10) / 10, f });
     }
     // animate ghosts
     const now = g.time;
     for (const [key, gh] of this.ghosts) {
       const b = gh.bot;
-      if (b.dead) { gh.seen = Math.max(gh.seen, now - 0.5); continue; }
+      if (b.dead) {
+        // Remove the ghost corpse shortly after the host stops updating it.
+        // Hosts keep sending dead human avatars for the full 3.0 s respawn; clear after that so corpses do not pop back.
+        if (gh.deadSeenAt && now - gh.deadSeenAt > 3.1) { g.scene.remove(b.model.group); b.removeMe = true; this.ghosts.delete(key); }
+        continue;
+      }
       if (now - gh.seen > 1.6) { g.scene.remove(b.model.group); b.removeMe = true; this.ghosts.delete(key); continue; }
       const ox = b.x, oz = b.z;
       b.x = damp(b.x, gh.tx, 14, dt); b.z = damp(b.z, gh.tz, 14, dt);
+      b.y = damp(b.y || 0, gh.te || 0, 14, dt);
       b.yaw = angDamp(b.yaw, gh.tyaw, 14, dt);
       b.aimPitch = damp(b.aimPitch || 0, gh.tpitch || 0, 12, dt);
       const sp = dt > 0 ? Math.hypot(b.x - ox, b.z - oz) / dt : 0;
       gh.speed = damp(gh.speed || 0, Math.min(sp, 8), 10, dt);
       b.speedNow = gh.speed; b.moving = gh.speed > 0.35;
-      b.model.group.position.set(b.x, 0, b.z);
+      b.model.group.position.set(b.x, b.y || 0, b.z);
       b.model.group.rotation.y = b.yaw;
       b.model.update(dt, { speed: gh.speed, moving: b.moving, aiming: !!gh.ads, crouch: gh.crouch ? 1 : 0, aimingPitch: b.aimPitch || 0, dead: false, stunned: 0, reloading: !!gh.reload, sprinting: gh.sprint || gh.speed > 4.8, time: now });
     }

@@ -474,7 +474,7 @@ select:focus { border-color: var(--amber); }
 .ar-info .xp-bar { margin: 4px 0 3px; }
 .ar-xp { font-family: var(--mono); font-size: 8.5px; color: var(--dim); letter-spacing: .03em; }
 .aar-btns { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
-.aar-right { display: flex; flex-direction: column; min-height: 0; }
+.aar-right { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding-right: 4px; }
 .aar-foot-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .aar-foot-head .list-label { margin: 0 0 5px; }
 .aar-live { font-family: var(--mono); font-size: 8.5px; letter-spacing: .1em; color: var(--ok); margin-bottom: 5px; }
@@ -718,7 +718,7 @@ select:focus { border-color: var(--amber); }
 .hud-fps { position: absolute; top: max(72px, calc(env(safe-area-inset-top) + 66px)); right: max(24px, env(safe-area-inset-right)); display: none; font-family: var(--mono); font-size: 9.5px; letter-spacing: .1em; color: var(--amber2); background: rgba(5, 9, 12, .5); padding: 2px 6px; }
 .hud-lock { position: absolute; left: 50%; top: 61%; transform: translateX(-50%); display: none; padding: 8px 15px; font-family: var(--mono); font-size: 10px; letter-spacing: .12em; color: #0b0e11; background: var(--amber); font-weight: 600; box-shadow: 0 4px 20px rgba(0, 0, 0, .5); animation: pulseDot 1.6s ease-in-out infinite; }
 .hud-lock.show { display: block; }
-.hud-scoreboard { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(3, 6, 9, .72); }
+.hud-scoreboard { position: absolute; inset: 0; z-index: 8; display: none; align-items: center; justify-content: center; background: rgba(3, 6, 9, .72); }
 .hud-scoreboard.show { display: flex; }
 .sb-box { width: min(680px, 92vw); padding: 18px 22px; background: rgba(8, 13, 17, .96); border: 1px solid var(--line2); border-top: 2px solid var(--amber); }
 .sb-title { font-family: var(--font); font-weight: 700; font-size: 22px; letter-spacing: .08em; color: var(--amber2); margin-bottom: 10px; }
@@ -1002,7 +1002,7 @@ select:focus { border-color: var(--amber); }
 
 /* ================= HOME RESPONSIVE (tiles) ================= */
 @media (max-width: 1020px) {
-  .home-main { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 16px; padding: 4px 24px 10px; }
+  .home-main { grid-template-columns: minmax(0, 1fr); align-content: safe center; gap: 16px; padding: 4px 24px 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
   .hero { max-width: 680px; }
   .home-cards { max-width: 680px; width: 100%; }
   .hero-title { font-size: clamp(56px, 9.4vh, 112px); }
@@ -1115,6 +1115,7 @@ select:focus { border-color: var(--amber); }
 .tbtn.guide { border-color: var(--amber) !important; z-index: 7; animation: guidePulse 1s ease-in-out infinite; }
 .touch-stick.guide .stick-ring { border-color: var(--amber); animation: guidePulse 1s ease-in-out infinite; }
 .touch-stick.guide .stick-label { color: var(--amber2); }
+.touch-look.guide { box-shadow: inset 0 0 0 3px rgba(242, 183, 5, .5); }
 @keyframes guidePulse { 0%, 100% { box-shadow: 0 0 0 2px rgba(242, 183, 5, .35), 0 0 14px rgba(242, 183, 5, .65); } 50% { box-shadow: 0 0 0 5px rgba(242, 183, 5, .5), 0 0 28px rgba(242, 183, 5, .95); } }
 @media (max-width: 900px), (max-height: 560px) {
   .obj-next { font-size: 8px; margin-top: 4px; padding-top: 4px; gap: 4px; }
@@ -1264,6 +1265,9 @@ body.driving .hud-hints { opacity: .9; }
 /* Short landscape phones: drop the utility row below the taller Full Assault objective card */
 @media (max-height: 560px) and (min-width: 521px) {
   .touch-util { top: 150px; }
+  /* Shift the utility row right of the movement stick on short landscape phones. */
+  .touch-layer .touch-util { left: max(236px, calc(env(safe-area-inset-left) + 226px)); }
+  .touch-layer.lefty .touch-util { left: auto; right: max(236px, calc(env(safe-area-inset-right) + 226px)); }
 }
 /* Portrait phones: in Full Assault the flag strip sits below the objective card; driving radio clears the vehicle panel */
 @media (max-width: 520px) {
@@ -1380,6 +1384,8 @@ body.driving .touch-tools, body.driving .touch-buildbar { display: none !importa
   .touch-buildbar .tbtn.piece { height: 32px; font-size: 6.8px; }
   .touch-buildbar .tbtn.piece.small { width: 33px; font-size: 6.4px; }
   .touch-buildbar { bottom: max(6px, env(safe-area-inset-bottom)); left: calc(50% - 56px); }
+  /* Left-handed layout mirrors the build bar to the right of the FIRE column. */
+  .touch-layer.lefty .touch-buildbar { left: calc(50% + 56px); }
 }
 @media (max-width: 520px) {
   .touch-tools { top: 304px; bottom: auto; right: auto; left: max(10px, env(safe-area-inset-left)); transform-origin: top left; gap: 6px; }
@@ -1391,7 +1397,10 @@ body.driving .touch-tools, body.driving .touch-buildbar { display: none !importa
   .touch-buildbar .tbtn.piece.small { width: 42px; }
 }
 @media (max-width: 520px) and (max-height: 620px) {
-  .touch-tools { top: 280px; }
+  .touch-tools { top: 304px; }
+  /* On short phones the build bar would cover EXIT/utility buttons; tuck it under the tools row instead. */
+  .touch-layer.building .touch-util { display: none; }
+  .touch-layer.building .touch-buildbar { top: 344px; bottom: auto; transform-origin: top right; }
 }
 
 /* ============================================================================

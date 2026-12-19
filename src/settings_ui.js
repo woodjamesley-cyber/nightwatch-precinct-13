@@ -44,7 +44,6 @@ export const SETTINGS_ITEMS = {
     T('controls.autoSprint', 'AUTO SPRINT', 'Sprint when moving forward at full speed and not aiming.'),
     T('controls.vibration', 'CONTROLLER VIBRATION'),
     T('controls.leftHanded', 'LEFT-HANDED TOUCH LAYOUT', 'Mirror the on-screen stick and buttons.'),
-    T('controls.swapSticks', 'SWAP TOUCH LOOK / MOVE STICKS', 'Not used with fixed joystick layout.'),
     R('controls.touchSize', 'TOUCH CONTROL SIZE', 0.75, 1.35, 0.05, 'mult'),
   ],
   video: [
@@ -114,11 +113,15 @@ export const SETTINGS_ITEMS = {
 function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 function presetRow(settings, group) {
-  const cur = settings.video.preset || 'custom';
+  const cur = (group === 'bodycam' ? settings.bodycam.preset : settings.video.preset) || 'custom';
   const labels = { minimal: 'MINIMAL', low: 'LOW', balanced: 'BALANCED', high: 'HIGH' };
   const btns = Object.keys(labels).map((id) => {
-    const pct = Math.round(QUALITY_PROFILES[id].video.resolutionScale * 100);
-    return `<button class="preset-btn ${cur === id ? 'on' : ''}" data-act="apply-preset" data-group="${group}" data-preset="${id}" type="button">${labels[id]}<small>${pct}% · LGT ${QUALITY_PROFILES[id].video.lighting.toUpperCase()}</small></button>`;
+    const prof = QUALITY_PROFILES[id];
+    // Bodycam presets do not change resolution or lighting, so show their own summary instead.
+    const sub = group === 'bodycam'
+      ? `GRAIN ${Math.round(prof.bodycam.filmGrain * 100)}% · BLOOM ${Math.round(prof.bodycam.bloom * 100)}%`
+      : `${Math.round(prof.video.resolutionScale * 100)}% · LGT ${prof.video.lighting.toUpperCase()}`;
+    return `<button class="preset-btn ${cur === id ? 'on' : ''}" data-act="apply-preset" data-group="${group}" data-preset="${id}" type="button">${labels[id]}<small>${sub}</small></button>`;
   }).join('');
   const display = labels[cur] || 'CUSTOM';
   return `<div class="set-presets">

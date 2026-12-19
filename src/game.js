@@ -101,6 +101,13 @@ export class Game {
       if (this.audio?.suspend) this.audio.suspend?.(this.settings.audio.muteOnBlur && this.state !== 'playing');
     };
     window.addEventListener('blur', this._onBlur);
+    // Blur-suspend on menus stays silent after returning to the tab; resume audio on focus unless play is active.
+    this._onFocus = () => { if (this.state !== 'playing') this.audio?.suspend?.(false); };
+    window.addEventListener('focus', this._onFocus);
+    // Flush the debounced settings write before the tab closes or is hidden.
+    this._onPageHide = () => { this.flushPendingSave(); };
+    window.addEventListener('pagehide', this._onPageHide);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') this.flushPendingSave(); });
     this._unlockOnce = () => { this.audio.unlock(); };
     window.addEventListener('pointerdown', this._unlockOnce, { once: true });
     window.addEventListener('keydown', this._unlockOnce, { once: true });
@@ -156,7 +163,7 @@ export class Game {
     let migrated = false;
     // Move old default bindings to the new Fortnite PC / Builder Pro defaults without touching custom binds.
     const rawKeys = raw?.controls?.bindings;
-    if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys)) {
+    if (raw && raw.settingsVersion !== 2 && rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys)) {
       const moves = [['buildWall', 'KeyZ', 'F1'], ['buildFloor', 'KeyX', 'F2'], ['buildStairs', 'KeyC', 'F3'], ['buildRoof', 'KeyV', 'F4']];
       for (const [a, oldK, newK] of moves) if (rawKeys[a] === oldK) { rawKeys[a] = newK; migrated = true; }
       // Q is now build mode only; move the old default lean-left bind to Z so it does not conflict.
@@ -189,20 +196,44 @@ export class Game {
     const rp = this.settings.controls.padBindings;
     this.settings.controls.padBindings = { ...DEFAULT_PAD_BINDINGS, ...(rp && typeof rp === 'object' && !Array.isArray(rp) ? rp : {}) };
     if (!['minimal', 'low', 'balanced', 'high', 'custom'].includes(this.settings.video.preset)) this.settings.video.preset = 'custom';
+    // Clamp / repair every saved scalar so a hand-edited or corrupted value cannot break gameplay.
+    for (const grp of ['video', 'bodycam', 'controls', 'audio', 'gameplay']) {
+      for (const [k, v] of Object.entries(this.settings[grp])) {
+        if (v === null || typeof v === 'object') continue;
+        this.settings[grp][k] = clampSettingValue(`${grp}.${k}`, v);
+      }
+    }
     if (migrated) this.saveSettings();
   }
   saveSettings() {
+    clearTimeout(this._saveT); this._saveT = 0;
     try { localStorage.setItem(GAME.storageSettings, JSON.stringify(this.settings)); } catch { /* storage full */ }
   }
-  saveSettingsSoon() { clearTimeout(this._saveT); this._saveT = setTimeout(() => this.saveSettings(), 220); }
+  saveSettingsSoon() { clearTimeout(this._saveT); this._saveT = setTimeout(() => { this._saveT = 0; this.saveSettings(); }, 220); }
+  flushPendingSave() { if (this._saveT) { clearTimeout(this._saveT); this._saveT = 0; this.saveSettings(); } }
   loadProfile() {
     let raw = null;
     try { raw = JSON.parse(localStorage.getItem(GAME.storageProfile) || 'null'); } catch { raw = null; }
     const base = defaultProfile();
     this.profile = mergeSettings(base, raw || {});
-    this.profile.stats = { ...base.stats, ...(raw?.stats || {}) };
-    this.profile.missions = raw?.missions || {};
-    this.profile.loadout = { ...base.loadout, ...(raw?.loadout || {}) };
+    const rawStats = raw && raw.stats && typeof raw.stats === 'object' && !Array.isArray(raw.stats) ? raw.stats : {};
+    this.profile.stats = { ...base.stats };
+    for (const k of Object.keys(base.stats)) { const n = Number(rawStats[k]); if (Number.isFinite(n) && n >= 0) this.profile.stats[k] = Math.floor(n); }
+    // Only plain mission records survive; a corrupt array/string/primitive cannot strand campaign state.
+    const missions = {};
+    if (raw && raw.missions && typeof raw.missions === 'object' && !Array.isArray(raw.missions)) {
+      for (const [k, v] of Object.entries(raw.missions)) if (v && typeof v === 'object' && !Array.isArray(v)) missions[k] = { ...v };
+    }
+    this.profile.missions = missions;
+    const rawLoad = raw && raw.loadout && typeof raw.loadout === 'object' && !Array.isArray(raw.loadout) ? raw.loadout : {};
+    this.profile.loadout = { ...base.loadout, ...rawLoad };
+    // Coerce saved booleans and validate the vest so a corrupt string cannot fake a perk or zero armor.
+    const ld = this.profile.loadout;
+    ld.medkit = rawLoad.medkit === true || rawLoad.medkit === 'true';
+    ld.extraFlash = rawLoad.extraFlash === true || rawLoad.extraFlash === 'true';
+    if (!GEAR.vest.options.some((o) => o.id === ld.vest)) ld.vest = base.loadout.vest;
+    this.profile.xp = Number.isFinite(Number(raw?.xp)) ? Math.max(0, Number(raw.xp)) : 0;
+    this.profile.tutorialDone = raw?.tutorialDone === true;
     this.profile.callsign = String(raw?.callsign || base.callsign).slice(0, 20);
     if (!PRIMARY_IDS.includes(this.profile.loadout.primary)) this.profile.loadout.primary = 'carbine';
     this.rank = getRankSafe(this.profile.xp || 0);
@@ -218,12 +249,12 @@ export class Game {
     for (let i = 0; i < parts.length - 1; i++) { if (!o[parts[i]]) o[parts[i]] = {}; o = o[parts[i]]; }
     o[parts[parts.length - 1]] = v;
     if (path.startsWith('video.') && !opts.fromPreset) this.settings.video.preset = 'custom';
-    if (path.startsWith('bodycam.')) this.applyBodycamOnly();
+    if (path.startsWith('bodycam.')) { if (!opts.fromPreset && Object.prototype.hasOwnProperty.call(QUALITY_PROFILES.balanced.bodycam, parts[1])) this.settings.bodycam.preset = 'custom'; this.applyBodycamOnly(); }
     if (path.startsWith('video.')) this.applyVisualSettings();
     if (path.startsWith('controls.')) {
       this.input.setSettings(this.settings);
       if (['controls.inputMode', 'controls.leftHanded', 'controls.touchSize'].includes(path)) {
-        this.ui?.updateDevice(this.input.device, this.state === 'playing' || this.state === 'paused');
+        this.ui?.updateDevice(this.input.device, this.state === 'playing');
       }
       if (path === 'controls.vibration') { /* live */ }
       if (path === 'gameplay.horrorIntensity' || path === 'gameplay.difficulty') { /* read live */ }
@@ -261,12 +292,19 @@ export class Game {
   }
   applyPreset(group, name) {
     const prof = QUALITY_PROFILES[name]; if (!prof) return;
-    const next = mergeSettings(this.settings, { video: prof.video, bodycam: prof.bodycam });
-    next.video.preset = name;
-    this.settings.video = { ...this.settings.video, ...prof.video, preset: name };
-    this.settings.bodycam = { ...this.settings.bodycam, ...prof.bodycam };
-    // video/bodycam profiles only touch their own keys; gameplay etc stay intact
-    this.applyVisualSettings();
+    const applyVideo = group !== 'bodycam' && prof.video;
+    const applyCam = group !== 'video' && prof.bodycam;
+    // The settings UI passes 'video' or 'bodycam': only touch that group so one preset never overwrites the other.
+    if (applyVideo) {
+      for (const [k, v] of Object.entries(prof.video)) this.settings.video[k] = clampSettingValue(`video.${k}`, v);
+      this.settings.video.preset = name;
+      this.applyVisualSettings();
+    }
+    if (applyCam) {
+      for (const [k, v] of Object.entries(prof.bodycam)) this.settings.bodycam[k] = clampSettingValue(`bodycam.${k}`, v);
+      this.settings.bodycam.preset = name;
+      this.applyBodycamOnly();
+    }
     this.saveSettings();
   }
   resetBindings() {
@@ -302,9 +340,22 @@ export class Game {
     const v = this.settings.video;
     this.pipeline.applyBodycam(this.settings);
     this.pipeline.setPostLow(this._lowPost());
-    this.renderer.shadowMap.enabled = v.shadows !== 'off';
-    this.renderer.shadowMap.type = v.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const shOn = v.shadows !== 'off';
+    const shType = v.shadows === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    const shChanged = this.renderer.shadowMap.enabled !== shOn || this.renderer.shadowMap.type !== shType;
+    this.renderer.shadowMap.enabled = shOn;
+    this.renderer.shadowMap.type = shType;
     this.renderer.shadowMap.needsUpdate = true;
+    // Three.js needs materials recompiled when shadow on/off or shadow map type changes at runtime.
+    if (shChanged) {
+      const flagMats = (root) => {
+        root?.traverse?.((n) => {
+          const m = n.material; if (!m) return;
+          for (const mat of (Array.isArray(m) ? m : [m])) if (mat) mat.needsUpdate = true;
+        });
+      };
+      flagMats(this.scene); flagMats(this.vm?.scene);
+    }
     this.map.setQuality({ shadows: v.shadows, lighting: v.lighting, detail: v.detail, particles: v.particles });
     this.effects.setQuality({ particles: v.particles });
     this.textures.setAnisotropy(Number(v.anisotropy) || 4);
@@ -362,9 +413,10 @@ export class Game {
       const s2 = new THREE.Mesh(strapGeo, matStrap); s2.rotation.y = Math.PI / 2; s2.position.set(0, 0.13, 0); g.add(s2);
       const smat = new THREE.SpriteMaterial({ map: this.textures.U.glow, color: sp.type === 'ammo' ? 0xffb62a : 0x3fc6ff, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
       const glow = new THREE.Sprite(smat); glow.scale.set(1.1, 1.1, 1); glow.position.y = 0.14; g.add(glow);
-      g.position.set(sp.x, 0.04, sp.z);
+      const py = sp.y || 0;
+      g.position.set(sp.x, py + 0.04, sp.z);
       this.scene.add(g);
-      out.push({ x: sp.x, z: sp.z, type: sp.type, mesh: g, glow, active: true, respawnT: 0, baseY: 0.04, phase: Math.random() * 6.28 });
+      out.push({ x: sp.x, z: sp.z, y: py, type: sp.type, mesh: g, glow, active: true, respawnT: 0, baseY: py + 0.04, phase: Math.random() * 6.28 });
     }
     return out;
   }
@@ -381,9 +433,11 @@ export class Game {
       }
       it.mesh.position.y = it.baseY + Math.sin(this.time * 2.2 + it.phase) * 0.025;
       it.glow.material.opacity = 0.32 + 0.16 * Math.sin(this.time * 3 + it.phase);
-      if (p.dead || this.isGuest) continue;
+      if (p.dead) continue;
       const d = Math.hypot(p.x - it.x, p.z - it.z);
-      if (d < 1.15 && p.needsPickup(it.type)) {
+      const sameFloor = Math.abs((p.y || 0) - it.y) < 1.7;
+      if (d < 1.8 && sameFloor && p.needsPickup(it.type)) this._pickupNear = true;
+      if (d < 1.15 && sameFloor && p.needsPickup(it.type)) {
         const got = p.givePickup(it.type);
         if (got) {
           it.active = false; it.mesh.visible = false; it.respawnT = 20;
@@ -431,7 +485,9 @@ export class Game {
     if (bot.deaths !== undefined) bot.deaths++;
     if (info.from && info.from !== this.player && info.from.team && info.from.team !== bot.team) info.from.kills = (info.from.kills || 0) + 1;
     this.effects.bloodPool(bot.x, bot.z, bot.boss ? 2.5 : 1.5);
-    if (byPlayer) {
+    // Friendly fire must not count as an elimination in player stats or the after-action report.
+    const friendly = !!(info.team && bot.team && info.team === bot.team);
+    if (byPlayer && !friendly) {
       this.playerKills++; this.matchStats.kills++;
       if (info.headshot) this.matchStats.headshots++;
       const w = info.weapon || 'WEAPON';
@@ -446,7 +502,8 @@ export class Game {
     }
     if (bot.boss) {
       this.audio.playStinger('powerdown');
-      this.ui.hud.banner('THE WARDEN IS DOWN', 'The precinct is quiet. Not for long.', 3.0);
+      // Campaign announces extraction only after the Warden AND his guard are down.
+      if (this.mode?.id !== 'campaign') this.ui.hud.banner('THE WARDEN IS DOWN', 'The precinct is quiet. Not for long.', 3.0);
       this.addFootageEvent('THE WARDEN DOWN', 'boss', true);
     }
     if (this.mode?.onBotKilled) this.mode.onBotKilled(bot, info, this);
@@ -521,7 +578,7 @@ export class Game {
     if (hit.kill) { this.lastKillT = this.time; }
   }
   notify(text, kind = '') { this.ui?.hud?.toast(text, kind); }
-  banner(title, sub = '') { this.ui?.hud?.banner(title, sub); this.onlineSession?.onBanner?.(title, sub); }
+  banner(title, sub = '', dur = 3.2) { this.ui?.hud?.banner(title, sub, dur); this.onlineSession?.onBanner?.(title, sub); }
   addRadio(who, text) {
     if (this.settings.gameplay.subtitles !== false) this.ui?.hud?.radio(who, text);
     else this.audio?.playRadioOpen?.();
@@ -645,6 +702,8 @@ export class Game {
     this.ui.showScreen('game');
     this.ui.updateDevice(this.input.device, true);
     if (this.input.device === 'kbm') this.input.requestLock();
+    // Blur-suspend leaves the AudioContext suspended; resume it when play continues.
+    this.audio?.suspend?.(false);
     this.audio.setMode('game');
     this._pauseGuard = performance.now() + 300;
     this.input.endFrame();
@@ -660,7 +719,18 @@ export class Game {
     else if (c.type === 'assault') this.startAssault(c.opts);
   }
   abortToMenu(screen = 'home') {
+    if (this._inAbort) return;
     if (this.state === 'menu' && this.ui.screen === screen) return;
+    // Leaving a match from the after-action screen must also leave the relay room.
+    // Keep any end-of-match error note, because leave() clears the error text.
+    if (this.online?.state?.room && !this.online._skipLeave) {
+      const keepErr = this.online.state.error;
+      this._inAbort = true;
+      try { this.online.leave(); } catch { /* ignore */ }
+      this._inAbort = false;
+      // Re-arm the error timer that leave() cleared, so the end-of-match note still fades out.
+      if (keepErr) { this.online._setError?.(keepErr, true); this.online._emit?.(); }
+    }
     this.cleanupMode();
     this.state = 'menu'; this.menuT = 0;
     this.input.setEnabled(false); this.input.releaseAllTouch(); this.input.exitLock();
@@ -744,7 +814,7 @@ export class Game {
     p.stats.kills = (p.stats.kills || 0) + kills;
     p.stats.headshots = (p.stats.headshots || 0) + headshots;
     p.stats.matches = (p.stats.matches || 0) + 1;
-    p.stats.wins = (p.stats.wins || 0) + (payload.result === 'victory' ? 1 : 0);
+    p.stats.wins = (p.stats.wins || 0) + ((payload.result === 'victory' && (modeKind === 'tdm' || modeKind === 'assault' || modeKind === 'online_tdm')) ? 1 : 0);
     p.stats.deaths = (p.stats.deaths || 0) + (ms.deaths || 0);
     p.stats.shots = (p.stats.shots || 0) + shots;
     p.stats.hits = (p.stats.hits || 0) + hits;
@@ -796,6 +866,8 @@ export class Game {
     if (state === 'benchmark') {
       this.time += rawDt;
       this.bench.update(rawDt, now);
+      // The benchmark result overlay is a modal; let controller players press KEEP / REVERT there.
+      if (this.ui.screen === 'benchmark') this.ui.padTick(Math.min(rawDt, 0.05));
       if (this.bench.running) {
         this.map.setFocus(0, 6);
         this.map.update(Math.min(rawDt, 0.05), this.time);
@@ -811,7 +883,8 @@ export class Game {
       const lim = this.settings.video.fpsLimit | 0;
       if (lim > 0) {
         this._limAcc = (this._limAcc || 0) + rawDt;
-        if (this._limAcc < (1 / lim) * 0.72) { this.input.endFrame(); return; }
+        // Keep input buffers for skipped frames; endFrame() would discard taps before update() reads them.
+        if (this._limAcc < (1 / lim) * 0.72) return;
         this._limAcc = 0;
       }
       const dt = Math.min(rawDt, 0.05);
@@ -826,7 +899,10 @@ export class Game {
       p.update(dt);
       this.building.update(dt);
       if (this.mode) this.mode.update(dt, this);
+      // A mode update can finish the match; do not step bots after the match has ended.
+      if (this.state !== 'playing') { this._renderFrozen(); this.input.endFrame(); return; }
       this._updateBots(dt);
+      if (this.state !== 'playing') { this._renderFrozen(); this.input.endFrame(); return; }
       this.updatePickups(dt);
       this.onlineSession?.update?.(dt, 'playing');
       this.effects.update(dt, this.camera);
@@ -860,8 +936,8 @@ export class Game {
     if (state === 'paused') {
       const pdt = Math.min(rawDt, 0.05);
       this.input.update(pdt);
-      const code = this.settings.controls.bindings.pause || 'Escape';
-      if (!this.ui.isCapturingInput() && (this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && performance.now() > this._pauseGuard) {
+      // Only the pause screen itself may be resumed by the pause key (not Settings opened from pause).
+      if (this.ui.screen === 'pause' && !this.ui.isCapturingInput() && (this._pausePressed() || this.input.wasPressed('pause')) && performance.now() > this._pauseGuard) {
         this.togglePause(); this.input.endFrame(); return;
       }
       this.ui.padTick(pdt);
@@ -889,9 +965,16 @@ export class Game {
     this.input.endFrame();
   }
 
+  _pausePressed() {
+    const b = this.settings.controls.bindings || {};
+    const code = b.pause || 'Escape';
+    if (this.input.wasRawPressed(code)) return true;
+    // Escape is a fallback only while no other action is bound to it (a swapped binding must win).
+    if (code !== 'Escape' && this.input.wasRawPressed('Escape')) return !Object.entries(b).some(([a, c]) => a !== 'pause' && c === 'Escape');
+    return false;
+  }
   _handlePauseKeys(now) {
-    const code = this.settings.controls.bindings.pause || 'Escape';
-    if (!this.ui.isCapturingInput() && (this.input.wasRawPressed('Escape') || this.input.wasRawPressed(code) || this.input.wasPressed('pause')) && now > this._pauseGuard) {
+    if (!this.ui.isCapturingInput() && (this._pausePressed() || this.input.wasPressed('pause')) && now > this._pauseGuard) {
       this._pauseGuard = now + 260;
       this.togglePause();
     }
@@ -990,7 +1073,8 @@ export class Game {
     const mTop = portrait ? 132 : (short ? 62 : 104);
     const mBottom = portrait ? 236 : (short ? 122 : 128);
     const mSide = portrait ? 80 : 52;
-    const cx = w / 2, cy = h / 2;
+    // Edge arrows use the middle of the usable band, not the raw screen centre (bottom touches cover that area).
+    const cx = w / 2, cy = mTop + (h - mTop - mBottom) / 2;
     for (const m of rawMarkers) {
       if (!m) continue;
       const dx = m.x - this.camera.position.x, dz = m.z - this.camera.position.z;
@@ -1081,7 +1165,7 @@ export class Game {
         gap = clamp(gap, 3, 26);
       }
       scope = p.def.sight === 'scope' ? p.adsBlend : 0;
-      crosshairHide = style === 'off' || p.sprinting || (scope > 0.55) || (p.reloading && p.adsBlend > 0.5);
+      crosshairHide = p.dead || style === 'off' || p.sprinting || (scope > 0.55) || (p.reloading && p.adsBlend > 0.5);
       if (this.building.active || this.building.harvesting) { crosshairHide = true; scope = 0; }
     }
 
@@ -1097,7 +1181,7 @@ export class Game {
     if (p.dead) {
       if (this.isGuest && this._guestDeadInfo) dead = this._guestDeadInfo;
       else if (hud.mode === 'tdm') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: `EMERGENCY REDEPLOY IN ${rt.toFixed(1)}s`, progress: 1 - rt / 3.0 }; }
-      else if (hud.mode === 'siege') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: 'SIGNAL LOST — AWAITING RECOVERY', progress: 1 - rt / 1.4 }; }
+      else if (hud.mode === 'siege') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: 'SIGNAL LOST — AWAITING RECOVERY', progress: 1 - rt / (this.mode?.online ? 3.0 : 1.4) }; }
       else if (hud.mode === 'campaign') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: 'RECOVERY TEAM EN ROUTE', progress: 1 - rt / 1.6 }; }
       else if (hud.mode === 'assault') { const rt = Math.max(0, this.mode.playerRespawnT || 0); dead = { title: 'OFFICER DOWN', sub: `REDEPLOYING AT SAFEST FLAG IN ${rt.toFixed(1)}s`, progress: 1 - rt / 4.0 }; }
       else dead = { title: 'OFFICER DOWN', sub: 'SIGNAL LOST', progress: clamp01(p.deadT / 2.2) };
@@ -1132,7 +1216,7 @@ export class Game {
     }
 
     // scoreboard
-    const showScoreboard = !this.isGuest && input.device === 'kbm' && input.isDown('scoreboard') && (hud.mode === 'tdm' || hud.mode === 'campaign' || hud.mode === 'siege' || hud.mode === 'assault');
+    const showScoreboard = !this.isGuest && (input.device === 'kbm' || input.device === 'controller') && input.isDown('scoreboard') && (hud.mode === 'tdm' || hud.mode === 'campaign' || hud.mode === 'siege' || hud.mode === 'assault');
     if (showScoreboard) {
       this._sbT = (this._sbT || 0) - dt;
       if (this._sbT <= 0 || !this._sbHtml) { this._sbT = 0.3; this._sbHtml = this._buildScoreboardHtml(hud); }
@@ -1151,7 +1235,7 @@ export class Game {
       reset: pk('buildRotate'), fire: pk('fire'), confirm: pk('buildMode'),
     } : isTouch ? {
       mode: 'BUILD', wall: 'WALL', floor: 'FLOOR', stairs: 'STAIRS', roof: 'ROOF',
-      rotate: 'ROT', edit: 'EDIT', harvest: 'PICK', material: 'MAT', reset: 'RESET', fire: 'FIRE', confirm: 'EDIT',
+      rotate: 'ROT', edit: 'EDIT', harvest: 'PICK', material: 'MAT', reset: 'RESET', fire: 'FIRE', confirm: 'OK',
     } : {
       mode: fk('buildMode', 'KeyQ'), wall: fk('buildWall', 'F1'), floor: fk('buildFloor', 'F2'), stairs: fk('buildStairs', 'F3'), roof: fk('buildRoof', 'F4'),
       rotate: fk('buildRotate', 'KeyR'), edit: fk('buildEdit', 'KeyG'), harvest: fk('harvest', 'KeyB'),

@@ -152,21 +152,21 @@ export class Input {
   _bind() {
     this._onKeyDown = (e) => {
       if (isEditable(e.target)) return;
-      this.rawPressed.add(e.code);
+      // OS key-repeat must never re-trigger a one-shot action (especially pause/resume).
       if (e.repeat) return;
+      this.rawPressed.add(e.code);
+      if (!this.enabled) return;
       this.keys.add(e.code);
       this.keyBuffer.add(e.code);
-      if (!e.metaKey && !e.ctrlKey && !e.altKey) {
-        if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'Tab', 'KeyQ', 'KeyE', 'KeyF', 'KeyG', 'KeyT', 'KeyN', 'KeyX', 'KeyV', 'KeyH', 'KeyR', 'KeyC', 'KeyZ', 'KeyB', 'ShiftLeft', 'F1', 'F2', 'F3', 'F4'].includes(e.code)) {
-          if (this.enabled) e.preventDefault();
-        }
-      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && this.codeToActions[e.code]) e.preventDefault();
       if (this.settings.controls?.inputMode === 'auto') { this._sawKbm = true; this._setDevice('kbm'); }
     };
     this._onKeyUp = (e) => { this.keys.delete(e.code); };
     this._onBlur = () => {
       this.keys.clear(); this.mouseDown = [false, false, false]; this.padPrev = {};
       this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear();
+      this.keyBuffer.clear(); this.mouseBuffer.clear(); this.touchBuffer.clear(); this.padBuffer.clear(); this.rawPressed.clear();
+      this.lookDX = 0; this.lookDY = 0;
       this._captureClick = false;
       if (this.nativeCapture || this._nativeRequested) {
         // Drop native capture state immediately so a missed release callback cannot
@@ -174,6 +174,8 @@ export class Input {
         this._nativeRequested = false;
         this.nativeCapture = false; this.pointerLocked = false;
         try { this._nativeBridge?.releaseCapture?.(); } catch { /* ignore */ }
+        // Tell the game the capture ended so pause-on-lock-loss and the cursor class stay in sync.
+        this.onLockChange?.(false);
       }
     };
     window.addEventListener('keydown', this._onKeyDown);
@@ -267,6 +269,8 @@ export class Input {
       return;
     }
     if (document.pointerLockElement === this.canvas) return;
+    // Without the API no error fires; mark lock as failed so clicks still fire instead of being swallowed.
+    if (typeof this.canvas.requestPointerLock !== 'function') { this.lockFailed = true; return; }
     try {
       const p = this.canvas.requestPointerLock && this.canvas.requestPointerLock();
       if (p && typeof p.catch === 'function') p.catch(() => { this.lockFailed = true; });
@@ -284,6 +288,7 @@ export class Input {
 
   // ---- Touch API (called from HUD touch layer) ----
   touchAction(pointerId, action, isDown) {
+    if (!this.enabled) return;
     if (this.settings.controls?.inputMode === 'auto' || this.settings.controls?.inputMode === 'touch') this._setDevice('touch');
     if (isDown) {
       const prevAction = this.touchMap.get(pointerId);
@@ -300,7 +305,7 @@ export class Input {
     this._sawKbm = true;
   }
   releaseTouch(pointerId) { this.touchMap.delete(pointerId); }
-  releaseAllTouch() { this.touchMap.clear(); this.moveStick = { x: 0, y: 0, active: false }; }
+  releaseAllTouch() { this.touchMap.clear(); this.moveStick = { x: 0, y: 0, active: false }; this.lookDX = 0; this.lookDY = 0; }
   setTouchMove(x, y, active = true) {
     this.moveStick.x = Math.max(-1, Math.min(1, x));
     this.moveStick.y = Math.max(-1, Math.min(1, y));
@@ -308,6 +313,7 @@ export class Input {
     if (active) { this.touchCapable = true; if (this.settings.controls?.inputMode === 'auto' || this.settings.controls?.inputMode === 'touch') this._setDevice('touch'); }
   }
   addTouchLook(dx, dy) {
+    if (!this.enabled) return;
     if (this.settings.controls?.inputMode === 'auto' || this.settings.controls?.inputMode === 'touch') this._setDevice('touch');
     this.lookDX += dx; this.lookDY += dy;
     this.lookSource = 'touch';
@@ -330,16 +336,16 @@ export class Input {
     if (gp) {
       this.padConnected = true;
       if (!this.padName) this.padName = gp.id || 'Controller';
-      const applyDz = (v) => {
-        const a = Math.abs(v);
-        if (a < dz) return 0;
-        const n = (a - dz) / (1 - dz);
-        return Math.sign(v) * n * (0.35 + 0.65 * n);
+      // One radial deadzone per stick so diagonal input is not 1.41x faster and stays inside the unit circle.
+      const radialDz = (x, y) => {
+        const len = Math.hypot(x, y);
+        if (len < dz || len < 1e-6) return [0, 0];
+        const n = Math.min(1, (len - dz) / (1 - dz));
+        const k = n / len;
+        return [x * k, y * k];
       };
-      moveX = applyDz(gp.axes[0] || 0);
-      moveY = applyDz(gp.axes[1] || 0);
-      lookX = applyDz(gp.axes[2] || 0);
-      lookY = applyDz(gp.axes[3] || 0);
+      [moveX, moveY] = radialDz(gp.axes[0] || 0, gp.axes[1] || 0);
+      [lookX, lookY] = radialDz(gp.axes[2] || 0, gp.axes[3] || 0);
       for (const [action, rawIdx] of Object.entries(this.padBindings || DEFAULT_PAD_BINDINGS)) {
         const idx = Number(rawIdx);
         if (!Number.isInteger(idx) || idx < 0) continue;
@@ -441,7 +447,7 @@ export class Input {
     try {
       const gp = this.pad;
       const act = gp && gp.vibrationActuator;
-      if (act && act.playEffect) act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak });
+      if (act && act.playEffect) { const p = act.playEffect('dual-rumble', { startDelay: 0, duration: ms, strongMagnitude: strong, weakMagnitude: weak }); if (p && p.catch) p.catch(() => {}); }
     } catch { /* ignore */ }
   }
 
@@ -452,6 +458,7 @@ export class Input {
       this.moveStick = { x: 0, y: 0, active: false }; this.touchMap.clear();
       this.keyBuffer.clear(); this.mouseBuffer.clear(); this.touchBuffer.clear(); this.padBuffer.clear();
       this.rawPressed.clear(); this._captureClick = false;
+      this.lookDX = 0; this.lookDY = 0;
     }
   }
 

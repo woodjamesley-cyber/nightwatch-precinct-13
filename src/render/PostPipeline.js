@@ -221,8 +221,8 @@ export class PostPipeline {
       vertexShader: POST_VERT, fragmentShader: POST_FRAG, uniforms: this.uniforms,
       depthTest: false, depthWrite: false, toneMapped: false,
     });
-    const geo = new THREE.PlaneGeometry(2, 2);
-    const quad = new THREE.Mesh(geo, this.material);
+    this.quadGeo = new THREE.PlaneGeometry(2, 2);
+    const quad = new THREE.Mesh(this.quadGeo, this.material);
     quad.frustumCulled = false;
     this.postScene.add(quad);
     this.bodycamEnabled = false;
@@ -295,6 +295,8 @@ export class PostPipeline {
 
   render(scene, camera, weaponScene, weaponCamera, time) {
     const r = this.renderer;
+    // Save renderer state so later direct render passes keep their own clear/clear-target behaviour.
+    const prevAutoClear = r.autoClear, prevTarget = r.getRenderTarget();
     this.uniforms.uTime.value = time;
     r.autoClear = false;
     r.setRenderTarget(this.target);
@@ -307,10 +309,13 @@ export class PostPipeline {
     r.setRenderTarget(null);
     r.clear(true, true, true);
     r.render(this.postScene, this.postCamera);
+    r.autoClear = prevAutoClear;
+    r.setRenderTarget(prevTarget);
   }
 
   dispose() {
     this.target.dispose();
     this.material.dispose();
+    this.quadGeo?.dispose?.();
   }
 }
