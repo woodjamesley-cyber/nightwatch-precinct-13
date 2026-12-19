@@ -18,24 +18,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Fetch and unpack NIGHTWATCH source (first run only)
-        run: |
-          set -eux
-          if [ ! -d src ]; then
-            UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36"
-            PAGE=$(curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "https://tmpfiles.org/wKAzriExEacd/nw-payload.tar.xz")
-            DL=$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles\.org/dl/[^"]+' | head -n 1)
-            test -n "$DL"
-            curl -fsSL --retry 5 --retry-delay 5 -A "$UA" "$DL" -o /tmp/nw-payload.tar.xz
-            echo "cce98f7d1fbb80e9000894099cea7618ce94573f898e49bc528b27cc3560e66c  /tmp/nw-payload.tar.xz" | sha256sum -c -
-            tar -xJf /tmp/nw-payload.tar.xz -C .
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -A
-            git commit -m "Add NIGHTWATCH: PRECINCT 13 source [skip ci]"
-            git push origin HEAD:main
-          fi
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
