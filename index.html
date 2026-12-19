@@ -18,6 +18,27 @@
         <div class="boot-msg"></div>
       </div>
     </div>
+    <script>
+      // Older Android WebView (< Chrome 84) has no gap support in flexbox.
+      // Add a class so the compatibility CSS can use margins instead.
+      (function () {
+        try {
+          var box = document.createElement('div');
+          box.style.cssText = 'position:absolute;visibility:hidden;display:flex;flex-direction:column;row-gap:2px;width:10px;height:auto';
+          var a = document.createElement('div');
+          var b = document.createElement('div');
+          a.style.cssText = 'height:4px;flex:0 0 4px';
+          b.style.cssText = 'height:4px;flex:0 0 4px';
+          box.appendChild(a); box.appendChild(b);
+          document.body.appendChild(box);
+          var supported = box.getBoundingClientRect().height >= 9.5;
+          document.body.removeChild(box);
+          if (!supported) document.documentElement.className += ' no-flex-gap';
+        } catch (e) {
+          document.documentElement.className += ' no-flex-gap';
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
